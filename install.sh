@@ -7,8 +7,56 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-RAW_TARGET="${1:-aecb-agy}"
-DESTINATION="${2:-}"
+RAW_TARGET=""
+DESTINATION=""
+PROFILE="minimal"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --destination|-Destination|-d)
+      if [ "$#" -lt 2 ]; then
+        echo "Error: $1 requires a directory argument." >&2
+        exit 2
+      fi
+      DESTINATION="$2"
+      shift 2
+      ;;
+    --destination=*|-Destination=*)
+      DESTINATION="${1#*=}"
+      shift
+      ;;
+    --profile|-Profile)
+      if [ "$#" -lt 2 ]; then
+        echo "Error: $1 requires 'minimal' or 'full'." >&2
+        exit 2
+      fi
+      PROFILE="$2"
+      shift 2
+      ;;
+    --profile=*|-Profile=*)
+      PROFILE="${1#*=}"
+      shift
+      ;;
+    --no-plugin|-NoPlugin)
+      AECB_NO_PLUGIN=1
+      shift
+      ;;
+    --no-register-mcp|-NoRegisterMcp)
+      AECB_NO_REGISTER_MCP=1
+      shift
+      ;;
+    *)
+      if [ -z "${RAW_TARGET}" ]; then
+        RAW_TARGET="$1"
+      elif [ -z "${DESTINATION}" ]; then
+        DESTINATION="$1"
+      fi
+      shift
+      ;;
+  esac
+done
+
+RAW_TARGET="${RAW_TARGET:-aecb-agy}"
 
 case "${RAW_TARGET}" in
   agy|aecb-agy) TARGET="aecb-agy" ;;
@@ -31,7 +79,7 @@ echo "================================================================="
 echo "Target distribution: ${TARGET}"
 
 # 0. Restos de la instalación anterior: aecb_migrate.py enseña el plan y pide confirmación.
-MIGRATE_PY="$(command -v python3 || command -v python || true)"
+MIGRATE_PY="$(command -v python || command -v python3 || true)"
 if [ -n "${MIGRATE_PY}" ]; then
   set +e
   "${MIGRATE_PY}" "${SCRIPT_DIR}/scripts/py/aecb_migrate.py"
@@ -46,7 +94,7 @@ fi
 case "${TARGET}" in
   aecb-cc)
     SOURCE_DIR="${SCRIPT_DIR}/aecb-cc"
-    PY="$(command -v python3 || command -v python)"
+    PY="$(command -v python || command -v python3)"
     echo "[+] Syncing aecb-cc mirror (skills, agents, rules, Python engines)..."
     "${PY}" "${SCRIPT_DIR}/scripts/py/sync_harness.py" --repo-root "${SCRIPT_DIR}"
     "${PY}" "${SCRIPT_DIR}/scripts/py/install_manifest.py" write --dest "${SOURCE_DIR}" --harness claude --profile full --repo-root "${SCRIPT_DIR}" || true
@@ -74,9 +122,13 @@ case "${TARGET}" in
     ;;
   aecb-agy)
     DEST="${DESTINATION:-${HOME}/.gemini/config/plugins/aecb-agy}"
+    SYNC_PHASE="generic"
+    if [ "${PROFILE}" = "full" ]; then
+      SYNC_PHASE="all"
+    fi
     echo "[+] Deploying unified aecb-agy plugin (Tier 1) to: ${DEST}"
     if [ -f "${SCRIPT_DIR}/scripts/sh/aecb-sync.sh" ]; then
-      bash "${SCRIPT_DIR}/scripts/sh/aecb-sync.sh" generic "${DEST}"
+      bash "${SCRIPT_DIR}/scripts/sh/aecb-sync.sh" "${SYNC_PHASE}" "${DEST}"
     else
       mkdir -p "${DEST}/skills" "${DEST}/agents" "${DEST}/rules"
       cp -f "${SCRIPT_DIR}/aecb-agy/plugin.json" "${DEST}/"
@@ -86,7 +138,7 @@ case "${TARGET}" in
     ;;
   aecb-llm)
     LLM_SRC="${SCRIPT_DIR}/aecb-llm"
-    PY="$(command -v python3 || command -v python || true)"
+    PY="$(command -v python || command -v python3 || true)"
     if [ -n "${PY}" ]; then
       "${PY}" "${SCRIPT_DIR}/scripts/py/sync_harness.py" --repo-root "${SCRIPT_DIR}"
     fi
@@ -95,6 +147,14 @@ case "${TARGET}" in
     mkdir -p "${LLM_DEST}"
     cp -rf "${LLM_SRC}/." "${LLM_DEST}/"
     find "${LLM_DEST}" -type d \( -name "__pycache__" -o -name "tests" \) -prune -exec rm -rf {} +
+    if [ -f "${LLM_DEST}/hooks.json" ]; then
+      if [ -n "${PY}" ]; then
+        "${PY}" -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); p.write_text(p.read_text(encoding="utf-8").replace("${AECB_PLUGIN_ROOT}", sys.argv[2].replace("\\", "/")), encoding="utf-8")' "${LLM_DEST}/hooks.json" "${LLM_DEST}"
+      else
+        LLM_DEST_FWD="${LLM_DEST//\\//}"
+        sed "s|\${AECB_PLUGIN_ROOT}|${LLM_DEST_FWD}|g" "${LLM_SRC}/hooks.json" > "${LLM_DEST}/hooks.json"
+      fi
+    fi
     if [ "${AECB_NO_REGISTER_MCP:-0}" != "1" ] && [ -n "${PY}" ]; then
       "${PY}" "${LLM_DEST}/scripts/py/aecb_llm.py" register-agy || true
     fi

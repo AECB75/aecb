@@ -4,7 +4,7 @@
     Gestor modular de sincronización de Anything Everything Can Believe (aecb) (Two-Tier Architecture / ADR-0001).
 .DESCRIPTION
     Sincroniza módulos, skills o agentes desde la raíz del repositorio
-    hacia el plugin global ~/.gemini/config/plugins/antigravity (Nivel 1: Transversal)
+    hacia el plugin global ~/.gemini/config/plugins/aecb-agy (Nivel 1: Transversal)
     o hacia un proyecto específico (.agents/) (Nivel 2: Específico de Dominio).
 .PARAMETER Phase
     Fase preconfigurada según la arquitectura en dos niveles:
@@ -23,6 +23,8 @@
 .PARAMETER Auto
     Con -Repo y sin <Repo>\.governance\aecb-profiles.json, instala los perfiles que detecta por los ficheros
     del repo (pom.xml, go.mod, angular.json...). La declaración siempre manda; no escribe en .governance.
+.PARAMETER Destination
+    Directorio destino del plugin global aecb-agy (por defecto ~/.gemini/config/plugins/aecb-agy).
 .PARAMETER Clean
     Si se especifica, limpia previamente las carpetas skills/ y agents/ del destino antes de sincronizar.
 .PARAMETER Hard
@@ -42,6 +44,7 @@ param(
     [ValidateSet("generic", "network-infra", "java-spring", "angular", "go", "python", "all", "status")]
     [string]$Phase = "status",
     [string]$Repo = "",
+    [string]$Destination = "",
     [switch]$Auto,
     [switch]$Clean,
     [switch]$Hard,
@@ -54,7 +57,7 @@ Set-StrictMode -Version Latest
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
-$DestDir = Join-Path $HOME ".gemini\config\plugins\aecb-agy"
+$DestDir = if ($Destination) { $Destination } else { Join-Path $HOME ".gemini\config\plugins\aecb-agy" }
 # La copia nueva se prepara en un temporal; Complete-Install la aplica en $DestDir (install_manifest.py apply).
 $GlobalPluginDir = $DestDir
 
@@ -130,12 +133,18 @@ $PhaseConfig = @{
 }
 
 
+function Resolve-Python {
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $cmd) { $cmd = Get-Command python3 -ErrorAction SilentlyContinue }
+    return $cmd
+}
+
+
 function Complete-Install {
     # Lleva la copia nueva al destino y deja .aecb-install.json con la lista de ficheros y sus hashes.
     param([string]$InstalledPhase)
     $manifestScript = Join-Path $RepoRoot "scripts/py/install_manifest.py"
-    $py = Get-Command python3 -ErrorAction SilentlyContinue
-    if (-not $py) { $py = Get-Command python -ErrorAction SilentlyContinue }
+    $py = Resolve-Python
     if (-not $py) { throw "Python es necesario para aplicar la sincronización." }
     New-Item -ItemType Directory -Force -Path (Join-Path $DestDir ".data/instincts") | Out-Null
     $applyArgs = @("apply", "--stage", $GlobalPluginDir, "--dest", $DestDir, "--harness", "agy", "--profile", $InstalledPhase, "--repo-root", $RepoRoot)
@@ -152,8 +161,7 @@ function Complete-Install {
 
 if ($Repo) {
     $repoProfiles = Join-Path $RepoRoot "scripts\py\repo_profiles.py"
-    $py = Get-Command python -ErrorAction SilentlyContinue
-    if (-not $py) { $py = Get-Command python3 -ErrorAction SilentlyContinue }
+    $py = Resolve-Python
     if (-not $py) { throw "Python es necesario para -Repo." }
     # Con -Repo y sin -Phase se instala (como aecb-sync.sh --repo); "status" solo si se pide explícitamente.
     $phaseGiven = $PSBoundParameters.ContainsKey("Phase")
@@ -255,12 +263,15 @@ if ($Phase -eq "all") {
     Copy-Item -Path (Join-Path $AgentsSource "*.md") -Destination (Join-Path $destRoot "agents") -Force
     # Presupuesto 0 $: sin budget > 0 (AECB_BUDGET), las skills con cost: paid no se instalan.
     $configPy = Join-Path $RepoRoot "scripts\py\aecb_config.py"
-    & python $configPy paid-allowed *> $null
-    if ($LASTEXITCODE -ne 0) {
-        foreach ($paid in (& python $configPy paid-skills $SkillsSource)) {
-            if ($paid) {
-                Remove-Item -Path (Join-Path (Join-Path $destRoot "skills") $paid) -Recurse -Force -ErrorAction SilentlyContinue
-                Write-Host "[-] Skill de pago omitida (presupuesto 0 `$): $paid" -ForegroundColor Yellow
+    $pyAll = Resolve-Python
+    if ($pyAll) {
+        & $pyAll.Source $configPy paid-allowed *> $null
+        if ($LASTEXITCODE -ne 0) {
+            foreach ($paid in (& $pyAll.Source $configPy paid-skills $SkillsSource)) {
+                if ($paid) {
+                    Remove-Item -Path (Join-Path (Join-Path $destRoot "skills") $paid) -Recurse -Force -ErrorAction SilentlyContinue
+                    Write-Host "[-] Skill de pago omitida (presupuesto 0 `$): $paid" -ForegroundColor Yellow
+                }
             }
         }
     }

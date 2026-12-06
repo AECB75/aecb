@@ -11,20 +11,43 @@ APPLY_FIX="1"
 TARGET=""
 ROOT_DIR=""
 
-for arg in "$@"; do
-    case "$arg" in
+while [[ $# -gt 0 ]]; do
+    case "$1" in
         --check-only|-CheckOnly|--check|-Check)
             APPLY_FIX="0"
+            shift
             ;;
         --fix|-Fix)
             APPLY_FIX="1"
+            shift
             ;;
         --root|-Root)
-            shift || true
-            ROOT_DIR="${1:-}"
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: $1 requiere un directorio." >&2
+                exit 2
+            fi
+            ROOT_DIR="$2"
+            shift 2
+            ;;
+        --root=*|-Root=*)
+            ROOT_DIR="${1#*=}"
+            shift
+            ;;
+        --target|-Target)
+            if [[ $# -lt 2 ]]; then
+                echo "ERROR: $1 requiere una ruta o patrón." >&2
+                exit 2
+            fi
+            TARGET="$2"
+            shift 2
+            ;;
+        --target=*|-Target=*)
+            TARGET="${1#*=}"
+            shift
             ;;
         *)
-            TARGET="$arg"
+            TARGET="$1"
+            shift
             ;;
     esac
 done

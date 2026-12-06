@@ -34,6 +34,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ScriptRoot = $PSScriptRoot
+$PyCmd = Get-Command python -ErrorAction SilentlyContinue
+if (-not $PyCmd) { $PyCmd = Get-Command python3 -ErrorAction SilentlyContinue }
+if (-not $PyCmd) { throw "Python 3 es necesario en el PATH." }
+$Py = $PyCmd.Source
 
 $canonical = switch ($Target) {
     { $_ -in @("agy", "aecb-agy") } { "aecb-agy" }
@@ -52,7 +56,7 @@ Write-Host "Distribución seleccionada: $canonical | Perfil: $Profile" -Foregrou
 
 # 0. Restos de la instalación anterior: aecb_migrate.py enseña el plan y pide confirmación
 #    antes de tocar nada (sin restos no pregunta). Si no se confirma, no se instala.
-python (Join-Path $ScriptRoot "scripts\py\aecb_migrate.py")
+& $Py (Join-Path $ScriptRoot "scripts\py\aecb_migrate.py")
 if ($LASTEXITCODE -ne 0) {
     throw "Migración no completada (código $LASTEXITCODE). Revisa el plan y repite: python scripts/py/aecb_migrate.py"
 }
@@ -62,10 +66,10 @@ switch ($canonical) {
     "aecb-cc" {
         $sourceDir = Join-Path $ScriptRoot "aecb-cc"
         Write-Host "[+] Sincronizando aecb-cc desde la raíz del repositorio..." -ForegroundColor Green
-        python (Join-Path $ScriptRoot "scripts\py\sync_harness.py") --repo-root $ScriptRoot
+        & $Py (Join-Path $ScriptRoot "scripts\py\sync_harness.py") --repo-root $ScriptRoot
         if ($LASTEXITCODE -ne 0) { throw "Falló la sincronización de aecb-cc." }
 
-        python (Join-Path $ScriptRoot "scripts\py\install_manifest.py") write --dest $sourceDir --harness claude --profile full --repo-root $ScriptRoot
+        & $Py (Join-Path $ScriptRoot "scripts\py\install_manifest.py") write --dest $sourceDir --harness claude --profile full --repo-root $ScriptRoot
 
         $runtimeAgentsDir = Join-Path $sourceDir ".agents"
         if (Test-Path $runtimeAgentsDir) {
@@ -96,28 +100,35 @@ switch ($canonical) {
     }
     "aecb-agy" {
         if (-not $Destination) {
-            $Destination = Join-Path $env:USERPROFILE ".gemini\config\plugins\aecb-agy"
+            $Destination = Join-Path $HOME ".gemini\config\plugins\aecb-agy"
         }
         Write-Host "[+] Desplegando plugin aecb-agy en: $Destination" -ForegroundColor Green
         $syncScript = Join-Path $ScriptRoot "scripts\ps1\aecb-sync.ps1"
         $phase = if ($Profile -eq "full") { "all" } else { "generic" }
-        pwsh -NoProfile -File $syncScript -Phase $phase -Clean
+        pwsh -NoProfile -File $syncScript -Phase $phase -Destination $Destination -Clean
+        if ($LASTEXITCODE -ne 0) { throw "Falló la sincronización de aecb-agy ($LASTEXITCODE)." }
         Write-Host "[OK] Plugin aecb-agy instalado en Antigravity bajo perfil '$Profile'." -ForegroundColor Green
     }
     "aecb-llm" {
         $llmSource = Join-Path $ScriptRoot "aecb-llm"
-        python (Join-Path $ScriptRoot "scripts\py\sync_harness.py") --repo-root $ScriptRoot
+        & $Py (Join-Path $ScriptRoot "scripts\py\sync_harness.py") --repo-root $ScriptRoot
         if ($LASTEXITCODE -ne 0) { throw "Falló la sincronización de aecb-llm." }
         if (-not $Destination) {
-            $Destination = Join-Path $env:USERPROFILE ".gemini\config\plugins\aecb-llm"
+            $Destination = Join-Path $HOME ".gemini\config\plugins\aecb-llm"
         }
         Write-Host "[+] Antigravity: copiando aecb-llm a $Destination" -ForegroundColor Green
         New-Item -ItemType Directory -Force -Path $Destination | Out-Null
         Copy-Item -Path (Join-Path $llmSource "*") -Destination $Destination -Recurse -Force
         Get-ChildItem -Path $Destination -Recurse -Directory -Include "__pycache__", "tests" -ErrorAction SilentlyContinue |
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        $llmHooksDst = Join-Path $Destination "hooks.json"
+        if (Test-Path $llmHooksDst) {
+            $pluginRootFwd = $Destination -replace '\\', '/'
+            $hooksText = (Get-Content -Raw -Encoding utf8 $llmHooksDst).Replace('${AECB_PLUGIN_ROOT}', $pluginRootFwd)
+            [System.IO.File]::WriteAllText($llmHooksDst, $hooksText, [System.Text.UTF8Encoding]::new($false))
+        }
         if (-not $NoRegisterMcp) {
-            python (Join-Path $Destination "scripts\py\aecb_llm.py") register-agy
+            & $Py (Join-Path $Destination "scripts\py\aecb_llm.py") register-agy
             if ($LASTEXITCODE -ne 0) { Write-Warning "No se pudo registrar aecb-llm en mcp_config.json." }
         }
         if ($NoPlugin) {

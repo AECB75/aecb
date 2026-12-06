@@ -1,6 +1,7 @@
 """RF-16: sincronización con lista de ficheros y hashes (install_manifest.py apply)."""
 
 import json
+import os
 import shutil
 from pathlib import Path
 import subprocess
@@ -112,10 +113,72 @@ def test_sh_sync_hard_dry_run_and_parity_with_ps1(tmp_path):
     assert "[dry-run] [=]" in out and "0 a copiar, 0 a borrar" in out
     if shutil.which("pwsh") is None:
         pytest.skip("paridad con aecb-sync.ps1: necesita pwsh (#122, CA-04)")
-    home = tmp_path / "home"
+    ps1_dest = tmp_path / "plug-ps1"
     ps1 = REPO_ROOT / "scripts" / "ps1" / "aecb-sync.ps1"
-    res = subprocess.run(["pwsh", "-NoProfile", "-File", str(ps1), "-Phase", "generic"],
-                         capture_output=True, text=True, check=False, env={"HOME": str(home), "PATH": "/usr/local/bin:/usr/bin:/bin"})
-    if res.returncode == 0:
-        ps1_files = set(im.read_manifest(home / ".gemini/config/plugins/antigravity").files["generic"])
-        assert {f for f in ps1_files if not f.startswith("hooks")} == {f for f in sh_files if not f.startswith("hooks")}
+    res = subprocess.run(
+        ["pwsh", "-NoProfile", "-File", str(ps1), "-Phase", "generic", "-Destination", str(ps1_dest)],
+        capture_output=True, text=True, check=False,
+    )
+    assert res.returncode == 0, f"aecb-sync.ps1 falló ({res.returncode}): {res.stdout}\n{res.stderr}"
+    ps1_files = set(im.read_manifest(ps1_dest).files["generic"])
+    assert {f for f in ps1_files if not f.startswith("hooks")} == {f for f in sh_files if not f.startswith("hooks")}
+
+
+def test_aecb_llm_hooks_session_start_parity():
+    agy_hooks = json.loads((REPO_ROOT / "aecb-llm" / "hooks.json").read_text(encoding="utf-8"))
+    cc_hooks = json.loads((REPO_ROOT / "aecb-llm" / "hooks" / "hooks.json").read_text(encoding="utf-8"))
+    agy_events = set(agy_hooks["llm-telemetry"].keys())
+    cc_events = set(cc_hooks["hooks"].keys())
+    assert "SessionStart" in agy_events and "Stop" in agy_events
+    assert agy_events == cc_events
+    session_cmd = agy_hooks["llm-telemetry"]["SessionStart"][0]["hooks"][0]["command"]
+    assert "${AECB_PLUGIN_ROOT}/scripts/py/aecb_llm_hooks.py" in session_cmd
+    assert "session-start" in session_cmd
+
+
+def test_installers_respect_destination_and_expand_llm_hooks(tmp_path):
+    env = dict(os.environ)
+    env["AECB_NO_PLUGIN"] = "1"
+    env["AECB_NO_REGISTER_MCP"] = "1"
+
+    if shutil.which("pwsh"):
+        agy_ps1 = tmp_path / "agy-ps1"
+        res_agy = subprocess.run(
+            ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "install.ps1"),
+             "-Target", "aecb-agy", "-Destination", str(agy_ps1), "-NoPlugin"],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        assert res_agy.returncode == 0, f"install.ps1 aecb-agy falló: {res_agy.stdout}\n{res_agy.stderr}"
+        assert (agy_ps1 / "plugin.json").is_file() and (agy_ps1 / "hooks.json").is_file()
+
+        llm_ps1 = tmp_path / "llm-ps1"
+        res_llm = subprocess.run(
+            ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "install.ps1"),
+             "-Target", "aecb-llm", "-Destination", str(llm_ps1), "-NoPlugin", "-NoRegisterMcp"],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        assert res_llm.returncode == 0, f"install.ps1 aecb-llm falló: {res_llm.stdout}\n{res_llm.stderr}"
+        hooks_text = (llm_ps1 / "hooks.json").read_text(encoding="utf-8")
+        assert "${AECB_PLUGIN_ROOT}" not in hooks_text
+        assert llm_ps1.as_posix() in hooks_text
+
+    bash = doctor_core.posix_shell("bash")
+    if bash:
+        agy_sh = tmp_path / "agy-sh"
+        res_agy_sh = subprocess.run(
+            [bash, (REPO_ROOT / "install.sh").as_posix(), "aecb-agy", "--destination", agy_sh.as_posix(), "--no-plugin"],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        assert res_agy_sh.returncode == 0, f"install.sh aecb-agy falló: {res_agy_sh.stdout}\n{res_agy_sh.stderr}"
+        assert (agy_sh / "plugin.json").is_file() and (agy_sh / "hooks.json").is_file()
+
+        llm_sh = tmp_path / "llm-sh"
+        res_llm_sh = subprocess.run(
+            [bash, (REPO_ROOT / "install.sh").as_posix(), "aecb-llm", "--destination", llm_sh.as_posix(),
+             "--no-plugin", "--no-register-mcp"],
+            capture_output=True, text=True, check=False, env=env,
+        )
+        assert res_llm_sh.returncode == 0, f"install.sh aecb-llm falló: {res_llm_sh.stdout}\n{res_llm_sh.stderr}"
+        hooks_text_sh = (llm_sh / "hooks.json").read_text(encoding="utf-8")
+        assert "${AECB_PLUGIN_ROOT}" not in hooks_text_sh
+        assert llm_sh.as_posix() in hooks_text_sh

@@ -1,5 +1,17 @@
 {
   "llm-telemetry": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/aecb_llm_hooks.py\" session-start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "matcher": "*",
