@@ -23,7 +23,7 @@ set -- ${POSITIONAL[@]+"${POSITIONAL[@]}"}
 PHASE="${1:-status}"
 if [ "$PHASE" = "--repo" ]; then
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  py="$(command -v python3 || command -v python)"
+  py="$(command -v python || command -v python3)"
   # Restos de la instalación anterior en el repo: plan + confirmación antes de tocar nada.
   "$py" "$SCRIPT_DIR/../py/aecb_migrate.py" --repo "${2:?Falta la ruta del repositorio}" || {
     echo "[aecb-sync] Migración no completada: repite $py scripts/py/aecb_migrate.py --repo $2" >&2
@@ -46,7 +46,7 @@ mkdir -p "$TARGET_DIR/skills" "$TARGET_DIR/agents" "$TARGET_DIR/rules"
 
 apply_install() {
   # Lleva la copia nueva al destino y deja .aecb-install.json con la lista de ficheros y sus hashes.
-  py="$(command -v python3 || command -v python || true)"
+  py="$(command -v python || command -v python3 || true)"
   if [ -z "$py" ] || [ ! -f "$REPO_ROOT/scripts/py/install_manifest.py" ]; then
     echo "[!] Python no disponible: no se puede aplicar la sincronización." >&2
     exit 1
@@ -94,7 +94,7 @@ case "$PHASE" in
     cp -R "$REPO_ROOT/skills/"* "$TARGET_DIR/skills/"
     cp "$REPO_ROOT/agents/"*.md "$TARGET_DIR/agents/"
     # Presupuesto 0 $: sin budget > 0 (AECB_BUDGET), las skills con cost: paid no se instalan.
-    PYB="$(command -v python3 || command -v python)"
+    PYB="$(command -v python || command -v python3 || true)"
     if [ -n "$PYB" ] && ! "$PYB" "$REPO_ROOT/scripts/py/aecb_config.py" paid-allowed >/dev/null 2>&1; then
       for paid in $("$PYB" "$REPO_ROOT/scripts/py/aecb_config.py" paid-skills "$REPO_ROOT/skills"); do
         rm -rf "$TARGET_DIR/skills/$paid"
@@ -155,7 +155,8 @@ if [ -d "$REPO_ROOT/aecb-agy/.claude-plugin" ]; then
 fi
 if [ -f "$REPO_ROOT/aecb-agy/hooks.json" ]; then
   # Los hooks llaman a los .py del plugin con ruta absoluta (como ${CLAUDE_PLUGIN_ROOT} en aecb-cc).
-  sed "s|\${AECB_PLUGIN_ROOT}|$DEST_DIR|g" "$REPO_ROOT/aecb-agy/hooks.json" > "$TARGET_DIR/hooks.json"
+  DEST_DIR_FWD="${DEST_DIR//\\//}"
+  sed "s|\${AECB_PLUGIN_ROOT}|$DEST_DIR_FWD|g" "$REPO_ROOT/aecb-agy/hooks.json" > "$TARGET_DIR/hooks.json"
 fi
 
 mkdir -p "$TARGET_DIR/scripts/ps1" "$TARGET_DIR/scripts/sh" "$TARGET_DIR/scripts/py"

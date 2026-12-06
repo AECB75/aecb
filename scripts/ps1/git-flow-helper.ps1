@@ -59,7 +59,7 @@ Set-StrictMode -Version Latest
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\.." )).Path
 $ConfigScript = Join-Path $PSScriptRoot "../py/aecb_config.py"
-$Python = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } else { "python" }
+$Python = if (Get-Command python -ErrorAction SilentlyContinue) { "python" } else { "python3" }
 
 function Get-AecbConfig([string]$Key) {
     $value = & $Python $ConfigScript get $Key 2>$null

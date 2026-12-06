@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from typing import List, Sequence, Tuple
@@ -11,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import complete_task_pr as ctp  # noqa: E402
+import doctor_core  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TITLE = "[feat]-[aecb]: algo nuevo"
@@ -141,10 +143,40 @@ def test_engine_is_mirrored_in_aecb_claude():
 
 
 def test_sh_wrapper_review_only_runs_engine():
+    bash = doctor_core.posix_shell("bash")
+    if bash is None:
+        pytest.skip("necesita bash POSIX (en Windows, Git Bash)")
     branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip()
-    res = subprocess.run(["bash", str(REPO_ROOT / "scripts/sh/aecb.sh"), "complete-task-pr", "--review-only", "--title", TITLE],
+    sh_launcher = (REPO_ROOT / "scripts/sh/aecb.sh").as_posix()
+    res = subprocess.run([bash, sh_launcher, "complete-task-pr", "--review-only", "--title", TITLE],
                          capture_output=True, text=True, cwd=REPO_ROOT)
+    assert res.returncode != 127, f"bash/python falló con 127: {res.stderr}"
     if ctp.validate_branch_name(branch)[0]:
         assert res.returncode == 0 and "AVISO DE" in res.stdout
     else:
-        assert res.returncode != 0
+        combined = res.stdout + res.stderr
+        assert res.returncode != 0 and ("Gobernanza" in combined or "desacoplado" in combined)
+
+
+def test_launchers_resolve_doctor_claude_and_python_order():
+    ps1_text = (REPO_ROOT / "scripts/ps1/aecb.ps1").read_text(encoding="utf-8")
+    sh_text = (REPO_ROOT / "scripts/sh/aecb.sh").read_text(encoding="utf-8")
+    assert "aecb-cc/scripts/py/" in ps1_text and "claude/scripts/py/" not in ps1_text
+    assert "aecb-cc/scripts/py/" in sh_text and "claude/scripts/py/" not in sh_text
+    assert ps1_text.index("Get-Command python ") < ps1_text.index("Get-Command python3 ")
+    assert sh_text.index("command -v python ") < sh_text.index("command -v python3")
+
+    if shutil.which("pwsh"):
+        res_ps = subprocess.run(
+            ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "scripts/ps1/aecb.ps1"), "doctor-claude", "--help"],
+            capture_output=True, text=True, cwd=REPO_ROOT, check=False,
+        )
+        assert res_ps.returncode == 0, f"aecb.ps1 doctor-claude falló: {res_ps.stderr}"
+
+    bash = doctor_core.posix_shell("bash")
+    if bash:
+        res_sh = subprocess.run(
+            [bash, (REPO_ROOT / "scripts/sh/aecb.sh").as_posix(), "doctor-claude", "--help"],
+            capture_output=True, text=True, cwd=REPO_ROOT, check=False,
+        )
+        assert res_sh.returncode == 0, f"aecb.sh doctor-claude falló: {res_sh.stderr}"

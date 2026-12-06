@@ -12,14 +12,56 @@ ENV="sandbox"
 DEPLOY=0
 DRY_RUN=0
 
-while [ "$#" -gt 0 ]; do
+REMAINING_COUNT=$#
+while [ "$REMAINING_COUNT" -gt 0 ]; do
     case "$1" in
-        -Action|--action) ACTION="$2"; shift 2 ;;
-        -Tag|--tag) TAG="$2"; shift 2 ;;
-        -Environment|--env) ENV="$2"; shift 2 ;;
-        -Deploy|--deploy) DEPLOY=1; shift ;;
-        -DryRun|--dry-run) DRY_RUN=1; shift ;;
-        *) shift ;;
+        -Action|--action)
+            ACTION="${2:-}"
+            if [ "$REMAINING_COUNT" -ge 2 ]; then
+                shift 2
+                REMAINING_COUNT=$((REMAINING_COUNT - 2))
+            else
+                shift
+                REMAINING_COUNT=$((REMAINING_COUNT - 1))
+            fi
+            ;;
+        -Tag|--tag)
+            TAG="${2:-}"
+            if [ "$REMAINING_COUNT" -ge 2 ]; then
+                shift 2
+                REMAINING_COUNT=$((REMAINING_COUNT - 2))
+            else
+                shift
+                REMAINING_COUNT=$((REMAINING_COUNT - 1))
+            fi
+            ;;
+        -Environment|--env)
+            ENV="${2:-}"
+            if [ "$REMAINING_COUNT" -ge 2 ]; then
+                shift 2
+                REMAINING_COUNT=$((REMAINING_COUNT - 2))
+            else
+                shift
+                REMAINING_COUNT=$((REMAINING_COUNT - 1))
+            fi
+            ;;
+        -Deploy|--deploy)
+            DEPLOY=1
+            shift
+            REMAINING_COUNT=$((REMAINING_COUNT - 1))
+            ;;
+        -DryRun|--dry-run)
+            DRY_RUN=1
+            shift
+            REMAINING_COUNT=$((REMAINING_COUNT - 1))
+            ;;
+        *)
+            # Conservar argumentos no consumidos para delegación (ej. --review-only, --title "...")
+            arg="$1"
+            shift
+            set -- "$@" "$arg"
+            REMAINING_COUNT=$((REMAINING_COUNT - 1))
+            ;;
     esac
 done
 
@@ -41,7 +83,7 @@ if [ "$ACTION" = "promote" ]; then
     fi
 
     if [ "$DEPLOY" -eq 1 ]; then
-        PYTHON="$(command -v python3 || command -v python)"
+        PYTHON="$(command -v python || command -v python3)"
         if ! TARGET_HOST="$("$PYTHON" "$SCRIPT_DIR/../py/aecb_config.py" get "hosts.$ENV" 2>/dev/null)" || [ -z "$TARGET_HOST" ]; then
             ENV_UPPER="$(printf '%s' "$ENV" | tr '[:lower:]' '[:upper:]')"
             echo "Falta el host de '$ENV'. Declara 'hosts.$ENV' en <AECB_ENV_DIR>/aecb/env.json o exporta AECB_HOSTS_$ENV_UPPER." >&2
@@ -57,12 +99,26 @@ if [ "$ACTION" = "promote" ]; then
             echo "[DRY-RUN] Sondas de salud aprobadas (200 OK / healthy). Despliegue completado."
         else
             PREV_COMMIT="$(git rev-parse HEAD)"
+            DEPLOY_OK=0
             if docker compose pull && docker compose up -d; then
-                echo "[+] Verificando sondas de salud..."
-                sleep 5
+                echo "[+] Verificando sondas de salud (liveness probes)..."
+                attempt=1
+                while [ "$attempt" -le 3 ]; do
+                    sleep 5
+                    unhealthy="$(docker compose ps --filter "health=unhealthy" -q 2>/dev/null || true)"
+                    if [ -z "$unhealthy" ]; then
+                        DEPLOY_OK=1
+                        break
+                    fi
+                    echo "    [Intento $attempt/3] Contenedores iniciando..."
+                    attempt=$((attempt + 1))
+                done
+            fi
+            if [ "$DEPLOY_OK" -eq 1 ]; then
                 echo "[OK] Despliegue en '$ENV' ($TARGET_HOST) completado con éxito."
             else
-                echo "[!] ERROR en despliegue. Ejecutando rollback automático..."
+                echo "[!] ERROR en despliegue o sondas de salud. Ejecutando rollback automático hacia $PREV_COMMIT..." >&2
+                docker compose down || true
                 git checkout "$PREV_COMMIT"
                 docker compose up -d
                 exit 1

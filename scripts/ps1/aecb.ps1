@@ -10,8 +10,8 @@
 #>
 $ErrorActionPreference = "Stop"
 $PyDir = Join-Path $PSScriptRoot "../py"
-$python = Get-Command python3 -ErrorAction SilentlyContinue
-if (-not $python) { $python = Get-Command python -ErrorAction SilentlyContinue }
+$python = Get-Command python -ErrorAction SilentlyContinue
+if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
 if (-not $python) { [Console]::Error.WriteLine("[aecb] Falta Python 3 en el PATH."); exit 127 }
 
 $cmd = if ($args.Count -gt 0) { [string]$args[0] } else { "help" }
@@ -25,8 +25,8 @@ if ($cmd -in @("help", "-h", "--help")) {
 }
 $name = ($cmd -replace "-", "_") + ".py"
 $script = Join-Path $PyDir $name
-# Los motores propios de claude (doctor_claude) viven en su carpeta.
-if (-not (Test-Path $script)) { $script = Join-Path $PSScriptRoot "../../claude/scripts/py/$name" }
+# Los motores propios de aecb-cc (doctor_claude) viven en su carpeta.
+if (-not (Test-Path $script)) { $script = Join-Path $PSScriptRoot "../../aecb-cc/scripts/py/$name" }
 if (-not (Test-Path $script)) { [Console]::Error.WriteLine("[aecb] Comando desconocido: '$cmd'. Ejecuta 'aecb help'."); exit 2 }
 & $python.Source $script @rest
 exit $LASTEXITCODE

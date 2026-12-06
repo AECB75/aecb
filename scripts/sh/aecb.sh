@@ -6,7 +6,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PY_DIR="$SCRIPT_DIR/../py"
-PYTHON="$(command -v python3 || command -v python || true)"
+PYTHON="$(command -v python || command -v python3 || true)"
 if [ -z "$PYTHON" ]; then
     echo "[aecb] Falta Python 3 en el PATH." >&2
     exit 127
@@ -21,8 +21,8 @@ if [ "$CMD" = "help" ] || [ "$CMD" = "-h" ] || [ "$CMD" = "--help" ]; then
 fi
 shift
 SCRIPT="$PY_DIR/${CMD//-/_}.py"
-# Los motores propios de claude (doctor_claude) viven en su carpeta.
-[ -f "$SCRIPT" ] || SCRIPT="$SCRIPT_DIR/../../claude/scripts/py/${CMD//-/_}.py"
+# Los motores propios de aecb-cc (doctor_claude) viven en su carpeta.
+[ -f "$SCRIPT" ] || SCRIPT="$SCRIPT_DIR/../../aecb-cc/scripts/py/${CMD//-/_}.py"
 if [ ! -f "$SCRIPT" ]; then
     echo "[aecb] Comando desconocido: '$CMD'. Ejecuta 'aecb help'." >&2
     exit 2
