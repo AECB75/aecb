@@ -1,7 +1,7 @@
 # Anything Everything Can Believe (`aecb`)
 
 > **Motor agnóstico multi-harness que gestiona 4 plugins autocontenidos (`aecb-agy`, `aecb-cc`, `aecb-llm`, `aecb-secdev`) con paridad entre hermanos**  
-> Repositorio Canónico: [`ACB75/aecb`](https://github.com/ACB75/aecb) | Versión: `6.0.0` | Licencia: [`MIT`](LICENSE)
+> Repositorio Canónico: [`AECB75/aecb`](https://github.com/AECB75/aecb) | Versión: `6.0.0` | Licencia: [`MIT`](LICENSE)
 
 ---
 
@@ -151,7 +151,7 @@ sequenceDiagram
 ./install.sh aecb-llm                  # Linux/macOS (Windows: .\install.ps1 -Target aecb-llm)
 
 # Configurar endpoint /v1 y modelos de rol en <AECB_ENV_DIR>/aecb/env.json
-python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py setup --url http://localhost:11434/v1 --tool <modelo>
+python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py setup --url http://127.0.0.1:11434/v1 --tool <modelo>
 
 # Comprobar estado, diagnóstico DOC-16 y ejecutar una tarea o benchmark
 python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py status
@@ -186,10 +186,10 @@ flowchart LR
 
 ```powershell
 # 1. Instalar / actualizar el plugin global aecb en Google Antigravity (Tier 1 recomendado)
-pwsh -NoProfile -File install.ps1 -Target agy -Profile minimal
+pwsh -NoProfile -File install.ps1 -Target aecb-agy -Profile minimal
 
 # 2. Instalar el catálogo completo de skills en Antigravity
-pwsh -NoProfile -File install.ps1 -Target agy -Profile full
+pwsh -NoProfile -File install.ps1 -Target aecb-agy -Profile full
 
 # 3. Sincronizar e instalar la distribución hermana aecb-cc como plugin de Claude Code
 #    (-Destination opcional: copia además la plantilla CLAUDE.md + .claude/ al proyecto)
@@ -206,7 +206,7 @@ pwsh -NoProfile -File scripts/ps1/aecb-sync.ps1 -Repo C:\Ruta\A\MiRepo -Auto
 
 ```bash
 # 1. Instalar plugin global aecb (Tier 1)
-./install.sh agy
+./install.sh aecb-agy
 
 # 2. Sincronizar e instalar aecb-cc (Claude Code); el destino opcional recibe la plantilla de proyecto
 ./install.sh aecb-cc /ruta/a/mi-proyecto
