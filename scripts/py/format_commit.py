@@ -18,11 +18,13 @@ import argparse
 from dataclasses import asdict, dataclass
 import json
 import logging
-import os
 from pathlib import Path
 import re
 import sys
 from typing import List, Optional, Sequence, Tuple
+
+logging.basicConfig(level=logging.INFO, format="%(message)s")
+logger: logging.Logger = logging.getLogger("format-commit")
 
 # Configurar codificación UTF-8 estricta para evitar caracteres escapados \u2717 o distorsionados
 if hasattr(sys.stdout, "reconfigure"):
@@ -35,9 +37,6 @@ if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError) as exc:
         logger.debug("sys.stderr reconfigure skipped: %s", exc)
-
-logging.basicConfig(level=logging.INFO, format="%(message)s")
-logger: logging.Logger = logging.getLogger("format-commit")
 
 ALLOWED_TYPES: frozenset[str] = frozenset({
     "feat", "fix", "refactor", "chore", "docs", "doc", "test", "tests",
@@ -274,9 +273,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     parser.print_help()
     return 1
-
-    parser.print_help()
-    return 0
 
 
 if __name__ == "__main__":

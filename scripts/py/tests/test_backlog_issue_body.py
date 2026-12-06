@@ -153,7 +153,7 @@ def test_epic_docs_boundaries_multi_task_and_harness_prefixes(tmp_path: Path):
     todo_text = (
         "# Backlog\n\n"
         "## Épica: Alineación harnesses\n\n"
-        "> Spec en `antigravity/plugin.json` y `llm/plugin.json`.\n\n"
+        "> Spec en `aecb-agy/plugin.json` y `aecb-llm/plugin.json`.\n\n"
         "- [ ] **Primera tarea**\n"
         "  <!-- aecb-task: id=primera -->\n"
         "  - **Artefactos**: `scripts/py/otra.py`\n\n"
@@ -169,18 +169,18 @@ def test_epic_docs_boundaries_multi_task_and_harness_prefixes(tmp_path: Path):
         root=tmp_path,
         base_url="https://github.com/ACB75/aecb",
         branch="main",
-        tracked_files=frozenset({"doc/06-backlog/TODO.md", "antigravity/plugin.json", "llm/plugin.json"}),
+        tracked_files=frozenset({"doc/06-backlog/TODO.md", "aecb-agy/plugin.json", "aecb-llm/plugin.json"}),
     )
 
     body_second = bib.build_issue_body("segunda", "doc/06-backlog/TODO.md", todo_text, parsed.find("segunda").line_no, ctx)
-    assert "[antigravity/plugin.json](https://github.com/ACB75/aecb/blob/main/antigravity/plugin.json)" in body_second
-    assert "[llm/plugin.json](https://github.com/ACB75/aecb/blob/main/llm/plugin.json)" in body_second
+    assert "[aecb-agy/plugin.json](https://github.com/ACB75/aecb/blob/main/aecb-agy/plugin.json)" in body_second
+    assert "[aecb-llm/plugin.json](https://github.com/ACB75/aecb/blob/main/aecb-llm/plugin.json)" in body_second
     assert "scripts/py/otra.py" not in body_second
     assert "- [x] Ya con checkbox y `ci_local.py`." in body_second
     assert "- [ ] - [x]" not in body_second
 
     body_outside = bib.build_issue_body("fuera", "doc/06-backlog/TODO.md", todo_text, parsed.find("fuera").line_no, ctx)
-    assert "antigravity/plugin.json" not in body_outside
+    assert "aecb-agy/plugin.json" not in body_outside
 
 
 def test_gh_sync_creates_rich_issue_and_updates_only_placeholder_bodies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

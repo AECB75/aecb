@@ -53,7 +53,7 @@ def load_proxy(root: Optional[Path] = None, environ: Optional[Mapping[str, str]]
         if aecb_llm_env.registry_path(env) is None:
             return None
     except aecb_llm_env.EnvLayerError as exc:
-        sys.stderr.write(f"[llm] proxy MCP apagado: {exc}\n")
+        sys.stderr.write(f"[aecb-llm] proxy MCP apagado: {exc}\n")
         return None
     import mcp_proxy_tools  # noqa: PLC0415 - solo con registry (CA-20)
     from mcp_audit import AuditLog  # noqa: PLC0415
@@ -64,7 +64,7 @@ def load_proxy(root: Optional[Path] = None, environ: Optional[Mapping[str, str]]
     try:
         registry = load_registry(env)
     except RegistryError as exc:
-        sys.stderr.write(f"[llm] proxy MCP apagado: {exc}\n")
+        sys.stderr.write(f"[aecb-llm] proxy MCP apagado: {exc}\n")
         return None
     cache = CatalogCache(default_path(root), registry.config.catalog_ttl_s)
     return mcp_proxy_tools.ProxyTools(registry, MCPPool(registry, env), cache, AuditLog.for_root(root), env)
@@ -222,9 +222,9 @@ def main() -> int:  # pragma: no cover - punto de entrada
         try:
             server = serve_http()
         except ValueError as exc:
-            sys.stderr.write(f"[llm] modo http no arranca: {exc}\n")
+            sys.stderr.write(f"[aecb-llm] modo http no arranca: {exc}\n")
             return 2
-        sys.stderr.write(f"[llm] escuchando en {server.server_address[0]}:{server.server_address[1]}\n")
+        sys.stderr.write(f"[aecb-llm] escuchando en {server.server_address[0]}:{server.server_address[1]}\n")
         server.serve_forever()
         return 0
     serve(sys.stdin, sys.stdout, build_server(core=core_tools()))

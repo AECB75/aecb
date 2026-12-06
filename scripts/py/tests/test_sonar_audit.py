@@ -106,3 +106,13 @@ def test_ci_workflow_references_valid_script_paths():
     assert any("sonar_audit.py" in arg for step in ci_local.default_steps(repo_root) for arg in step.argv)
     assert any("security_audit.py" in arg for step in ci_local.default_steps(repo_root) for arg in step.argv)
 
+
+def test_excluded_dirs_use_current_layout():
+    import sonar_audit
+    import security_audit
+
+    for mod in (sonar_audit, security_audit):
+        assert "claude" not in mod.EXCLUDED_DIRS
+        assert "aecb" not in mod.EXCLUDED_DIRS
+        assert "packs" in mod.EXCLUDED_DIRS
+

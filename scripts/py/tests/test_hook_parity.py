@@ -22,7 +22,11 @@ def test_real_hooks_are_in_parity():
 
 def test_every_hook_engine_exists_in_both_plugins():
     agy, ecc = parity.hook_coverage(REPO_ROOT)
+    asym = set().union(*parity.HOOK_ASYMMETRY_SCRIPTS.values())
     for script in set().union(*agy.values(), *ecc.values()):
+        if script in asym:
+            assert (REPO_ROOT / "aecb-cc" / "scripts" / "hooks" / script).is_file(), script
+            continue
         assert (REPO_ROOT / "scripts" / "py" / script).is_file(), script
         assert (REPO_ROOT / "aecb-cc" / "scripts" / "py" / script).is_file(), script
 

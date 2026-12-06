@@ -797,7 +797,7 @@ def evaluate_agent_output(task: Optional[str], output: str) -> EvaluationReport:
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Motor Unificado de Autodescubrimiento y Automejora (aecb / aecb)."
+        description="Motor Unificado de Autodescubrimiento y Automejora (aecb)."
     )
     parser.add_argument("--repo-root", type=Path, default=Path("."), help="Raíz del repositorio objetivo.")
     parser.add_argument("--plugin-data", type=Path, default=None, help="Ruta a PLUGIN_DATA global.")
@@ -813,7 +813,6 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="Máximo de candidatos a listar.")
     parser.add_argument("--min-occurrences", type=int, default=DEFAULT_MIN_OCCURRENCES, help="Ocurrencias mínimas.")
     parser.add_argument("--dry-run", action="store_true", help="Modo simulación sin escritura final.")
-    parser.add_argument("--write", action="store_true", help="Alias legacy; requiere --confirm para escribir.")
     parser.add_argument("--json", action="store_true", help="Produce salida en formato JSON.")
     return parser.parse_args(argv)
 

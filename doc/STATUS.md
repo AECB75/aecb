@@ -42,11 +42,11 @@ Detalle en [`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/M
 ## 3. Catálogo
 
 <!-- aecb-live-catalog:start -->
-> Última sincronización de catálogo: `2026-12-06` | `aecb-agy` `6.0.0` ↔ `aecb-cc` `6.0.0` (+ addons `aecb-llm`, `aecb-secdev`)
+> Última sincronización de catálogo: `2026-12-06T19:22:30Z` | `aecb-agy` `6.0.0` ↔ `aecb-cc` `6.0.0` (+ addons `aecb-llm`, `aecb-secdev`)
 
 | Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
-| Skills | 164 en `skills/` | 15 en núcleo (`generic`); packs opcionales `aecb-<perfil>`: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
+| Skills | 165 en `skills/` | 15 en núcleo (`generic`); packs opcionales `aecb-<perfil>`: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
 | Subagentes | 47 en `agents/` | 12 en núcleo (`generic`); resto distribuido en `packs/` |
 | Comandos slash | Equivalentes por skill (sin `commands/`) | 27 en `aecb-cc/commands/` |
 | Reglas Tier 1 | `rules/AGENTS.md` (8,427 bytes, ~2,218 tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |
@@ -68,9 +68,9 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 | [**ADR-0004**](02-adr/ADR_aecb_0004_stack_profiles_declared_by_consumer_repo.md) | 2026-11-21 | **Supera Nivel 2 de ADR-0001**: perfiles de stack declarados por el repo consumidor; plugin 100 % agnóstico. |
 | [**ADR-0005**](02-adr/ADR_aecb_0005_shared_backlog_multi_harness.md) | 2026-11-21 | **Backlog compartido**: `TODO.md` + estado en `.git/aecb-backlog/` y relevo entre agentes. |
 | [**ADR-0006**](02-adr/ADR_aecb_0006_agent_worktrees.md) | 2026-11-22 | **Worktrees fijos**: `<repo>-antigravity` y `<repo>-claude` con guarda PreToolUse y reciclado post-merge. |
-| `v5.0.0`–`v5.2.0` | 2026-11-25 | Motor único de hooks, LLM local (hoy addon `llm`), telemetría [`session_token_monitor`](04-operations/runbooks/MANUAL_session_token_telemetry.md) y [`aecb_ui`](04-operations/runbooks/MANUAL_ui.md). |
+| `v5.0.0`–`v5.2.0` | 2026-11-25 | Motor único de hooks, LLM local (hoy addon `aecb-llm`), telemetría [`session_token_monitor`](04-operations/runbooks/MANUAL_session_token_telemetry.md) y [`aecb_ui`](04-operations/runbooks/MANUAL_ui.md). |
 | [**ADR-0007**](02-adr/ADR_aecb_0007_rename_and_harness_registry.md) · `v6.0.0` | 2026-12-03 | **Rename a `aecb`**: raíz genérica, `aecb-<harness>` por harness, registro `harnesses.json`, `/aecb-doctor --harness` y migración `aecb_migrate.py`. |
-| [**ADR-0008**](02-adr/ADR_aecb_0008_aecb_llm_connector.md) | 2026-12-04 | **Conector LLM `llm`**: addon opcional con endpoint `/v1`, conector local y remoto y proxy MCP apagado por defecto. |
+| [**ADR-0008**](02-adr/ADR_aecb_0008_aecb_llm_connector.md) | 2026-12-04 | **Conector LLM `aecb-llm`**: addon opcional con endpoint `/v1`, conector local y remoto y proxy MCP apagado por defecto. |
 | `v6.0.0` (`#198`–`#200`) | 2026-12-04 | **Autonomía y coste**: auto-escaneo de stack (`stack_detect.py`), automejora orientada a coste/rendimiento y modos de operación `auto`/`manual`. |
 | `v6.0.0` (`#205`–`#207` + Bloque D) | 2026-12-06 | **Madurez Harness Engineering (12/12)** ([`PLAN_aecb_harness_engineering_maturity.md`](06-backlog/plans/PLAN_aecb_harness_engineering_maturity.md)): Bloques A (`feature_list`, `session_init`, `session_gate`), B (`mutation_gate`, `arch_fitness`, E2E y fixtures), C (`codemod_gate`, `runtime_probe`, `drift_gc`) y D (`autonomous_loop`, `task_graph`). |
 | [**ADR-0009**](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md) · `v6.0.0` | 2026-12-06 | **Renombrado canónico `aecb-*` + `aecb-secdev`** ([`PLAN_aecb_req_secure_dev_plugin.md`](06-backlog/plans/PLAN_aecb_req_secure_dev_plugin.md)): `aecb-agy`, `aecb-cc` (+ 7 packs `aecb-<perfil>`), `aecb-llm` (MCP `aecb-llm`), nuevo addon autónomo `aecb-secdev/` (6 skills, 3 agentes RO, 6 módulos stdlib `$0`, 5 plantillas), `DOC-20`, OWASP 2025 y cierre de Idea 4. |
@@ -81,38 +81,38 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 ## 5. Telemetría y memoria de sesiones (Antigravity / Claude Code)
 
 <!-- aecb-live-telemetry:start -->
-> Actualizado: `2026-11-25T22:08:54Z` | Rama: `feat/aecb/live-status-telemetry` (`7ce3470`) | Worktrees activos: `sí`
+> Actualizado: `2026-12-06T19:22:30Z` | Rama: `chore/scripts/parity-exclusions-and-dead-code` (`f60f57e`) | Worktrees activos: `sí`
 
 ### Antigravity (`session_token_monitor` / `aecb_ui usage --harness agy`)
 
-- **Sesiones en `~/.gemini/antigravity/brain/`**: `27` (54,200 pasos, ~16,818,032 tokens estimados).
-- **Sobre umbral `/compact` (`45,000` tokens)**: `20` sesión(es).
+- **Sesiones en `~/.gemini/antigravity/brain/`**: `29` (4,888 pasos, ~2,727,253 tokens estimados).
+- **Sobre umbral `/compact` (`45,000` tokens)**: `16` sesión(es).
 
 | Sesión (`brain/<id>`) | Última actividad | Pasos | Tokens (est.) | Estado |
 | :--- | :---: | :---: | :---: | :---: |
-| #1 | `2026-11-25 22:08` | 331 | ~208,848 | ⚠️ `COMPACT` |
-| #2 | `2026-11-25 22:07` | 322 | ~127,253 | ⚠️ `COMPACT` |
-| #3 | `2026-11-25 22:03` | 12929 | ~4,930,506 | ⚠️ `COMPACT` |
-| #4 | `2026-11-25 21:54` | 2064 | ~614,313 | ⚠️ `COMPACT` |
-| #5 | `2026-11-25 21:30` | 196 | ~91,971 | ⚠️ `COMPACT` |
-| #6 | `2026-11-22 18:12` | 18 | ~7,193 | ✅ `OK` |
-| #7 | `2026-11-22 18:05` | 626 | ~140,071 | ⚠️ `COMPACT` |
-| #8 | `2026-11-22 00:13` | 252 | ~80,067 | ⚠️ `COMPACT` |
+| #1 | `2026-12-06 19:22` | 89 | ~49,984 | ⚠️ `COMPACT` |
+| #2 | `2026-12-06 19:17` | 69 | ~29,398 | ✅ `OK` |
+| #3 | `2026-12-06 19:17` | 81 | ~34,083 | ✅ `OK` |
+| #4 | `2026-12-06 19:08` | 89 | ~41,283 | ✅ `OK` |
+| #5 | `2026-12-06 18:59` | 95 | ~47,267 | ⚠️ `COMPACT` |
+| #6 | `2026-12-06 18:50` | 85 | ~40,892 | ✅ `OK` |
+| #7 | `2026-12-06 18:40` | 59 | ~32,028 | ✅ `OK` |
+| #8 | `2026-12-06 18:32` | 81 | ~31,904 | ✅ `OK` |
 
 ### Claude Code (`~/.claude/projects/` / `aecb_statusline`)
 
-- **Sesiones detectadas**: `33` (contexto último turno acumulado: 4,961,366 tokens; salida: 12,214).
+- **Sesiones detectadas**: `54` (contexto último turno acumulado: 7,807,597 tokens; salida: 21,480).
 
 | Sesión (`sessionId`) | Entorno | Última actividad | Modelo | Contexto | Salida |
 | :--- | :---: | :---: | :--- | :---: | :---: |
-| #1 | `external` | `2026-11-25 22:00` | `unknown` | 0 | 0 |
-| #2 | `external` | `2026-11-25 21:54` | `claude-haiku-5-5` | 49,680 | 410 |
-| #3 | `external` | `2026-11-25 21:23` | `claude-opus-5-5` | 84,422 | 588 |
-| #4 | `external` | `2026-11-25 21:11` | `claude-opus-5-5` | 210,299 | 644 |
-| #5 | `external` | `2026-11-25 21:03` | `gemma4:12b` | 25,063 | 110 |
-| #6 | `external` | `2026-11-25 21:03` | `<synthetic>` | 0 | 0 |
-| #7 | `external` | `2026-11-25 19:48` | `claude-opus-5-5` | 101,117 | 650 |
-| #8 | `external` | `2026-11-25 17:57` | `claude-opus-5-5` | 82,569 | 658 |
+| #1 | `external` | `2026-12-06 19:22` | `claude-opus-5-5` | 274,466 | 524 |
+| #2 | `external` | `2026-12-06 15:50` | `claude-opus-5-5` | 157,822 | 565 |
+| #3 | `external` | `2026-12-06 15:21` | `claude-opus-5-5` | 214,275 | 440 |
+| #4 | `external` | `2026-12-06 12:33` | `claude-opus-5-5` | 144,225 | 557 |
+| #5 | `external` | `2026-12-06 12:21` | `claude-opus-5-5` | 116,715 | 229 |
+| #6 | `external` | `2026-12-06 01:15` | `claude-opus-5-5` | 119,239 | 365 |
+| #7 | `external` | `2026-12-05 15:51` | `claude-opus-5-5` | 163,298 | 102 |
+| #8 | `external` | `2026-12-05 15:47` | `claude-opus-5-5` | 105,394 | 133 |
 
 Los hooks `SessionStart` y `Stop` refrescan automáticamente `.agents/LIVE_TELEMETRY.md` en el worktree del agente sin ensuciar git; ejecuta `python scripts/py/live_status.py sync` para volcar métricas en `doc/STATUS.md`.
 <!-- aecb-live-telemetry:end -->

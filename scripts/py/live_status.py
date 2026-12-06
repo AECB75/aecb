@@ -244,6 +244,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--hook", action="store_true", help="Modo hook pasivo (SessionStart / Stop).")
     parser.add_argument("--event", choices=(EVENT_SESSION_START, EVENT_STOP), default=EVENT_STOP)
     parser.add_argument("--agent", choices=(AGENT_AGY, AGENT_CLAUDE), default=AGENT_AGY)
+    parser.add_argument("--check", action="store_true", help="Verifica doc/STATUS.md sin modificarlo (alias de acción check).")
     parser.add_argument("--json", action="store_true", help="Salida JSON estructurada.")
     return parser.parse_args(argv)
 
@@ -253,7 +254,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.hook:
         return run_hook(_read_stdin_nonblocking(), agent=args.agent, event=args.event, home=args.home, repo=args.repo)
     repo_root = (args.repo or Path.cwd()).resolve()
-    if args.action == "check":
+    if args.action == "check" or args.check:
         problems = check_status_doc(repo_root)
         for problem in problems:
             print(f"[FAIL] {problem}")

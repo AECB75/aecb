@@ -26,7 +26,7 @@ Uso::
 
     python supply_chain_audit.py [--repo <raíz>] [--sca] [--json]
 
-Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
+Solo stdlib. Se espeja en aecb-cc/scripts/py/ mediante sync_harness.py.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ C_EXCEPTIONS = "SC-EXCEPTIONS"
 
 EXCLUDED_DIRS = frozenset({
     ".git", "node_modules", ".venv", "venv", "vendor", "dist", "build", "target",
-    "__pycache__", ".pytest_cache", ".angular", ".claude", ".gemini",
+    "__pycache__", ".pytest_cache", ".angular", ".claude", ".gemini", "packs",
 })
 PACKAGE_JSON = "package.json"
 PYPROJECT = "pyproject.toml"

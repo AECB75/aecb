@@ -38,7 +38,7 @@ _SUB_FIELD_RE = re.compile(
 )
 _BACKTICK_RE = re.compile(r"`([^`]+)`")
 _DOC_PATH_RE = re.compile(
-    r"(?:^|[\s(`\"'])((?:doc|docs|scripts|skills|agents|rules|antigravity|claude|llm|\.governance|\.github)/[A-Za-z0-9._/\-{}*]+)"
+    r"(?:^|[\s(`\"'])((?:doc|docs|scripts|skills|agents|rules|aecb-[a-z-]+|\.governance|\.github)/[A-Za-z0-9._/\-{}*]+)"
 )
 _PLACEHOLDER_LINE_RE = re.compile(r"^\s*-\s+`?<rutas>`?\s*$", re.MULTILINE)
 _GLOB_CHARS = frozenset({"*", "?", "{", "}", "[", "]"})

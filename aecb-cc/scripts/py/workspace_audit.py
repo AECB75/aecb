@@ -547,7 +547,14 @@ def _audit_catalog_descriptions(root: Path) -> int:
 
 
 # Marcadores que deja la plantilla TEMPLATE_POSTMORTEM.md hasta que alguien la rellena.
-POSTMORTEM_PLACEHOLDERS: Tuple[str, ...] = ("`HH:MM:SS UTC`", "Breve resumen descriptivo del fallo")
+POSTMORTEM_PLACEHOLDERS: Tuple[str, ...] = (
+    "`HH:MM:SS UTC`",
+    "Breve resumen descriptivo del fallo",
+    "`BORRADOR | REVISADO`",
+    "`SEV-1 | SEV-2 | SEV-3`",
+    "`<responsable>`",
+    "`<pregunta>`",
+)
 POSTMORTEM_ARCHIVE_DIR: str = "archive"
 
 

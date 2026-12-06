@@ -104,7 +104,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     config_file = args.config.resolve() if args.config else repo_root / DEFAULT_MCP_CONFIG
 
     if not config_file.is_file():
-        alt_config = repo_root / "templates" / "plugins" / SERVER_NAME / DEFAULT_MCP_CONFIG
+        alt_config = repo_root / "skills" / "gemini-deep-ops" / "templates" / SERVER_NAME / DEFAULT_MCP_CONFIG
         if alt_config.is_file():
             config_file = alt_config
 

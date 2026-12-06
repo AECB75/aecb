@@ -274,5 +274,6 @@ def test_find_unfilled_postmortems_ignores_archive_and_filled(tmp_path):
     )
     (pm_dir / "PM_fix_a.md").write_text("- `HH:MM:SS UTC` - **Detección**\n", encoding="utf-8")
     (pm_dir / "PM_fix_b.md").write_text("- `10:00:00 UTC` - **Detección**: test rojo\n", encoding="utf-8")
+    (pm_dir / "PM_fix_d.md").write_text("> **Estado**: `BORRADOR | REVISADO`\n", encoding="utf-8")
     (pm_dir / "archive" / "PM_fix_c.md").write_text("- `HH:MM:SS UTC`\n", encoding="utf-8")
-    assert [p.name for p in find_unfilled_postmortems(tmp_path)] == ["PM_fix_a.md"]
+    assert [p.name for p in find_unfilled_postmortems(tmp_path)] == ["PM_fix_a.md", "PM_fix_d.md"]

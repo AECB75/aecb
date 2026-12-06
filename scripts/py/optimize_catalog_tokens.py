@@ -16,7 +16,7 @@ import os
 import re
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 DEEP_REASONING_AGENTS = {
     "architect.md", "planner.md", "code-architect.md",
@@ -245,17 +245,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1 if too_long else 0
     print(f"Optimizing catalog in: {repo_root}")
 
-    # Optimizar root
+    # Optimizar root (aecb-cc se sincroniza vía sync_harness.py)
     m_agents = optimize_agents(repo_root)
     m_skills = optimize_skills(repo_root)
     print(f"Root: {m_agents} agents updated, {m_skills} skills updated.")
-
-    # Optimizar aecb si existe
-    aecb = repo_root / "aecb"
-    if aecb.is_dir():
-        m_agents_sub = optimize_agents(aecb)
-        m_skills_sub = optimize_skills(aecb)
-        print(f"aecb: {m_agents_sub} agents updated, {m_skills_sub} skills updated.")
     return 0
 
 

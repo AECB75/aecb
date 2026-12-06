@@ -24,7 +24,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-from sync_harness import compare as sync_compare  # noqa: E402
+from sync_harness import addon_compare as sync_addon_compare, compare as sync_compare  # noqa: E402
 import aecb_migrate  # noqa: E402
 import aecb_migrate_llm  # noqa: E402
 import consumer_refs  # noqa: E402
@@ -41,11 +41,14 @@ PLUGIN_NAME_AECB_CLAUDE = "aecb-cc"
 
 FILE_PLUGIN_JSON = "plugin.json"
 FILE_MARKETPLACE_JSON = "marketplace.json"
+FILE_PACKAGE_JSON = "package.json"
 DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
+DIR_PACKS = "packs"
 DIR_CLAUDE_PLUGIN = ".claude-plugin"
 DIR_AECB_CLAUDE = "aecb-cc"
 DIR_AECB_AGY = "aecb-agy"
+SYNC_HARNESS_HINT = "Ejecuta scripts/ps1/aecb.ps1 sync-harness (o scripts/sh/aecb.sh sync-harness)."
 PLUGIN_ROOT_REF = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([A-Za-z0-9_./-]+)")
 DIR_SCRIPTS_PY = Path("scripts", "py")
 DOCTOR_AECB = DIR_SCRIPTS_PY / "doctor_agy.py"
@@ -122,14 +125,30 @@ def _count_md(base: Path) -> int:
     return sum(1 for p in base.glob("*.md") if p.is_file()) if base.is_dir() else 0
 
 
+def _count_claude_skills(claude_dir: Path) -> int:
+    total = _count_dirs(claude_dir / DIR_SKILLS)
+    packs_dir = claude_dir / DIR_PACKS
+    if packs_dir.is_dir():
+        total += sum(_count_dirs(pack / DIR_SKILLS) for pack in packs_dir.iterdir() if pack.is_dir())
+    return total
+
+
+def _count_claude_agents(claude_dir: Path) -> int:
+    total = _count_md(claude_dir / DIR_AGENTS)
+    packs_dir = claude_dir / DIR_PACKS
+    if packs_dir.is_dir():
+        total += sum(_count_md(pack / DIR_AGENTS) for pack in packs_dir.iterdir() if pack.is_dir())
+    return total
+
+
 def _load_claude_manifest(claude_dir: Path, discrepancies: List[str]) -> Dict[str, Any]:
     claude_data = _load_json_file(claude_dir / DIR_CLAUDE_PLUGIN / FILE_PLUGIN_JSON)
     if claude_data:
         return claude_data
-    pkg_data = _load_json_file(claude_dir / "package.json")
+    pkg_data = _load_json_file(claude_dir / FILE_PACKAGE_JSON)
     if pkg_data:
         return pkg_data
-    discrepancies.append(f"No se encontró manifiesto válido de plugin en '{claude_dir.name}/{DIR_CLAUDE_PLUGIN}/' ni 'package.json'.")
+    discrepancies.append(f"No se encontró manifiesto válido de plugin en '{claude_dir.name}/{DIR_CLAUDE_PLUGIN}/' ni '{FILE_PACKAGE_JSON}'.")
     return {}
 
 
@@ -157,19 +176,24 @@ def _check_hook_targets(claude_dir: Path, discrepancies: List[str]) -> None:
 
 
 def _check_mirror(repo_root: Path, discrepancies: List[str]) -> None:
-    """Cada harness con espejo generado (mirror: true en harnesses.json) está al día con la raíz."""
+    """Cada harness con espejo generado (mirror: true en harnesses.json) y cada addon está al día con la raíz."""
     try:
         mirrored = harness_registry.load(repo_root).mirrored()
     except ValueError:
-        return
+        mirrored = ()
     for harness in mirrored:
         report = sync_compare(repo_root, harness.id)
         if report.in_sync:
             continue
         discrepancies.append(
             f"Espejo de '{harness.dir}/' desincronizado: {len(report.missing)} faltan, "
-            f"{len(report.changed)} distintos, {len(report.extra)} sobrantes. "
-            "Ejecuta scripts/ps1/aecb.ps1 sync-harness (o scripts/sh/aecb.sh sync-harness)."
+            f"{len(report.changed)} distintos, {len(report.extra)} sobrantes. {SYNC_HARNESS_HINT}"
+        )
+    addon_report = sync_addon_compare(repo_root)
+    if not addon_report.in_sync:
+        discrepancies.append(
+            f"Espejo de addons desincronizado: {len(addon_report.missing)} faltan, "
+            f"{len(addon_report.changed)} distintos. {SYNC_HARNESS_HINT}"
         )
 
 
@@ -257,7 +281,7 @@ def _check_claude_plugin(repo_root: Path, root_version: str, discrepancies: List
     if (repo_root / DIR_SKILLS).is_dir():
         _check_mirror(repo_root, discrepancies)
 
-    return claude_name, _count_dirs(claude_dir / DIR_SKILLS), _count_md(claude_dir / DIR_AGENTS)
+    return claude_name, _count_claude_skills(claude_dir), _count_claude_agents(claude_dir)
 
 
 CI_TEMPLATE = Path("templates") / "github-actions" / "ci-quality-gate.yml"
@@ -315,6 +339,11 @@ def _check_paid_skills(repo_root: Path, discrepancies: List[str]) -> None:
 # MANUAL_aecb_claude_parity_and_migration.md): se cubren con Stop + TTL y con `claim`. Notification
 # (avisos de permiso) lo suple la status line del CLI de Antigravity (MANUAL_ui.md §4.1).
 HOOK_ASYMMETRY_EVENTS = frozenset({"PreCompact", "SessionEnd", "Notification"})
+# Scripts de hook exclusivos de Claude Code (asimetría documentada: Antigravity carga
+# rules/AGENTS.md de forma nativa; Claude Code inyecta un índice condensado en SessionStart).
+HOOK_ASYMMETRY_SCRIPTS: Dict[str, frozenset[str]] = {
+    "SessionStart": frozenset({"session_start_rules.py"}),
+}
 # Asimetría de intérprete (#143, P-07): claude usa `P=$(command -v python || command -v python3)`
 # porque Claude Code lanza los hooks en un shell POSIX (Git Bash en Windows). Antigravity no garantiza
 # ese shell en Windows, así que antigravity/hooks.json mantiene `python` a secas hasta validarlo en #122.
@@ -324,7 +353,7 @@ AGY_PLUGIN_ROOT_REF = "${AECB_PLUGIN_ROOT}/"
 FILE_HOOKS = "hooks.json"
 AGY_HOOKS = Path(DIR_AECB_AGY, FILE_HOOKS)
 DIR_SCRIPTS_PREFIX = "scripts/"
-_HOOK_PY = re.compile(r"scripts/py/([A-Za-z0-9_]+\.py)")
+_HOOK_PY = re.compile(r"scripts/(?:py|hooks)/([A-Za-z0-9_]+\.py)")
 
 
 def hook_coverage(repo_root: Path) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
@@ -376,8 +405,9 @@ def _check_hook_parity(repo_root: Path, discrepancies: List[str]) -> None:
     if set(agy) != shared:
         discrepancies.append(f"Eventos de hooks distintos: aecb={sorted(agy)}, claude sin asimetrías={sorted(shared)}.")
     for event in sorted(shared & set(agy)):
-        if agy[event] != ecc[event]:
-            discrepancies.append(f"Hooks '{event}' con motores distintos: aecb={sorted(agy[event])}, claude={sorted(ecc[event])}.")
+        ecc_expected = ecc[event] - HOOK_ASYMMETRY_SCRIPTS.get(event, frozenset())
+        if agy[event] != ecc_expected:
+            discrepancies.append(f"Hooks '{event}' con motores distintos: aecb={sorted(agy[event])}, claude={sorted(ecc_expected)}.")
     for command in _agy_hook_commands(repo_root):
         if not command.startswith(AGY_HOOK_INTERPRETER) or _POSIX_SUBSHELL in command:
             discrepancies.append(f"hooks.json debe lanzar '{AGY_HOOK_INTERPRETER.strip()}' sin sintaxis POSIX: {command[:80]}")
@@ -499,6 +529,54 @@ def _check_llm_legacy(repo_root: Path, discrepancies: List[str]) -> None:
         discrepancies.append(f"... y {len(hits) - 10} ficheros más con nombres anteriores del conector.")
 
 
+LEGACY_ROOT_DIRS: Tuple[str, ...] = ("antigravity", "claude", "llm")
+LEGACY_PLUGIN_NAMES: frozenset[str] = frozenset({
+    "antigravity", "claude", "llm", "aecb-claude",
+    "claude-angular", "claude-go", "claude-python", "claude-java-spring",
+    "claude-network-infra", "claude-shared", "claude-extras",
+})
+_PLUGIN_MANIFEST_FILES: Tuple[str, ...] = (
+    FILE_PLUGIN_JSON,
+    FILE_PACKAGE_JSON,
+    f"{DIR_CLAUDE_PLUGIN}/{FILE_PLUGIN_JSON}",
+    f"{DIR_CLAUDE_PLUGIN}/{FILE_MARKETPLACE_JSON}",
+)
+
+
+def _manifest_plugin_names(data: Dict[str, Any]) -> List[str]:
+    names = [str(data.get("name", "")).strip()]
+    plugins = data.get("plugins")
+    if isinstance(plugins, list):
+        names.extend(str(item.get("name", "")).strip() for item in plugins if isinstance(item, dict))
+    return [n for n in names if n]
+
+
+def _iter_plugin_manifests(repo_root: Path) -> List[Path]:
+    manifests: List[Path] = []
+    for base in sorted(p for p in repo_root.glob("aecb-*") if p.is_dir()):
+        for rel in _PLUGIN_MANIFEST_FILES:
+            candidate = base / rel
+            if candidate.is_file():
+                manifests.append(candidate)
+        packs_dir = base / DIR_PACKS
+        if packs_dir.is_dir():
+            manifests.extend(sorted(packs_dir.glob(f"*/{DIR_CLAUDE_PLUGIN}/{FILE_PLUGIN_JSON}")))
+    return manifests
+
+
+def _check_legacy_plugin_names(repo_root: Path, discrepancies: List[str]) -> None:
+    """Vigila carpetas raíz heredadas y nombres de plugin anteriores al renombrado canónico (ADR-0009)."""
+    for old_dir in LEGACY_ROOT_DIRS:
+        if (repo_root / old_dir).is_dir():
+            discrepancies.append(f"Directorio heredado '{old_dir}/' presente en la raíz: usa 'aecb-*' (ADR-0009).")
+    for manifest in _iter_plugin_manifests(repo_root):
+        data = _load_json_file(manifest) or {}
+        rel = manifest.relative_to(repo_root).as_posix()
+        for name in _manifest_plugin_names(data):
+            if name in LEGACY_PLUGIN_NAMES:
+                discrepancies.append(f"'{rel}' declara nombre heredado '{name}': usa el prefijo canónico 'aecb-*' (ADR-0009).")
+
+
 def _check_legacy_name(repo_root: Path, discrepancies: List[str]) -> None:
     hits = legacy_name_hits(repo_root)
     for rel in hits[:10]:
@@ -527,6 +605,7 @@ def audit_parity(repo_root: Path) -> ParityAuditResult:
     _check_consumer_refs(repo_root, discrepancies)
     _check_legacy_name(repo_root, discrepancies)
     _check_llm_legacy(repo_root, discrepancies)
+    _check_legacy_plugin_names(repo_root, discrepancies)
 
     root_skills_count = _count_dirs(repo_root / DIR_SKILLS)
     root_agents_count = _count_md(repo_root / DIR_AGENTS)
