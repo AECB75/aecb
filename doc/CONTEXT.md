@@ -8,7 +8,7 @@
 ## 1. Glosario Canónico del Ecosistema
 
 - **Anything Everything Can Believe (`aecb`)**: Plugin y arnés maestro multiplataforma para Google Antigravity y Gemini 3.8, desarrollado desde `AGENTS.md`, `rules/`, `skills/` y `agents/`.
-- **Claude Code Subplugin (`claude`)**: Distribución coordinada en `claude/` para Claude Code CLI con paridad funcional validada por [scripts/py/audit_plugin_parity.py](../scripts/py/audit_plugin_parity.py).
+- **Claude Code Subplugin (`aecb-cc`)**: Distribución coordinada en `aecb-cc/` para Claude Code CLI con paridad funcional validada por [scripts/py/audit_plugin_parity.py](../scripts/py/audit_plugin_parity.py).
 - **Arquitectura Two-Tier (ADR-0001)**:
   - **Tier 1 (Global Plugin)**: Reglas mínimas (`rules/`) y skills transversales instaladas globalmente mediante `install.ps1` o `install.sh` respetando el presupuesto estricto de contexto.
   - **Tier 2 (Lazy / Por Proyecto)**: Skills especializadas, manuales y plantillas cargadas bajo demanda desde el repositorio.
