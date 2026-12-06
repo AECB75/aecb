@@ -31,6 +31,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+import doctor_checks as checks  # noqa: E402
 import doctor_core as core  # noqa: E402
 from install_manifest import InstallManifest, drift_problems, read_manifest  # noqa: E402
 
@@ -470,19 +471,7 @@ def legacy_entries(ctx: AgyContext) -> List[str]:
 
 
 def check_data_and_legacy(ctx: AgyContext) -> core.CheckResult:
-    target = data_dir(ctx)
-    problems: List[str] = []
-    fix = None
-    if not core.writable_dir(target):
-        problems.append(f"El directorio de datos {target} no es escribible.")
-    elif not target.exists():
-        fix = core.FixAction(f"Crear el directorio de datos {target}", func=lambda: target.mkdir(parents=True, exist_ok=True))
-        problems.append(f"El directorio de datos {target} aún no existe.")
-    problems.extend(legacy_entries(ctx))
-    if problems:
-        return core.result("DOC-12", core.STATUS_WARN, problems[0], *problems[1:9], fix=fix)
-    instincts = len(list((target / "instincts").glob("*.md")))
-    return core.result("DOC-12", core.STATUS_PASS, f"Datos en {target} ({instincts} instintos globales), sin legado.")
+    return checks.check_data_and_legacy(data_dir(ctx), legacy_entries(ctx))
 
 
 def check_project(ctx: AgyContext) -> core.CheckResult:
@@ -522,34 +511,17 @@ def check_repo(ctx: AgyContext) -> core.CheckResult:
 
 def check_agent_worktrees(ctx) -> core.CheckResult:
     """DOC-15: worktree fijo por agente (<repo>-antigravity / <repo>-claude), si el repo lo usa."""
-    try:
-        import agent_worktree  # noqa: PLC0415 - mismo directorio que el doctor
-    except ImportError:
-        return core.result("DOC-15", core.STATUS_SKIP, "agent_worktree.py no está instalado junto al doctor.")
-    status, message, evidence = agent_worktree.doctor_findings(ctx.project_dir)
-    fix = None
-    if status == core.STATUS_WARN and "Falta el worktree" in message:
-        fix = core.FixAction("Crear los worktrees que faltan (agent_worktree.py init)", agent_worktree.init_argv(ctx.project_dir))
-    return core.result("DOC-15", status, message, *evidence, fix=fix)
+    return checks.check_agent_worktrees(ctx.project_dir)
 
 
 def check_external_config(ctx) -> core.CheckResult:
     """DOC-17: capas de configuración externa (.governance/aecb.json y AECB_ENV_DIR)."""
-    try:
-        import aecb_config  # noqa: PLC0415 - mismo directorio que el doctor
-    except ImportError:
-        return core.result("DOC-17", core.STATUS_SKIP, "aecb_config.py no está instalado junto al doctor.")
-    status, message, evidence = aecb_config.doctor_findings(ctx.project_dir)
-    return core.result("DOC-17", status, message, *evidence)
+    return checks.check_external_config(ctx.project_dir)
+
 
 def check_security_policy(ctx) -> core.CheckResult:
     """DOC-18: política de seguridad (.governance/aecb-security.json, solo endurecer) y EXCEPTIONS.md."""
-    try:
-        import security_governance  # noqa: PLC0415 - mismo directorio que el doctor
-    except ImportError:
-        return core.result("DOC-18", core.STATUS_SKIP, "security_governance.py no está instalado junto al doctor.")
-    status, message, evidence = security_governance.doctor_findings(ctx.project_dir)
-    return core.result("DOC-18", status, message, *evidence)
+    return checks.check_security_policy(ctx.project_dir)
 
 
 def _agy_llm_registered(_addon: Path, home: Optional[Path] = None) -> str:
@@ -613,20 +585,14 @@ def parse_args(args: Optional[Sequence[str]] = None):
 
 
 def main(args: Optional[Sequence[str]] = None) -> int:
-    core.configure_stdout()
-    parsed = parse_args(args)
-    if parsed.list_checks:
-        print(core.catalog_json())
-        return core.EXIT_OK
-    try:
-        ctx = build_context(parsed)
-        ids = core.select_ids(core.split_ids(parsed.only), core.split_ids(parsed.skip))
-        results = core.run_checks(REGISTRY, ctx, ids, timeout_s=parsed.timeout)
-        report = core.Report(TARGET_NAME, str(ctx.plugin_dir), installed_version(ctx), results)
-    except Exception as exc:  # error del propio doctor, no de la instalación
-        print(f"[aecb-doctor] Error interno: {exc}", file=sys.stderr)
-        return core.EXIT_INTERNAL
-    return core.finish(report, parsed)
+    return checks.run_doctor_main(
+        args,
+        parse_args,
+        build_context,
+        REGISTRY,
+        TARGET_NAME,
+        lambda ctx: (str(ctx.plugin_dir), installed_version(ctx)),
+    )
 
 
 if __name__ == "__main__":

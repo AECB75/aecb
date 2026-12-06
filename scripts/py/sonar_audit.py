@@ -7,6 +7,7 @@ Audita los archivos fuente del repositorio bajo las reglas canónicas de SonarQu
   - S107:  Parámetros de funciones/métodos <= 7
   - S1192: Literales de cadena duplicados (>= 3 ocurrencias de len >= 7)
   - S108:  Bloques vacíos de código (except/catch)
+  - S104:  Tamaño máximo de fichero fuente <= 800 líneas (objetivo <= 400)
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ MAX_COGNITIVE_COMPLEXITY = 15
 MAX_PARAMETERS = 7
 MIN_LITERAL_LEN = 7
 MAX_LITERAL_DUPLICATES = 3
+MAX_FILE_LINES = 800
 
 COMMON_IGNORED_STRINGS = {
     "store_true", "store_false", "__main__", "utf-8", "replace",
@@ -288,6 +290,23 @@ def _audit_function_complexity(file_path: str, content: str) -> List[SonarFindin
     return findings
 
 
+def check_file_length(
+    file_path: str, code: str, max_lines: int = MAX_FILE_LINES
+) -> List[SonarFinding]:
+    line_count = len(code.splitlines())
+    if line_count > max_lines:
+        return [
+            SonarFinding(
+                rule_id="python:S104",
+                severity="MAJOR",
+                file_path=file_path,
+                line=1,
+                message=f"File has {line_count} lines (max allowed: {max_lines})",
+            )
+        ]
+    return []
+
+
 def audit_file(path: Path) -> List[SonarFinding]:
     findings: List[SonarFinding] = []
     try:
@@ -295,6 +314,7 @@ def audit_file(path: Path) -> List[SonarFinding]:
     except OSError:
         return findings
 
+    findings.extend(check_file_length(str(path), content))
     if path.suffix == ".py":
         findings.extend(check_python_parameters(str(path), content))
         findings.extend(check_string_literal_duplicates(str(path), content))
