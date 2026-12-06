@@ -10,7 +10,7 @@
 
 El conector de modelos de los harnesses solo servía para una máquina con Ollama: hablaba la API
 nativa de Ollama (`/api/tags`, `/api/chat`, `/api/pull`) contra una URL sin autenticación y vivía espejado dentro de
-`antigravity` y `claude`. No valía para el home-lab con varios nodos ni para una empresa con un gateway.
+`antigravity` y `claude`. No valía para una red local con varios nodos ni para una empresa con un gateway.
 Cada harness había propuesto un diseño:
 
 - **A** (Antigravity, PR #184): *Lazy MCP Proxy* completo dentro del plugin, con catálogo, RBAC, búsqueda BM25,
@@ -48,7 +48,7 @@ Opción **C**, que toma lo mejor de A y B:
 
 ### Positive
 
-- El mismo addon sirve en una máquina, en el home-lab y en una empresa cambiando solo `env.json`.
+- El mismo addon sirve en una máquina, en una red local multi-nodo y en una empresa cambiando solo `env.json`.
 - Cualquier servidor compatible con OpenAI vale (Ollama, llama.cpp, vLLM, LM Studio, gateways).
 - Los harnesses quedan más pequeños y no cargan herramientas MCP si el addon no está instalado.
 - Un solo servidor MCP evita divergencias entre Claude Code y Antigravity.

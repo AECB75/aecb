@@ -28,7 +28,7 @@ Leído en `main` @ `8308db1`. Diagramas del estado actual (con los nombres de ho
 
 ## 1. Contexto y objetivos
 
-- **Problema**: el conector LLM del harness solo sirve para una máquina con Ollama. No vale para el home-lab con varios nodos ni para una empresa, porque solo habla la API nativa de Ollama, contra una URL y sin autenticación.
+- **Problema**: el conector LLM del harness solo sirve para una máquina con Ollama. No vale para una red local con varios nodos ni para una empresa, porque solo habla la API nativa de Ollama, contra una URL y sin autenticación.
 - **Decisión** (Master, 2026-12-03, opción **C** del DAFO comparativo): plugin **aislado y opcional `llm`**, con lo mejor de los dos diseños previos (B de Claude Code y *Lazy MCP Proxy* de Antigravity).
   - Todo el conector sale de `antigravity` y `claude` a `llm/`: **un solo código y un solo servidor MCP** que registran los dos harness. La paridad es por construcción, sin espejo.
   - El núcleo habla **solo la API compatible con OpenAI** contra **un único endpoint** (`llm.url`). En una sola máquina basta Ollama en `/v1` ([docs](https://docs.ollama.com/api/openai-compatibility)).
@@ -36,7 +36,7 @@ Leído en `main` @ `8308db1`. Diagramas del estado actual (con los nombres de ho
   - El mismo servidor funciona como **conector local** (`stdio`) o **conector remoto** (HTTP *stateless*) (RF-16).
   - Enrutado entre modelos, respaldo y cuotas siguen en un gateway `/v1` **externo** (LiteLLM, vLLM o el de la empresa): `llm` no los duplica.
   - Los plugins de harness no dependen de `llm`: funcionan sin él y lo detectan si está.
-- **Objetivo**: el mismo plugin funciona en una máquina, en el home-lab y en una empresa cambiando solo `env.json` (`llm.url`, `llm.token_env`, `llm.server`, `mcp_proxy`). Diagramas: [arquitectura C](../../01-architecture/dgrms/DGRM_aecb_llm_connector_target_c.mmd), [núcleo B](../../01-architecture/dgrms/DGRM_aecb_llm_connector_target_b.mmd) y [camino de escalado](../../01-architecture/dgrms/DGRM_aecb_llm_connector_scaling_path.mmd).
+- **Objetivo**: el mismo plugin funciona en una máquina, en una red local multi-nodo y en una empresa cambiando solo `env.json` (`llm.url`, `llm.token_env`, `llm.server`, `mcp_proxy`). Diagramas: [arquitectura C](../../01-architecture/dgrms/DGRM_aecb_llm_connector_target_c.mmd), [núcleo B](../../01-architecture/dgrms/DGRM_aecb_llm_connector_target_b.mmd) y [camino de escalado](../../01-architecture/dgrms/DGRM_aecb_llm_connector_scaling_path.mmd).
 - **Alcance**:
   - Dialecto OpenAI único, endpoint único con autenticación y privacidad según el destino (RF-01 a RF-04).
   - Endurecimiento: anotaciones MCP, presupuesto de salida y salida no confiable (RF-05 a RF-07).
@@ -44,14 +44,14 @@ Leído en `main` @ `8308db1`. Diagramas del estado actual (con los nombres de ho
   - Modo `only`, diagnóstico, telemetría, contrato del gateway y documentación (RF-10 a RF-14).
   - Plugin aislado, transporte HTTP único, modo remoto y proxy MCP opcional (RF-15 a RF-18).
 - **Fuera de alcance**:
-  - Desplegar el gateway (LiteLLM, vLLM u otro): vive en el repo del home-lab o de la empresa. Aquí solo se define el contrato que debe cumplir (RF-13).
+  - Desplegar el gateway (LiteLLM, vLLM u otro): vive en el repo de infraestructura/entorno o de la empresa. Aquí solo se define el contrato que debe cumplir (RF-13).
   - Varios endpoints LLM y respaldo dentro del plugin: es trabajo del gateway `/v1`.
   - SSO y *token exchange* (OAuth *On-Behalf-Of*): los hace el gateway de la empresa; `llm` solo acepta el rol que este le pase (RF-16).
   - RAG y búsqueda semántica de herramientas (P-05).
   - Code Mode.
-  - Despliegue del nodo remoto (servicio, DNS, TLS, URL pública): vive en el repo del home-lab o en FRACTAL.
+  - Despliegue del nodo remoto (servicio, DNS, TLS, URL pública): vive en el repo de infraestructura o en el repo privado de entorno (`AECB_ENV_DIR`).
   - Descarga de modelos (`setup --pull`): es del servidor de modelos; DOC-16 sugiere `ollama pull <modelo>` como texto.
-  - Valores de máquina o del home-lab: viven en `<AECB_ENV_DIR>/aecb/env.json`.
+  - Valores de máquina o de entorno local: viven en `<AECB_ENV_DIR>/aecb/env.json`.
 
 ## 2. Requisitos funcionales
 
@@ -73,7 +73,7 @@ Leído en `main` @ `8308db1`. Diagramas del estado actual (con los nombres de ho
   - Modos `auto` (por defecto), `off`, `tool` y `only` sin cambios de semántica. En `auto`, el efectivo es `tool` si `GET /models` responde en menos de 0,8 s y lista `llm.tool`.
 - **RF-04 — Privacidad según el destino**:
   - El destino es **local** si el host de `llm.url` es de bucle local (`localhost`, `127.0.0.0/8`, `::1`). Si no, es **remoto**.
-  - Con destino remoto, `llm_run` con `paths` que casan con `private_globs` se rechaza con error estructurado, salvo que `llm.allow_private_remote: true` esté en la capa de entorno (un gateway propio del home-lab, por ejemplo).
+  - Con destino remoto, `llm_run` con `paths` que casan con `private_globs` se rechaza con error estructurado, salvo que `llm.allow_private_remote: true` esté en la capa de entorno (un gateway propio de red local, por ejemplo).
   - La guarda de privados solo propone `llm_run` como alternativa cuando el destino lo admite; si no, avisa o bloquea según `private_policy` sin proponerlo.
   - `llm_status` informa `destination: local|remote` y `private_allowed`.
 - **RF-05 — Anotaciones MCP**: `llm_status` y `llm_run` declaran `annotations: {readOnlyHint: true, destructiveHint: false}`. Ninguna modifica ficheros ni estado del usuario.
@@ -112,7 +112,7 @@ Leído en `main` @ `8308db1`. Diagramas del estado actual (con los nombres de ho
   - `aecb_migrate.py` añade el paso `llm` y lo ejecuta el instalador, como en el renombrado anterior: primero **muestra el plan y pide confirmación**; nunca actúa en silencio.
   - Desinstala el conector de los plugins de harness e instala `llm` (con plan y confirmación).
   - Migra: clave `local_model` → `llm` en `env.json` y `.governance/aecb.json` (con `url` → `url` + `/v1` y sin `num_ctx`); variables de usuario y perfiles de shell `AECB_LOCAL_*`/`AECB_OLLAMA_URL`; registro MCP de Antigravity (`aecb-local` → `llm`); `.git/aecb-local/` → `.git/llm/`.
-  - Es idempotente y deja un informe de lo hecho. Fuera del repo `aecb` (FRACTAL, home-lab) solo actúa cuando el usuario reinstala y confirma.
+  - Es idempotente y deja un informe de lo hecho. Fuera del repo `aecb` (repositorios de entorno o infraestructura) solo actúa cuando el usuario reinstala y confirma.
 - **RF-10 — Modo `only`**:
   - Antigravity: el SDK usa `LocalOpenAIAgentConfig` con `base_url = llm.url` y `llm.only`.
   - Claude Code necesita la API de Anthropic. Usa `llm.anthropic_url`; si no está, y el destino es local con `llm.url` acabado en `/v1`, la deriva quitando `/v1` (Ollama sirve las dos APIs en el mismo puerto; [docs](https://docs.ollama.com/api/anthropic-compatibility)). Si no puede, explica qué falta y no arranca.
@@ -127,7 +127,7 @@ Leído en `main` @ `8308db1`. Diagramas del estado actual (con los nombres de ho
   - `prompts[].analytics` añade `destination` (`local`/`remote`) y la URL sin ruta ni credenciales; tokens desde `usage`.
   - Sube `schema_version` del `.json` de sesión. El contrato del *session sink* no cambia salvo `source`.
 - **RF-13 — Contrato del gateway** (documento, sin código en el plugin):
-  - Un endpoint para el home-lab o la empresa es válido si expone `GET /models` y `POST /chat/completions` sin streaming, acepta `Authorization: Bearer`, devuelve `usage` y admite `response_format` `json_object`. `reasoning_effort` y la API de Anthropic (para `only` en Claude Code) son opcionales.
+  - Un endpoint para red local o empresa es válido si expone `GET /models` y `POST /chat/completions` sin streaming, acepta `Authorization: Bearer`, devuelve `usage` y admite `response_format` `json_object`. `reasoning_effort` y la API de Anthropic (para `only` en Claude Code) son opcionales.
   - El manual incluye el contrato, cómo comprobarlo con `aecb_llm.py status` y ejemplos genéricos (`http://localhost:11434/v1`, `https://llm-gateway.example/v1`) sin datos reales.
 - **RF-14 — Documentación y diagramas**:
   - Los 7 diagramas `DGRM_aecb_llm_connector_*.mmd` están en `doc/01-architecture/dgrms/` y en `doc/INDEX.md` (entregados con este REQ). Al implementar, los 4 del estado actual se actualizan a los nombres `llm`.
@@ -177,7 +177,7 @@ Leído en `main` @ `8308db1`. Diagramas del estado actual (con los nombres de ho
   - Exposición del modo remoto → `127.0.0.1` por defecto, Bearer obligatorio, TLS fuera de `127.0.0.1`, `Host`/`Origin`, límites por token y sin `paths` (RF-16).
   - *Tool poisoning* y *confused deputy* del proxy → apagado por defecto, catálogo solo en la capa de entorno, RBAC antes de buscar y de llamar, `untrusted` y bloqueo de `destructiveHint` (RF-17).
 - **Coste**: 0 $. El plugin no trae URLs, modelos ni proveedores de pago; apuntar a un gateway de pago es decisión de cada `env.json`.
-- **Agnosticismo**: nada del home-lab ni de ningún proyecto en el plugin.
+- **Agnosticismo**: nada de un entorno específico ni de ningún proyecto consumidor en el plugin.
 
 ## 4. Impacto y retrocompatibilidad
 

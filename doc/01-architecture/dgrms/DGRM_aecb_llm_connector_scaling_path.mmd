@@ -5,8 +5,8 @@ flowchart TB
   subgraph E1["Etapa 1: llm en una máquina"]
     P1["llm"] -->|"API OpenAI /v1"| O1["Ollama en la misma máquina"]
   end
-  subgraph E2["Etapa 2: home-lab"]
-    P2["llm en cada equipo"] -->|"/v1 + Bearer"| G2["Gateway OpenAI-compatible del home-lab (fuera del plugin)"]
+  subgraph E2["Etapa 2: red local multi-nodo"]
+    P2["llm en cada equipo"] -->|"/v1 + Bearer"| G2["Gateway OpenAI-compatible de red local (fuera del plugin)"]
     G2 --> N2a["Nodo GPU 1"]
     G2 --> N2b["Nodo GPU 2"]
   end

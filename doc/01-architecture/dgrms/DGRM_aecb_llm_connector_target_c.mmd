@@ -19,5 +19,5 @@ flowchart LR
   REM["Otras máquinas o personas"] -->|"MCP HTTP + Bearer (modo remoto, sin paths)"| SRV
   CFG["env.json: llm.url, llm.token_env, llm.server, mcp_proxy"] -.-> SRV
   CLI -->|"una máquina"| O["Ollama /v1"]
-  CLI -->|"home-lab o empresa"| G["Gateway /v1 externo: enrutado, respaldo, cuotas"]
+  CLI -->|"red local o empresa"| G["Gateway /v1 externo: enrutado, respaldo, cuotas"]
   PROXY -->|"conexión perezosa"| MCPS["Servidores MCP de terceros"]

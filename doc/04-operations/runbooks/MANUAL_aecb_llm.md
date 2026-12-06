@@ -10,7 +10,7 @@
 
 `aecb-llm` es un addon **opcional** que delega tareas sencillas (clasificar, resumir, extraer, traducir, completar,
 borradores de código) en un modelo servido por cualquier endpoint **compatible con OpenAI** (`/v1`): Ollama,
-llama.cpp, vLLM, LM Studio o un gateway del home-lab o de la empresa. Un solo servidor MCP (`aecb-llm`) sirve a Claude Code y a
+llama.cpp, vLLM, LM Studio o un gateway de red local o de empresa. Un solo servidor MCP (`aecb-llm`) sirve a Claude Code y a
 Antigravity.
 
 Los plugins `aecb-agy` y `aecb-cc` no dependen de él. Si no está instalado, el doctor lo indica como opcional, la
@@ -78,7 +78,7 @@ Los modelos se descargan en el servidor de modelos (por ejemplo `ollama pull <mo
 
 ## 4. Contrato del endpoint `/v1`
 
-Un endpoint (local, del home-lab o de la empresa) es válido si:
+Un endpoint (local, de red local o de empresa) es válido si:
 
 | Requisito | Obligatorio |
 | :--- | :--- |
@@ -155,8 +155,8 @@ El mismo servidor escucha por HTTP *stateless* si la capa de entorno lo pide:
   - Claude Code (`.mcp.json` o `~/.claude.json`):
     `{"type": "http", "url": "https://<host>/mcp", "headers": {"Authorization": "Bearer ${AECB_LLM_REMOTE_TOKEN}"}}`.
   - Antigravity (`mcp_config.json`): `{"serverUrl": "https://<host>/mcp", "headers": {...}}`.
-- DOC-16 comprueba que el nodo remoto registrado responde. El despliegue (servicio, DNS, TLS) vive en el repo del
-  home-lab o en la máquina, no aquí.
+- DOC-16 comprueba que el nodo remoto registrado responde. El despliegue (servicio, DNS, TLS) vive en el repo de
+  entorno o en la máquina, no aquí.
 
 ## 8. Proxy MCP opcional
 

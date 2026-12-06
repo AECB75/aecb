@@ -7,7 +7,7 @@ flowchart LR
   end
   CFG["env.json: llm.url, llm.token_env, modelos de rol"] -.-> C
   C -->|"una máquina: http://localhost:11434/v1"| O["Ollama (API OpenAI en /v1)"]
-  C -->|"home-lab o empresa: Bearer AECB_*"| G["Gateway OpenAI-compatible (fuera del plugin)"]
+  C -->|"red local o empresa: Bearer AECB_*"| G["Gateway OpenAI-compatible (fuera del plugin)"]
   G --> N1["Nodos de inferencia"]
   G --> N2["Proveedores aprobados"]
   G --> POL["Enrutado, respaldo, cuotas, SSO, RBAC, auditoría"]
