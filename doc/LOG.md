@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-06: Madurez Harness Engineering 12/12 — Bloques A–D (#205, #206, #207 y Bloque D)
+
+1. **Bloque A — Ciclo de sesión cerrado (`#205`)**: [`feature_list.py`](../scripts/py/feature_list.py) (verificación determinista y redacción de secretos), [`session_init.py`](../scripts/py/session_init.py) (`SessionStart`), [`session_gate.py`](../scripts/py/session_gate.py) (`Stop` estricto en `auto`/épica y `warn` en `manual`, escritura atómica de `.agents/progress.md`) y guarda de integridad en [`hook_manifest_guard.py`](../scripts/py/hook_manifest_guard.py).
+2. **Bloque B — Behaviour & Architecture Fitness (`#206`)**: [`mutation_gate.py`](../scripts/py/mutation_gate.py), [`arch_fitness.py`](../scripts/py/arch_fitness.py), pasos `arch`/`e2e`/`mutation` en `ci_local.py` con `SKIP` limpio y protección de *approved fixtures* en `hook_manifest_guard.py`.
+3. **Bloque C — Guides computacionales, Runtime y GC (`#207`)**: [`codemod_gate.py`](../scripts/py/codemod_gate.py), [`runtime_probe.py`](../scripts/py/runtime_probe.py) (`ENV_ONLY_KEYS` `runtime.*`, tope `<= 4 KB`, redacción de secretos) y [`drift_gc.py`](../scripts/py/drift_gc.py) (`.agents/gc-report.json` vía `execute_sweep.py --gc`).
+4. **Bloque D — Loops autónomos acotados y DAG (PR 4)**: [`autonomous_loop.py`](../scripts/py/autonomous_loop.py) (con *circuit breaker* tras fallos consecutivos y topes iteraciones/tiempo) y [`task_graph.py`](../scripts/py/task_graph.py) (validación DAG, orden topológico, fan-out sobre worktrees y fan-in con verificación). Plan y requisitos completos en [`REQ_aecb_harness_engineering_maturity.md`](06-backlog/plans/REQ_aecb_harness_engineering_maturity.md).
+
+---
+
 ## 2026-12-04: Enlaces automáticos al repo y 4 secciones reales en GitHub Issues (#202)
 
 1. **[`backlog_issue_body.py`](../scripts/py/backlog_issue_body.py)** (espejado en `claude/scripts/py/`): extrae `Motivación`, `Criterios de aceptación`, `Paridad` y `Artefactos` de cada tarea en `TODO.md`, hereda rutas documentales del bloque `> ...` bajo `## Épica:`, sanitiza remotos `origin` (sin credenciales) y formatea ficheros versionados (`git ls-files -z`) como enlaces HTTPS (`/blob/` o `/tree/`) dejando rutas futuras o inseguras como código.
