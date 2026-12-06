@@ -301,3 +301,71 @@ def test_doc14_skips_outside_aecb_repo(tmp_path: Path, plugin: Path):
     result = _run(_ctx(tmp_path, plugin, repo=other), "DOC-14")
     assert result.status == core.STATUS_SKIP
     assert "no es el repo aecb" in result.message
+
+
+def test_doc07_detects_scripts_and_templates_drift(tmp_path: Path, repo: Path, plugin: Path):
+    _write(repo / "scripts" / "py" / "demo.py", "print('v1')\n")
+    _write(repo / "scripts" / "ps1" / "aecb.ps1", "Write-Host ok\n")
+    _write(repo / "doc" / "00-governance" / "templates" / "TEMPLATE_BASE.md", "# Base\n")
+    ctx = _ctx(tmp_path, plugin, repo)
+    missing = _run(ctx, "DOC-07")
+    assert missing.status == core.STATUS_WARN
+    assert any("scripts/py/demo.py" in e for e in missing.evidence)
+    assert any("templates/lifecycle/TEMPLATE_BASE.md" in e for e in missing.evidence)
+    _write(plugin / "scripts" / "py" / "demo.py", "print('v1')\n")
+    _write(plugin / "scripts" / "ps1" / "aecb.ps1", "Write-Host ok\n")
+    _write(plugin / "templates" / "lifecycle" / "TEMPLATE_BASE.md", "# Base\n")
+    assert _run(ctx, "DOC-07").status == core.STATUS_PASS
+    _write(plugin / "templates" / "lifecycle" / "TEMPLATE_BASE.md", "# Viejo\n")
+    changed = _run(ctx, "DOC-07")
+    assert changed.status == core.STATUS_WARN
+    assert any("distinto templates/lifecycle/TEMPLATE_BASE.md" in e for e in changed.evidence)
+
+
+def test_doc15_uses_project_dir_not_repo_root(tmp_path: Path, plugin: Path, monkeypatch):
+    import agent_worktree  # noqa: PLC0415
+
+    project = tmp_path / "consumer-project"
+    project.mkdir()
+    seen: list[Path] = []
+    monkeypatch.setattr(
+        agent_worktree,
+        "doctor_findings",
+        lambda start: (seen.append(start) or "WARN", "Falta el worktree de agy", []),
+    )
+    monkeypatch.setattr(agent_worktree, "init_argv", lambda start: ("python", "agent_worktree.py", "--repo", str(start), "init"))
+    ctx = _ctx(tmp_path, plugin, repo=None, project=project)
+    ctx_no_repo = doc.AgyContext(ctx.home, ctx.plugin_dir, None, project, ctx.manifest)
+    res = _run(ctx_no_repo, "DOC-15")
+    assert res.status == core.STATUS_WARN
+    assert seen == [project]
+    assert res.fix is not None and str(project) in res.fix.argv
+
+
+def test_doc16_respects_home_flag(tmp_path: Path, repo: Path, plugin: Path, monkeypatch):
+    import aecb_llm_locate as locate  # noqa: PLC0415
+
+    fake_home = tmp_path / "custom-home"
+    addon = fake_home / ".gemini" / "config" / "plugins" / "aecb-llm"
+    _write(addon / "scripts" / "py" / "aecb_llm_mcp.py", "# mcp\n")
+    _write(
+        fake_home / ".gemini" / "antigravity" / "mcp_config.json",
+        json.dumps({"mcpServers": {"aecb-llm": {"command": "python", "args": [str(addon / "scripts" / "py" / "aecb_llm_mcp.py")]}}}),
+    )
+    captured: dict = {}
+
+    def fake_run_cli(root, args, cwd=None, timeout=20.0, environ=None):
+        captured["root"] = root
+        captured["args"] = list(args)
+        captured["environ"] = dict(environ or {})
+        return {"status": "PASS", "message": "ok", "version": "1.0.0"}
+
+    monkeypatch.setattr(locate, "find", lambda environ=None, here=None: addon if (environ or {}).get("HOME") == str(fake_home) else None)
+    monkeypatch.setattr(locate, "run_cli", fake_run_cli)
+    ctx = doc.build_context(doc.parse_args(["--home", str(fake_home), "--plugin-dir", str(plugin), "--repo-root", str(repo), "--project", str(tmp_path)]))
+    res = _run(ctx, "DOC-16")
+    assert res.status == core.STATUS_PASS
+    assert captured["root"] == addon
+    assert "--registered" in captured["args"] and captured["args"][captured["args"].index("--registered") + 1] == "yes"
+    assert captured["environ"].get("HOME") == str(fake_home)
+    assert captured["environ"].get("USERPROFILE") == str(fake_home)

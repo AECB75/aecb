@@ -180,3 +180,17 @@ def test_values_returns_every_layer(tmp_path: Path):
     env_root = _env_dir(tmp_path, {"llm": {"private_globs": ["b/**"]}})
     found = cfg.load(repo, {cfg.ENV_DIR_VAR: str(env_root)}).values("llm.private_globs")
     assert [layer for _v, layer in found] == [cfg.LAYER_PROJECT, cfg.LAYER_ENV]
+
+
+def test_stale_process_env_dir_falls_back_to_user_env_dir(tmp_path: Path, monkeypatch):
+    env_root = _env_dir(tmp_path, {"hosts": {"live": {"name": "hkcu-prod"}}})
+    stale = tmp_path / "stale-nonexistent"
+    monkeypatch.setenv(cfg.ENV_DIR_VAR, str(stale))
+    monkeypatch.setattr(cfg, "_user_env_dir", lambda: str(env_root))
+    assert cfg.env_file() == env_root / cfg.ENV_FILE
+    loaded = cfg.load(tmp_path)
+    assert loaded.lookup("hosts.live.name") == ("hkcu-prod", cfg.LAYER_ENV)
+    monkeypatch.setattr(cfg, "_user_env_dir", lambda: "")
+    assert cfg.env_file() == stale / cfg.ENV_FILE
+    status, message, _ = cfg.doctor_findings(tmp_path)
+    assert status == cfg.STATUS_WARN and "no existe" in message

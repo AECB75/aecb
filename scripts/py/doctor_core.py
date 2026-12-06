@@ -665,17 +665,22 @@ def check_legacy(project_dir: Optional[Path], home: Optional[Path] = None, check
 
 
 def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], harness_version: str = "",
-              check_id: str = "DOC-16") -> CheckResult:
+              check_id: str = "DOC-16", home: Optional[Path] = None) -> CheckResult:
     """DOC-16 de los dos doctores: delega en ``aecb_llm.py doctor`` del addon opcional; sin él, SKIP."""
     import aecb_llm_locate as locate  # noqa: PLC0415 - solo al ejecutar DOC-16
 
-    remote = locate.remote_url()
-    addon = locate.find()
+    env: Optional[Dict[str, str]] = None
+    if home is not None:
+        env = dict(os.environ)
+        env["HOME"] = str(home)
+        env["USERPROFILE"] = str(home)
+    remote = locate.remote_url(environ=env)
+    addon = locate.find(environ=env)
     if addon is None:
         where = f" Conector remoto registrado: {remote}." if remote else ""
         return result(check_id, STATUS_SKIP, "El addon opcional llm no está instalado." + where)
     args = ["doctor", "--registered", "yes" if remote else registered(addon)]
-    data = locate.run_cli(addon, args + (["--remote-url", remote] if remote else []), cwd=project_dir)
+    data = locate.run_cli(addon, args + (["--remote-url", remote] if remote else []), cwd=project_dir, environ=env)
     if data is None:
         return result(check_id, STATUS_WARN, f"llm en {addon} no respondió al diagnóstico.")
     status = str(data.get("status") or "")

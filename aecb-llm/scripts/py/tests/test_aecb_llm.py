@@ -283,3 +283,18 @@ def test_private_globs_and_truncation(tmp_path: Path) -> None:
     assert truncated
     assert len(text) == 50
     assert tasks.source({"text": "z" * 10}, tmp_path, 4) == ("zzzz", True)
+
+
+def test_default_url_uses_ipv4_loopback_and_env_fallback(tmp_path: Path, monkeypatch) -> None:
+    import aecb_llm_env as llm_env  # noqa: PLC0415
+
+    assert core.DEFAULT_URL == "http://127.0.0.1:11434/v1"
+    valid_env = tmp_path / "@env"
+    (valid_env / "aecb").mkdir(parents=True)
+    (valid_env / "aecb" / "env.json").write_text('{"llm": {"tool": "m"}}', encoding="utf-8")
+    stale = tmp_path / "stale-env"
+    monkeypatch.setenv(llm_env.ENV_DIR_VAR, str(stale))
+    monkeypatch.setattr(llm_env, "_user_env_dir", lambda: str(valid_env))
+    assert llm_env.env_file() == valid_env / llm_env.ENV_FILE
+    monkeypatch.setattr(llm_env, "_user_env_dir", lambda: "")
+    assert llm_env.env_file() == stale / llm_env.ENV_FILE

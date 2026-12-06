@@ -316,3 +316,44 @@ def test_doc14_skips_outside_aecb_repo(tmp_path: Path, claude_home: Path):
     result = doc.check_repo(_ctx(tmp_path, claude_home, repo=other))
     assert result.status == core.STATUS_SKIP
     assert "no es el repo aecb" in result.message
+
+
+def test_doc04_cross_checks_aecb_agy_version(tmp_path: Path, repo: Path, claude_home: Path):
+    (repo / "aecb-agy" / "plugin.json").write_text('{"name": "aecb-agy", "version": "2.0.0"}', encoding="utf-8")
+    res = _run(_ctx(tmp_path, claude_home, repo), "DOC-04")
+    assert res.status == core.STATUS_WARN
+    assert "1.0.0" in res.message and "2.0.0" in res.message
+
+
+def test_doc15_uses_project_dir_not_repo_root(tmp_path: Path, claude_home: Path, monkeypatch):
+    import agent_worktree  # noqa: PLC0415
+
+    project = tmp_path / "consumer-project"
+    project.mkdir()
+    seen: list[Path] = []
+    monkeypatch.setattr(
+        agent_worktree,
+        "doctor_findings",
+        lambda start: (seen.append(start) or "WARN", "Falta el worktree de claude", []),
+    )
+    monkeypatch.setattr(agent_worktree, "init_argv", lambda start: ("python", "agent_worktree.py", "--repo", str(start), "init"))
+    ctx = _ctx(tmp_path, claude_home, project=project)
+    ctx_no_repo = doc.EccContext(ctx.home, ctx.claude_home, ctx.install_path, None, project, ctx.manifest, ctx.installed_entry)
+    res = _run(ctx_no_repo, "DOC-15")
+    assert res.status == core.STATUS_WARN
+    assert seen == [project]
+    assert res.fix is not None and str(project) in res.fix.argv
+
+
+def test_doc16_passes_ctx_home(tmp_path: Path, repo: Path, claude_home: Path, monkeypatch):
+    captured: dict = {}
+
+    def fake_check_llm(project_dir, registered, harness_version="", check_id="DOC-16", home=None):
+        captured["project_dir"] = project_dir
+        captured["home"] = home
+        return core.result(check_id, core.STATUS_SKIP, "ok")
+
+    monkeypatch.setattr(core, "check_llm", fake_check_llm)
+    ctx = _ctx(tmp_path, claude_home, repo)
+    assert _run(ctx, "DOC-16").status == core.STATUS_SKIP
+    assert captured["home"] == ctx.home

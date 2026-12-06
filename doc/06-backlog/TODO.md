@@ -15,13 +15,6 @@
 
 > Remediación integral P0–P3 derivada de la auditoría solo lectura sobre `origin/main @ 4380896` (post-PR #212): desbloqueo de `ci_local.py`, cierre de bypasses en guardas y wrappers multi-OS, paridad real `aecb-agy` ↔ `aecb-cc` ↔ `aecb-llm` ↔ `aecb-secdev`, eliminación de código muerto/duplicado, optimización de tests/endpoints y sincronización documental.
 
-- [ ] **[P1] Corregir `DOC-04`/`DOC-15`/`DOC-16` en doctors y latencia `localhost` IPv6 / `AECB_ENV_DIR` en `aecb-llm`**
-  <!-- aecb-task: id=audit-p1-doctor-llm-latency epic=auditoria-integral-2026-12-06 issue=217 -->
-  - **Motivación**: `doctor_claude.py:253` busca `plugin.json` en raíz (anulando el cruce de versión `DOC-04`), ambos doctors pasan `ctx.repo_root` en lugar de `ctx.project_dir` en `DOC-15`, `DOC-07` en `doctor_agy.py` omite `scripts/`/`templates/` y `DOC-16` ignora `--home`; además `http://localhost:11434/v1` sufre ~864–2,134 ms de espera IPv6 `::1` frente a ~44 ms en `127.0.0.1` y `aecb_config.py` no recurre a HKCU si `AECB_ENV_DIR` de proceso apunta a un directorio inexistente.
-  - **Criterios de aceptación**: Rama sugerida `fix/scripts/doctor-and-aecb-llm-latency`; `DOC-04`, `DOC-07`, `DOC-15` y `DOC-16` verificados con tests unitarios en ambos doctors, probe de `aecb-llm` bajo `<100 ms` por defecto y fallback seguro de `AECB_ENV_DIR` cuando la ruta de proceso no existe.
-  - **Paridad**: Mismo comportamiento de `DOC-04`/`DOC-07`/`DOC-15`/`DOC-16` en `doctor_agy.py`, `doctor_claude.py` y `doctor_core.py`, y resolución homogénea en `aecb_config.py` / `aecb_llm_env.py`.
-  - **Artefactos**: `scripts/py/doctor_agy.py`, `aecb-cc/scripts/py/doctor_claude.py`, `scripts/py/doctor_core.py`, `aecb-llm/scripts/py/aecb_llm.py`, `scripts/py/aecb_config.py`, `aecb-llm/scripts/py/aecb_llm_env.py`, `scripts/py/tests/test_doctor_agy.py`, `scripts/py/tests/test_doctor_claude.py`.
-
 - [ ] **[P1] Alinear `aecb-secdev` con `release-gate` (`DOC-18`), integrar `detect_core()` y endurecer guardas/portabilidad**
   <!-- aecb-task: id=audit-p1-secdev-release-gate-guards epic=auditoria-integral-2026-12-06 issue=218 -->
   - **Motivación**: `TEMPLATE_VERIFICATION_REPORT_AND_ACTA.md` no cumple el esquema de columnas de `security_governance.py release-gate`, los 5 scripts de `aecb-secdev` no invocan `detect_core()`, `secdev_privacy_audit.py` desactiva emails con palabras clave en los primeros 400 bytes, `secdev_report_scaffold.py` acepta `{{CONTAINMENT_MEASURE}}` sin rellenar, `_core_candidates` ignora `CLAUDE_CONFIG_DIR` y los comandos slash de `aecb-secdev` usan `python` sin fallback `python3`.
