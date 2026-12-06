@@ -56,3 +56,20 @@ def test_flags_payload_dumps_jwt_orm_expiry_and_real_pii(tmp_path: Path, capsys)
     rules = {f["rule_id"] for f in out["findings"]}
     assert {"PRV-PAYLOAD-DUMP", "PRV-SELECT-STAR", "PRV-JWT-LEAK", "PRV-PII-EXPOSURE"} <= rules
     assert jwt_fake not in json.dumps(out)
+
+
+def test_header_keywords_do_not_disable_email_detection_in_file(tmp_path: Path) -> None:
+    target = _write(
+        tmp_path / "service.py",
+        "from unittest import mock  # sample placeholder header\n"
+        "def notify():\n"
+        "    return 'real.customer@acme-corp.org'\n",
+    )
+    findings = pa.scan_file(tmp_path, target)
+    assert any(f.rule_id == "PRV-PII-EXPOSURE" and f.line == 3 for f in findings)
+
+    same_line_ok = _write(
+        tmp_path / "fixture.py",
+        "EMAIL = 'alice@acme-corp.org'  # synthetic\n",
+    )
+    assert pa.scan_file(tmp_path, same_line_ok) == []

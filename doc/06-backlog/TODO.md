@@ -15,13 +15,6 @@
 
 > Remediación integral P0–P3 derivada de la auditoría solo lectura sobre `origin/main @ 4380896` (post-PR #212): desbloqueo de `ci_local.py`, cierre de bypasses en guardas y wrappers multi-OS, paridad real `aecb-agy` ↔ `aecb-cc` ↔ `aecb-llm` ↔ `aecb-secdev`, eliminación de código muerto/duplicado, optimización de tests/endpoints y sincronización documental.
 
-- [ ] **[P1] Alinear `aecb-secdev` con `release-gate` (`DOC-18`), integrar `detect_core()` y endurecer guardas/portabilidad**
-  <!-- aecb-task: id=audit-p1-secdev-release-gate-guards epic=auditoria-integral-2026-12-06 issue=218 -->
-  - **Motivación**: `TEMPLATE_VERIFICATION_REPORT_AND_ACTA.md` no cumple el esquema de columnas de `security_governance.py release-gate`, los 5 scripts de `aecb-secdev` no invocan `detect_core()`, `secdev_privacy_audit.py` desactiva emails con palabras clave en los primeros 400 bytes, `secdev_report_scaffold.py` acepta `{{CONTAINMENT_MEASURE}}` sin rellenar, `_core_candidates` ignora `CLAUDE_CONFIG_DIR` y los comandos slash de `aecb-secdev` usan `python` sin fallback `python3`.
-  - **Criterios de aceptación**: Rama sugerida `fix/aecb-secdev/release-gate-and-guards`; actas generadas por `aecb-secdev` pasan `security_governance.py release-gate`, modo degradado autónomo emite aviso desde sus scripts, regresiones cubiertas en `aecb-secdev/scripts/py/tests/` y `claude plugin validate` en verde.
-  - **Paridad**: Comportamiento consistente en `aecb-agy` y `aecb-cc` con y sin núcleo `DOC-18`.
-  - **Artefactos**: `aecb-secdev/templates/TEMPLATE_VERIFICATION_REPORT_AND_ACTA.md`, `aecb-secdev/scripts/py/secdev_core_bridge.py`, `aecb-secdev/scripts/py/secdev_privacy_audit.py`, `aecb-secdev/scripts/py/secdev_report_scaffold.py`, `aecb-secdev/scripts/py/secdev_supply_hygiene.py`, `aecb-secdev/scripts/py/secdev_log_schema_check.py`, `aecb-secdev/scripts/py/secdev_http_audit.py`, `aecb-secdev/commands/`.
-
 - [ ] **[P1/P3] Eliminar bloqueo DNS `127.0.0.2` (~50 s) en `test_aecb_llm_http.py` y dar fidelidad real a `ci_local.py`**
   <!-- aecb-task: id=audit-p1-http-dns-ci-accuracy deps=audit-p0-consumer-refs-context epic=auditoria-integral-2026-12-06 issue=219 -->
   - **Motivación**: `test_aecb_llm_http.py` usa `HTTPServer(("127.0.0.2", 0))` y provoca `socket.getfqdn('127.0.0.2')` (~4.95 s x 10 tests = ~50 s en `pytest`); `test_doctor_agy.py` y `test_git_hooks.py` saltan en Windows pese a existir Git Bash; `skills/skill-comply/tests` (87 tests) queda fuera de `ci_local.py`; y `ci_local.py` reporta `OK` cuando pasos como `sast`/`arch`/`mutation` devuelven `SKIP` además de omitir fallback `npx` para `markdownlint`.

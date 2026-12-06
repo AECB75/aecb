@@ -143,6 +143,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--expected-ids", type=Path, default=None)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    bridge.emit_degraded_notice(start=args.input.parent)
     report = check_logs(args.input, args.expected_ids)
     if args.json:
         payload: Dict[str, object] = {

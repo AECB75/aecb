@@ -16,9 +16,11 @@ Para auditar hallazgos SAST/SCA, revisar controles AppSec de endpoints o inspecc
 
 ## Qué hacer
 
+> Intérprete portátil: usa `python3`, o `python` si `python3` no está disponible en `PATH` (p. ej. Windows).
+
 1. Lanzar al subagente de solo lectura `secdev-appsec-reviewer` apoyado en las skills `secdev-appsec-controls` y `secdev-code-dast-triage`.
 2. Si se indica una URL de prueba local (`127.0.0.1` / `localhost`), ejecutar:
-   `python "${CLAUDE_PLUGIN_ROOT}/scripts/py/secdev_http_audit.py" --url <URL> --json`
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/py/secdev_http_audit.py" --url <URL> --json` (o `python`)
 3. Consolidar hallazgos con análisis taint en 8 pasos y plan VEX/upgrade en 7 fases.
 
 ## Reglas

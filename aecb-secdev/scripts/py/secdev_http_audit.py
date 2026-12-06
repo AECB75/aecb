@@ -150,6 +150,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--allow-nonlocal-staging", action="store_true")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    bridge.emit_degraded_notice(start=Path.cwd())
     code, findings = audit_url(args.url, args.method, args.timeout, args.allow_nonlocal_staging)
     if args.json:
         payload: Dict[str, object] = {"url": args.url, "exit_code": code,
