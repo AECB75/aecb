@@ -93,7 +93,8 @@ def test_dispatcher_runs_manifest_guard_for_claude_and_agy(tmp_path: Path) -> No
     assert out["hookSpecificOutput"]["permissionDecision"] == "ask"
     agy = {"cwd": str(root), "toolCall": {"name": "write_file",
                                           "args": {"TargetFile": str(root / "Dockerfile"), "CodeContent": "FROM a:latest"}}}
-    assert _hook(agy, "--format", "agy", "--agent", "agy", "--guards", "manifest")["decision"] == "ask"
+    assert _hook(agy, "--format", "agy", "--agent", "agy", "--guards", "manifest")["decision"] == "force_ask"
+    assert mg.guard(agy, "agy", "agy")[0] == mg.ASK_AGY
     assert (Path(root) / ".git" / "aecb-security" / "events.jsonl").is_file()
 
 

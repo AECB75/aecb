@@ -54,6 +54,7 @@ GUARD_MODE = "mode"
 ALL_GUARDS: Tuple[str, ...] = (GUARD_SAFETY, GUARD_SUPPLY, GUARD_WORKTREE, GUARD_PRIVATE, GUARD_MANIFEST, GUARD_MODE)
 DENY = "deny"
 ALLOW = "allow"
+ASK = "ask"
 ASK_AGY = "force_ask"
 K_DECISION = "decision"
 
@@ -125,6 +126,10 @@ GUARDS: Dict[str, Callable[[Dict[str, Any], str, str, str], Optional[Decision]]]
 }
 
 
+def _normalize(decision: Decision, fmt: str) -> Decision:
+    return (ASK_AGY, decision[1]) if fmt == FMT_AGY and decision[0] == ASK else decision
+
+
 def decide(payload: Dict[str, Any], raw: str, fmt: str, agent: str, guards: Sequence[str] = ALL_GUARDS) -> Optional[Decision]:
     """La decisión combinada: la primera denegación, o la primera pregunta, o None."""
     pending: Optional[Decision] = None
@@ -139,12 +144,15 @@ def decide(payload: Dict[str, Any], raw: str, fmt: str, agent: str, guards: Sequ
         if decision[0] == DENY:
             return decision
         pending = pending or decision
-    return pending
+    return _normalize(pending, fmt) if pending else None
 
 
 def render(decision: Optional[Decision], fmt: str) -> Dict[str, Any]:
     if fmt == FMT_AGY:
-        return {K_DECISION: decision[0], "reason": decision[1]} if decision else {K_DECISION: ALLOW}
+        if not decision:
+            return {K_DECISION: ALLOW}
+        norm = _normalize(decision, fmt)
+        return {K_DECISION: norm[0], "reason": norm[1]}
     if decision is None:
         return {}
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision[0],

@@ -241,6 +241,8 @@ def guard(payload: Dict[str, Any], fmt: str, agent: str) -> Optional[Tuple[str, 
     else:
         policy = sp.load_policy(root).policy
         decision = decide(findings_for(path, text, policy), policy)
+        if decision and fmt == FMT_AGY and decision[0] == ASK:
+            decision = (ASK_AGY, decision[1])
     if decision:
         import security_events  # noqa: PLC0415
 
