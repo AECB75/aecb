@@ -140,4 +140,4 @@ For PyTorch best practices, consult the [official PyTorch documentation](https:/
 
 ## Paridad
 
-Claude Code: el mismo subagente `pytorch-build-resolver` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `pytorch-build-resolver` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -217,4 +217,4 @@ Output: `FORK_REPORT.md` listing all changes, staging directory ready for saniti
 
 ## Paridad
 
-Claude Code: el mismo subagente `opensource-forker` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `opensource-forker` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

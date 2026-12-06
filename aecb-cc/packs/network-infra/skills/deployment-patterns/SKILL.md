@@ -447,4 +447,4 @@ Before any production deployment:
 
 ## Paridad
 
-Claude Code: el mismo skill `deployment-patterns` en el paquete `claude-network-infra`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `deployment-patterns` en el paquete `aecb-network-infra`, espejado desde la raíz por `sync_harness.py`.

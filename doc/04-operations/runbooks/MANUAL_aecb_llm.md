@@ -178,7 +178,7 @@ Apagado por defecto. Se activa solo desde la capa de entorno: `mcp_proxy.registr
 - Secretos solo como `${VAR}`; un valor con forma de token se rechaza.
 - RBAC por servidor (`roles`) y por herramienta (`allowed_tools`, `denied_tools`; `denied` gana). En local el rol
   (`AECB_MCP_ROLE`) es un filtro de visibilidad; en remoto lo fija el token.
-- Búsqueda BM25 sobre el catálogo; auditoría sin argumentos en `.git/llm/mcp-audit.jsonl`.
+- Búsqueda BM25 sobre el catálogo; auditoría sin argumentos en `.git/aecb-llm/mcp-audit.jsonl`.
 - Cuándo activarlo: [`DGRM_aecb_llm_connector_lazy_proxy_signals.mmd`](../../01-architecture/dgrms/DGRM_aecb_llm_connector_lazy_proxy_signals.mmd).
 
 ## 9. Diagnóstico y métricas
@@ -187,7 +187,7 @@ Apagado por defecto. Se activa solo desde la capa de entorno: `mcp_proxy.registr
   coherencia de `allow_private_remote`, registro MCP apuntando a `aecb_llm_mcp.py` y nodo remoto si lo hay.
 - **`usage --json`** añade las métricas de cambio de fase: `tokens_per_session`, `searches_per_call`, `top5_hit_rate`
   y `call_error_rate`. Con `top5_hit_rate` bajo y muchas búsquedas por llamada, BM25 se queda corto.
-- Telemetría en `.git/llm/` (`usage.jsonl`, `sessions/<id>.json` con privados redactados y *session sink*
+- Telemetría en `.git/aecb-llm/` (`usage.jsonl`, `sessions/<id>.json` con privados redactados y *session sink*
   opcional): ver [`LLM_GOVERNANCE.md`](../../00-governance/LLM_GOVERNANCE.md).
 
 ## 10. Un modelo compartido entre Claude Code, Antigravity y chats

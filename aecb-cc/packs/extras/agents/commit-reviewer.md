@@ -124,4 +124,4 @@ Split recommended: yes — unrelated concerns in one diff
 
 ## Paridad
 
-Claude Code: el mismo subagente `commit-reviewer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `commit-reviewer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

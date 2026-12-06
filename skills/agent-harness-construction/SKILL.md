@@ -91,4 +91,4 @@ Track:
 
 ## Paridad
 
-Claude Code: el mismo skill `agent-harness-construction` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `agent-harness-construction` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

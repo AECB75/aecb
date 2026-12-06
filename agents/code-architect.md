@@ -89,4 +89,4 @@ Order the implementation by dependency:
 
 ## Paridad
 
-Claude Code: el mismo subagente `code-architect` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `code-architect` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -756,4 +756,4 @@ __Remember__: Python code should be readable, explicit, and follow the principle
 
 ## Paridad
 
-Claude Code: el mismo skill `python-patterns` en el paquete `claude-python`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `python-patterns` en el paquete `aecb-python`, espejado desde la raíz por `sync_harness.py`.

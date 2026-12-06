@@ -121,4 +121,4 @@ jq '.permissions.allow -= ["Bash(git push)"]' ~/.claude/settings.local.json.bak 
 
 ## Paridad
 
-Claude Code: el mismo skill `config-gc` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `config-gc` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -58,7 +58,7 @@ python llm/scripts/py/aecb_llm.py bench --models <modelo>
 
 ```bash
 python scripts/py/aecb_doctor.py                  # Antigravity
-python claude/scripts/py/doctor_claude.py     # Claude Code
+python aecb-cc/scripts/py/doctor_claude.py     # Claude Code
 ```
 
 Sin `FAIL` en la máquina de desarrollo con el plugin instalado. En un entorno limpio (CI, contenedor)

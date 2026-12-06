@@ -269,4 +269,4 @@ Output: 5 files generated, setup.sh executable, "Using with Claude Code" section
 
 ## Paridad
 
-Claude Code: el mismo subagente `opensource-packager` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `opensource-packager` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

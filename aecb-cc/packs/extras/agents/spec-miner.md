@@ -223,4 +223,4 @@ Write the `description` in the frontmatter to include a summary of the module's 
 
 ## Paridad
 
-Claude Code: el mismo subagente `spec-miner` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `spec-miner` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

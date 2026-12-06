@@ -170,4 +170,4 @@ Common sources of duplicate context:
 
 ## Paridad
 
-Claude Code: el mismo skill `strategic-compact` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `strategic-compact` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

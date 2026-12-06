@@ -177,4 +177,4 @@ truth. Do not create a running review log.
 
 ## Paridad
 
-Claude Code: el mismo skill `council-multi-model` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `council-multi-model` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

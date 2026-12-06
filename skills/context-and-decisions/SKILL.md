@@ -72,4 +72,4 @@ Keep tasks, status, blockers, and schedules in the project's existing tracker, s
 
 ## Paridad
 
-Claude Code: el mismo skill `context-and-decisions` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `context-and-decisions` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

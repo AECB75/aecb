@@ -115,4 +115,4 @@ present.
 
 ## Paridad
 
-Claude Code: el mismo subagente `network-config-reviewer` en el paquete `claude-network-infra`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `network-config-reviewer` en el paquete `aecb-network-infra`, espejado desde la raíz por `sync_harness.py`.

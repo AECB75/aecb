@@ -7,7 +7,6 @@ metadata:
 
 # Angular Developer Guidelines
 
-
 ## Uso
 
 Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su nombre: `angular-developer`.
@@ -15,6 +14,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 ## Qué hacer
 
 Sigue las secciones de abajo en orden: When to Activate, Creating New Projects, Components, Reactivity and Data Management, Forms, Dependency Injection.
+
 ## When to Activate
 
 - Working in any Angular project or codebase
@@ -164,4 +164,4 @@ When working with Angular tooling, consult the following references:
 
 ## Paridad
 
-Claude Code: el mismo skill `angular-developer` en el paquete `claude-angular`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `angular-developer` en el paquete `aecb-angular`, espejado desde la raíz por `sync_harness.py`.

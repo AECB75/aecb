@@ -162,4 +162,4 @@ The naive loop and the reviewed loop differ by four lines of constraint — and 
 
 ## Paridad
 
-Claude Code: el mismo skill `loop-design-check` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `loop-design-check` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

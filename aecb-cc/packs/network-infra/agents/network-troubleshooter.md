@@ -137,4 +137,4 @@ Residual risk:
 
 ## Paridad
 
-Claude Code: el mismo subagente `network-troubleshooter` en el paquete `claude-network-infra`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `network-troubleshooter` en el paquete `aecb-network-infra`, espejado desde la raíz por `sync_harness.py`.

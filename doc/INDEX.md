@@ -30,7 +30,7 @@
 ## 3. Arquitectura y Diagramas Estructurales (`doc/01-architecture/`)
 
 - 📘 **[`GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md`](01-architecture/GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md)**: Manual maestro sobre los arneses de IA, runtime Google Antigravity y Gemini 3.8.
-- 🤝 **[`MANUAL_aecb_claude_parity_and_migration.md`](01-architecture/MANUAL_aecb_claude_parity_and_migration.md)**: Arquitectura y paridad multi-harness entre `aecb` y `aecb`.
+- 🤝 **[`MANUAL_aecb_claude_parity_and_migration.md`](01-architecture/MANUAL_aecb_claude_parity_and_migration.md)**: Arquitectura y paridad multi-harness entre `aecb-agy` y `aecb-cc`.
 - 🔌 **[`doc/01-architecture/api-contracts/README.md`](01-architecture/api-contracts/README.md)**: Contratos JSON y salidas estandarizadas `--json`.
 - 📐 **Diagramas de Arquitectura (`doc/01-architecture/dgrms/`)**:
   - **[`DGRM_aecb_doc_v2_structure.mmd`](01-architecture/dgrms/DGRM_aecb_doc_v2_structure.mmd)**: Resolución de `/doc` v2 vs fallback clásico en `docs_map.py`.
@@ -38,8 +38,8 @@
   - **[`DGRM_aecb_agy_environment_architecture.mmd`](01-architecture/dgrms/DGRM_aecb_agy_environment_architecture.mmd)**: Capas de descubrimiento, disclosure progresivo y wakeup reactivo.
   - **[`DGRM_aecb_harness_dual_claude_vs_agy.mmd`](01-architecture/dgrms/DGRM_aecb_harness_dual_claude_vs_agy.mmd)**: Comparativa Claude Code CLI vs Google Antigravity.
   - **[`DGRM_aecb_actors.mmd`](01-architecture/dgrms/DGRM_aecb_actors.mmd)**: Mapa de actores y límites del ecosistema.
-  - **[`DGRM_aecb_local_llm_telemetry_flow.mmd`](01-architecture/dgrms/DGRM_aecb_local_llm_telemetry_flow.mmd)**: Flujo de configuración, guarda `private_globs`, MCP `llm`, sesiones `.json` y *session sink* HTTP.
-  - **[`DGRM_aecb_llm_connector_dependencies.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_dependencies.mmd)**: Dependencias del addon `llm`: plugins de harness sin dependencia, módulos, endpoint `/v1`, proxy opcional y estado.
+  - **[`DGRM_aecb_local_llm_telemetry_flow.mmd`](01-architecture/dgrms/DGRM_aecb_local_llm_telemetry_flow.mmd)**: Flujo de configuración, guarda `private_globs`, MCP `aecb-llm`, sesiones `.json` y *session sink* HTTP.
+  - **[`DGRM_aecb_llm_connector_dependencies.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_dependencies.mmd)**: Dependencias del addon `aecb-llm`: plugins de harness sin dependencia, módulos, endpoint `/v1`, proxy opcional y estado.
   - **[`DGRM_aecb_llm_connector_llm_run_sequence.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_llm_run_sequence.mmd)**: Secuencia de una llamada `llm_run` de extremo a extremo.
   - **[`DGRM_aecb_llm_connector_modes.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_modes.mmd)**: Modos `auto`, `off`, `tool` y `only`, y el modo efectivo.
   - **[`DGRM_aecb_llm_connector_config_layers.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_config_layers.mmd)**: Resolución de la configuración del conector en tres capas.
@@ -58,11 +58,11 @@
 
 - 📑 **[`doc/02-adr/README.md`](02-adr/README.md)**: Índice consolidado de ADRs:
   - **[`ADR-0001`](02-adr/ADR_aecb_0001_two_tier_global_plugin_and_project_scaffolding.md)**: Arquitectura Two-Tier (Plugin Global + Scaffolding por Proyecto).
-  - **[`ADR-0002`](02-adr/ADR_aecb_0002_multi_harness_architecture_and_agent_runtime_design.md)**: Arquitectura Multi-Harness (`aecb` vs `aecb`).
+  - **[`ADR-0002`](02-adr/ADR_aecb_0002_multi_harness_architecture_and_agent_runtime_design.md)**: Arquitectura Multi-Harness (`aecb-agy` vs `aecb-cc`).
   - **[`ADR-0003`](02-adr/ADR_aecb_0003_doc_structure_v2_and_manual_parity.md)**: Arquitectura documental `/doc` v2, `.governance/docs-map.json` parametrizado y paridad CLI manual.
   - **[`ADR-0005`](02-adr/ADR_aecb_0005_shared_backlog_multi_harness.md)**: Backlog compartido entre Claude Code y Antigravity (`backlog.py`, relevos y épicas).
-  - **[`ADR-0008`](02-adr/ADR_aecb_0008_aecb_llm_connector.md)**: Conector LLM genérico como addon opcional `llm` (opción C).
-  - **[`ADR-0009`](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)**: Nomenclatura canónica `aecb-*` para los 4 plugins, distribución propia y contrato multi-addon (`proposed`).
+  - **[`ADR-0008`](02-adr/ADR_aecb_0008_aecb_llm_connector.md)**: Conector LLM genérico como addon opcional `aecb-llm` (opción C).
+  - **[`ADR-0009`](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)**: Nomenclatura canónica `aecb-*` para los 4 plugins, distribución propia y contrato multi-addon (`accepted`).
 
 ---
 
@@ -82,7 +82,7 @@
 - 🧠 **[`MANUAL_gemini_deep_ops_multimodal.md`](04-operations/runbooks/MANUAL_gemini_deep_ops_multimodal.md)**: Diagnósticos multimodales bajo demanda con Gemini MCP.
 - 📊 **[`MANUAL_session_token_telemetry.md`](04-operations/runbooks/MANUAL_session_token_telemetry.md)**: Telemetría de tokens en sesión y política de auto-compactación.
 - 🧹 **[`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)**: Arquitectura multi-runtime en `scripts/` y poda agresiva de reglas.
-- 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..19` (ampliación planificada a `DOC-20` en `ADR-0009`), manifiesto `.aecb-install.json` y `--fix` con confirmación.
+- 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..20`, manifiesto `.aecb-install.json` y `--fix` con confirmación.
 - 🛡️ **[`MANUAL_aecb_secdev.md`](04-operations/runbooks/MANUAL_aecb_secdev.md)**: Addon opcional de desarrollo seguro `aecb-secdev` (frontera `search-first`, catálogo, scripts stdlib `$0`, modo autónomo y rollback seguro).
 - 🔁 **[`MANUAL_aecb_migration.md`](04-operations/runbooks/MANUAL_aecb_migration.md)**: Migración a `aecb` 6.0.0 (`aecb_migrate.py`, plan con confirmación, pasos `M-1..M-7`).
 - 🧬 **[`MANUAL_unified_self_improvement.md`](04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Motor unificado de autodescubrimiento, hook `Stop` pasivo, instintos a doble nivel y promoción con *budget gate*.
@@ -110,7 +110,7 @@
 - 🗂️ **[`doc/06-backlog/plans/`](06-backlog/plans/README.md)**: Requisitos y planes de las épicas abiertas; se borran al cerrarlas.
 - ⚡ **[`doc/06-backlog/quick/README.md`](06-backlog/quick/README.md)**: Notas ligeras para entradas directas vía `--phase TODO` y notas de relevo `HANDOFF_<id>.md`.
 - 🤝 **[`MANUAL_shared_backlog.md`](04-operations/runbooks/MANUAL_shared_backlog.md)**: Backlog compartido entre Claude Code y Antigravity (`backlog.py`).
-- 🦙 **[`MANUAL_aecb_llm.md`](04-operations/runbooks/MANUAL_aecb_llm.md)**: Conector LLM `llm` (endpoint `/v1`, contrato del gateway, modo remoto, proxy MCP, modo `only`, modelo compartido y autocompletado).
+- 🦙 **[`MANUAL_aecb_llm.md`](04-operations/runbooks/MANUAL_aecb_llm.md)**: Conector LLM `aecb-llm` (endpoint `/v1`, contrato del gateway, modo remoto, proxy MCP, modo `only`, modelo compartido y autocompletado).
 - 💶 **[`MANUAL_ci_local.md`](04-operations/runbooks/MANUAL_ci_local.md)**: CI local en `pre-push`, Actions opcionales apagadas y presupuesto 0 $ (`ci_local.py`).
 - 🧰 **[`MANUAL_local_maintenance.md`](04-operations/runbooks/MANUAL_local_maintenance.md)**: Checklist de la máquina de desarrollo fuera de los PR (podar los worktrees temporales de Claude Code, instalar git hooks, `aecb_llm.py bench`).
 - 🖥️ **[`MANUAL_ui.md`](04-operations/runbooks/MANUAL_ui.md)**: UI de Claude Code y Antigravity (status line, avisos de escritorio, `ccusage` opcional y extensiones de VS Code).

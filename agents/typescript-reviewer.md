@@ -146,4 +146,4 @@ Review with the mindset: "Would this code pass review at a top TypeScript shop o
 
 ## Paridad
 
-Claude Code: el mismo subagente `typescript-reviewer` en el paquete `claude-angular`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `typescript-reviewer` en el paquete `aecb-angular`, espejado desde la raíz por `sync_harness.py`.

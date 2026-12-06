@@ -165,4 +165,4 @@ SELECT pg_reload_conf();
 
 ## Paridad
 
-Claude Code: el mismo skill `postgres-patterns` en el paquete `claude-shared`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `postgres-patterns` en el paquete `aecb-shared`, espejado desde la raíz por `sync_harness.py`.

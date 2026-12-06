@@ -244,4 +244,4 @@ approved by operator-a · receipt 118 · draft sha256 9f2c8a1b2d3e4f50
 
 ## Paridad
 
-Claude Code: el mismo skill `operator-approval-loop` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `operator-approval-loop` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

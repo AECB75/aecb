@@ -7,7 +7,6 @@ metadata:
 
 # Browser QA — Automated Visual Testing & Interaction
 
-
 ## Uso
 
 Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su nombre: `browser-qa`.
@@ -16,6 +15,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 
 - Si algo de aquí choca con `rules/AGENTS.md`, manda `rules/AGENTS.md`.
 - No escribas datos de proyectos consumidores ni credenciales en el resultado.
+
 ## When to Use
 
 - After deploying a feature to staging/preview
@@ -120,4 +120,4 @@ Pair with `/canary-watch` for post-deploy monitoring.
 
 ## Paridad
 
-Claude Code: el mismo skill `browser-qa` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `browser-qa` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

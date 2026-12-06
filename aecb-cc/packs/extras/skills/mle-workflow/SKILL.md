@@ -353,4 +353,4 @@ When using this skill, return concrete artifacts: data contract, promotion gates
 
 ## Paridad
 
-Claude Code: el mismo skill `mle-workflow` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `mle-workflow` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

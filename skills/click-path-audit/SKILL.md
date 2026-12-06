@@ -264,4 +264,4 @@ selectThread: (thread) => set({
 
 ## Paridad
 
-Claude Code: el mismo skill `click-path-audit` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `click-path-audit` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

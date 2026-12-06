@@ -408,4 +408,4 @@ Output: `SANITIZATION_REPORT.md` — PASS WITH WARNINGS (one hardcoded port in R
 
 ## Paridad
 
-Claude Code: el mismo subagente `opensource-sanitizer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `opensource-sanitizer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

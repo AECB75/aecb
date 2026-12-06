@@ -185,4 +185,4 @@ prefixes can also turn expected savings into higher cost.
 
 ## Paridad
 
-Claude Code: el mismo skill `prompt-caching-strategy` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `prompt-caching-strategy` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

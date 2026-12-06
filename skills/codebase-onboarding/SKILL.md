@@ -244,4 +244,4 @@ Generate or update a project-specific CLAUDE.md based on detected conventions. I
 
 ## Paridad
 
-Claude Code: el mismo skill `codebase-onboarding` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `codebase-onboarding` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

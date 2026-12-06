@@ -204,4 +204,4 @@ Needs approval before apply: <yes/no>
 
 ## Paridad
 
-Claude Code: el mismo skill `aecb-guide` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `aecb-guide` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

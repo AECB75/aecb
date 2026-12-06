@@ -282,4 +282,4 @@ Use the same boundary rules across ecosystems; only syntax and wiring style chan
 
 ## Paridad
 
-Claude Code: el mismo skill `hexagonal-architecture` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `hexagonal-architecture` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

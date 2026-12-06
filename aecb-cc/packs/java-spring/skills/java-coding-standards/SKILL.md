@@ -388,4 +388,4 @@ class MarketServiceTest {
 
 ## Paridad
 
-Claude Code: el mismo skill `java-coding-standards` en el paquete `claude-java-spring`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `java-coding-standards` en el paquete `aecb-java-spring`, espejado desde la raíz por `sync_harness.py`.

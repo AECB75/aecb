@@ -80,4 +80,4 @@ Output: "No reranking found — top-5 chunks are forwarded unfiltered. No retrie
 
 ## Paridad
 
-Claude Code: el mismo subagente `rag-pipeline-reviewer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `rag-pipeline-reviewer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

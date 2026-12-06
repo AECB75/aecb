@@ -166,4 +166,4 @@ If the system can spend tokens and then fail on PR creation, file update, or bra
 
 ## Paridad
 
-Claude Code: el mismo skill `aecb-tools-cost-audit` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `aecb-tools-cost-audit` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

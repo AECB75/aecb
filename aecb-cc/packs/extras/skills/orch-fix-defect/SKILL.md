@@ -49,4 +49,4 @@ orch-fix-defect: poller crashes on empty NWS response
 
 ## Paridad
 
-Claude Code: el mismo skill `orch-fix-defect` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `orch-fix-defect` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

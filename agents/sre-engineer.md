@@ -49,4 +49,4 @@ Deliver a concise SRE Audit Report containing:
 
 ## Paridad
 
-Claude Code: el mismo subagente `sre-engineer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `sre-engineer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

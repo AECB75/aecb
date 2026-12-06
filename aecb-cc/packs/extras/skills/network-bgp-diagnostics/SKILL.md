@@ -177,4 +177,4 @@ supported by the platform and document exactly why it is safe.
 
 ## Paridad
 
-Claude Code: el mismo skill `network-bgp-diagnostics` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `network-bgp-diagnostics` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

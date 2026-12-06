@@ -55,4 +55,4 @@ orch-build-mvp: civicpulse/docs/SDD-v0.6.md
 
 ## Paridad
 
-Claude Code: el mismo skill `orch-build-mvp` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `orch-build-mvp` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -29,8 +29,8 @@ flowchart TD
     Endpoint -->|"content + usage"| Core
 
     Core --> Telemetry["aecb_llm_telemetry.py\nRedaccion [REDACTED: private_glob]\ndestination + URL sin credenciales"]
-    Telemetry -->|"Escritura atomica + rotacion"| SessionJson[".git/llm/sessions/<session_id>.json"]
-    Telemetry -->|"Append sin contenido"| UsageJsonl[".git/llm/usage.jsonl"]
+    Telemetry -->|"Escritura atomica + rotacion"| SessionJson[".git/aecb-llm/sessions/<session_id>.json"]
+    Telemetry -->|"Append sin contenido"| UsageJsonl[".git/aecb-llm/usage.jsonl"]
 
     Telemetry -->|"POST fail-open (timeout 2-5s, token_env)"| Sink["Session Sink HTTP externo\n(SessionImportRequest)"]
     Claude -->|"Hook Stop del addon (respaldo)"| Telemetry

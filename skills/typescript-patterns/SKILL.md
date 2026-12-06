@@ -115,4 +115,4 @@ export function getRequiredEnv(name: string): string {
 
 ## Paridad
 
-Claude Code: el mismo skill `typescript-patterns` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `typescript-patterns` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

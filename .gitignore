@@ -67,6 +67,7 @@ logs/
 # Python
 __pycache__/
 *.pyc
+.pytest_cache/
 
 # Task files (Claude Code teams)
 tasks/

@@ -632,4 +632,4 @@ These patterns compose well:
 
 ## Paridad
 
-Claude Code: el mismo skill `autonomous-loops` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `autonomous-loops` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

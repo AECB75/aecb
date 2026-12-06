@@ -105,4 +105,4 @@ Sigue las secciones de abajo en orden: Prompt Defense Baseline, Your Responsibil
 
 ## Paridad
 
-Claude Code: el mismo subagente `healthcare-reviewer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `healthcare-reviewer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

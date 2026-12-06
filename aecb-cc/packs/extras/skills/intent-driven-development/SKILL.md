@@ -366,4 +366,4 @@ implementation reference. Do not assume any named skill or tool is installed.
 
 ## Paridad
 
-Claude Code: el mismo skill `intent-driven-development` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `intent-driven-development` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

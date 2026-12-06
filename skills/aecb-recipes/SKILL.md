@@ -156,4 +156,4 @@ pass review N consecutive times (add a max-iteration backstop to bound burn).
 
 ## Paridad
 
-Claude Code: el mismo skill `aecb-recipes` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `aecb-recipes` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

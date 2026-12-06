@@ -50,4 +50,4 @@ orch-refine-code: extract the NWS HTTP client out of poller.py
 
 ## Paridad
 
-Claude Code: el mismo skill `orch-refine-code` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `orch-refine-code` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

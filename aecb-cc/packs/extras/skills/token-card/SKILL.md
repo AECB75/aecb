@@ -131,4 +131,4 @@ On a dry run: what would have been written, and nothing on disk changed.
 
 ## Paridad
 
-Claude Code: el mismo skill `token-card` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `token-card` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

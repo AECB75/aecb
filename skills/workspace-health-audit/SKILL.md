@@ -57,4 +57,4 @@ pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 workspace-audit --clean --op
 
 ## Paridad
 
-Claude Code: el mismo skill `workspace-health-audit` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `workspace-health-audit` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -153,4 +153,4 @@ def parse_show_interfaces(raw: str) -> list[dict[str, Any]]:
 
 ## Paridad
 
-Claude Code: el mismo skill `network-interface-health` en el paquete `claude-network-infra`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `network-interface-health` en el paquete `aecb-network-infra`, espejado desde la raíz por `sync_harness.py`.

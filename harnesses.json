@@ -72,5 +72,13 @@
       "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-secdev"}
     }
   },
-  "asymmetries": {}
+  "asymmetries": {
+    "agy": {
+      "hooks.PreCompact": "Antigravity no expone el evento PreCompact; cubierto con Stop + TTL y backlog claim.",
+      "hooks.SessionEnd": "Antigravity no expone el evento SessionEnd; cubierto con Stop + TTL y backlog claim.",
+      "hooks.Notification": "Antigravity no expone el evento Notification; cubierto con la status line del CLI (MANUAL_ui.md).",
+      "hooks.SessionStart.session_start_rules": "Antigravity carga rules/AGENTS.md de forma nativa; Claude Code inyecta un índice condensado en SessionStart.",
+      "slash_commands": "Antigravity usa skills equivalentes en lugar de comandos slash (commands/ es exclusivo de aecb-cc)."
+    }
+  }
 }

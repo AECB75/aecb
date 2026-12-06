@@ -71,4 +71,4 @@ For users familiar with hooks, reports also include hook promotion recommendatio
 
 ## Paridad
 
-Claude Code: el mismo skill `skill-comply` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `skill-comply` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

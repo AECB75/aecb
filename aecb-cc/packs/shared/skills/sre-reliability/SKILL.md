@@ -86,4 +86,4 @@ bash <PLUGIN>/scripts/sh/audit-sre.sh
 
 ## Paridad
 
-Claude Code: el mismo skill `sre-reliability` en el paquete `claude-shared`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `sre-reliability` en el paquete `aecb-shared`, espejado desde la raíz por `sync_harness.py`.

@@ -195,4 +195,4 @@ Hand the completed cards plus the tension plot to `competitive-report-structure`
 
 ## Paridad
 
-Claude Code: el mismo skill `benchmark-methodology` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `benchmark-methodology` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

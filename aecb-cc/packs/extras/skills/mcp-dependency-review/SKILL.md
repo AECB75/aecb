@@ -178,4 +178,4 @@ A public reference implementation and reproducible research methodology for this
 
 ## Paridad
 
-Claude Code: el mismo skill `mcp-dependency-review` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `mcp-dependency-review` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

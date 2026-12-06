@@ -405,4 +405,4 @@ Use Pub/Sub for fire-and-forget. Switch to Streams if you need guaranteed delive
 
 ## Paridad
 
-Claude Code: el mismo skill `redis-patterns` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `redis-patterns` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

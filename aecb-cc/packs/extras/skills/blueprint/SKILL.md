@@ -104,4 +104,4 @@ Inspired by antbotlab/blueprint — upstream project and reference design.
 
 ## Paridad
 
-Claude Code: el mismo skill `blueprint` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `blueprint` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

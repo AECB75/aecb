@@ -7,11 +7,11 @@ metadata:
 
 # Claude DevFleet Multi-Agent Orchestration
 
-
 ## Reglas
 
 - Si algo de aquí choca con `rules/AGENTS.md`, manda `rules/AGENTS.md`.
 - No escribas datos de proyectos consumidores ni credenciales en el resultado.
+
 ## When to Use
 
 Use this skill when you need to dispatch multiple Claude Code agents to work on coding tasks in parallel. Each agent runs in an isolated git worktree with full tooling.
@@ -119,4 +119,4 @@ DevFleet runs up to 3 concurrent agents by default (configurable via `DEVFLEET_M
 
 ## Paridad
 
-Claude Code: el mismo skill `claude-devfleet` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `claude-devfleet` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

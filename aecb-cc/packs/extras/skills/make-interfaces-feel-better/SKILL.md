@@ -161,4 +161,4 @@ Omit principles that you checked but did not change.
 
 ## Paridad
 
-Claude Code: el mismo skill `make-interfaces-feel-better` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `make-interfaces-feel-better` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

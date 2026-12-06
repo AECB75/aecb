@@ -120,4 +120,4 @@ Install via skills.sh: `npx skills add mturac/recsys-pipeline-architect`
 
 ## Paridad
 
-Claude Code: el mismo skill `recsys-pipeline-architect` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `recsys-pipeline-architect` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

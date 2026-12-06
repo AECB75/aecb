@@ -5,7 +5,6 @@ description: "Inventory and govern a project's test assets. Connect requirements
 
 # Test Collaboration Governance
 
-
 ## Uso
 
 Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su nombre: `test-collaboration`.
@@ -13,6 +12,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 ## Qué hacer
 
 Sigue las secciones de abajo en orden: When to Activate, Anti-Patterns, Related Skills, Trust Boundary, Goal, Responsibility Boundary.
+
 ## When to Activate
 
 - Inventorying test assets, test gaps, or the standard test entry point.
@@ -179,4 +179,4 @@ Inventory tasks modify governance documentation only by default. Do not change p
 
 ## Paridad
 
-Claude Code: el mismo skill `test-collaboration` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `test-collaboration` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

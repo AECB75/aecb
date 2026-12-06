@@ -154,4 +154,4 @@ Button(action: close) {
 
 ## Paridad
 
-Claude Code: el mismo subagente `a11y-architect` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `a11y-architect` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

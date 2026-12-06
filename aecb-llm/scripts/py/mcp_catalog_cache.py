@@ -2,7 +2,7 @@
 """
 Caché TTL de ``tools/list`` del proxy MCP opcional (mcp_catalog_cache.py, RF-17, #177).
 
-- Fichero ``.git/llm/mcp-catalog-cache.json`` (``aecb_llm_env.state_dir``).
+- Fichero ``.git/aecb-llm/mcp-catalog-cache.json`` (``aecb_llm_env.state_dir``).
 - Escritura atómica (temporal + ``os.replace``). Sin bloqueo entre procesos: si dos
   escriben a la vez, como mucho se pierde una entrada y se vuelve a pedir.
 - La lectura se memoriza por versión del fichero (``mtime_ns``, tamaño): una

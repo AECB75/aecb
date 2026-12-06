@@ -128,4 +128,4 @@ Review with the mindset: "Would this code pass review at a top Python shop or op
 
 ## Paridad
 
-Claude Code: el mismo subagente `python-reviewer` en el paquete `claude-python`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `python-reviewer` en el paquete `aecb-python`, espejado desde la raíz por `sync_harness.py`.

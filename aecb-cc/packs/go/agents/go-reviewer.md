@@ -105,4 +105,4 @@ For detailed Go code examples and anti-patterns, see `skill: golang-patterns`.
 
 ## Paridad
 
-Claude Code: el mismo subagente `go-reviewer` en el paquete `claude-go`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `go-reviewer` en el paquete `aecb-go`, espejado desde la raíz por `sync_harness.py`.

@@ -149,4 +149,4 @@ This code went through 4 rounds of automated code review (CodeRabbit + Greptile)
 
 ## Paridad
 
-Claude Code: el mismo skill `delivery-gate` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `delivery-gate` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.
