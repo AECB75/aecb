@@ -11,7 +11,7 @@
 
 | Capacidad | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
-| Skills | `skills/` (166) | `skills/` (perfil `generic`) + paquetes opcionales en `packs/` |
+| Skills | `skills/` (165) | `skills/` (perfil `generic`) + paquetes opcionales en `packs/` |
 | Subagentes | `agents/` | `agents/` (perfil `generic`) + paquetes opcionales en `packs/` |
 | Reglas Tier 1 | `rules/AGENTS.md` siempre cargado | índice de `rules/AGENTS.md` (espejo) inyectado por el hook `SessionStart`, con la ruta del texto completo |
 | Safety gate y guardas | `PreToolUse` `run_command` (y escrituras y lecturas) → `scripts/py/hook_pretool.py --format agy` | `PreToolUse` → `scripts/py/hook_pretool.py --format claude` (espejo; un solo proceso: `hook_safety`, guarda de worktree y `aecb_llm_private_guard`) |
@@ -28,7 +28,7 @@
 - **`packs/<perfil>/`**: paquetes opcionales generados (plugins `aecb-<perfil>`), uno por perfil de stack de `scripts/sh/aecb-sync.sh`, `shared` con lo que comparten dos o más stacks y `extras` con lo que no está en ningún perfil. Sus `commands/` sí se editan aquí.
 - **`skills/`, `agents/`, `rules/AGENTS.md`, `scripts/py/`**: espejos generados (el núcleo lleva el perfil `generic`). **No se editan aquí**; se editan en la raíz y se ejecuta `scripts/ps1/aecb.ps1 sync-harness` (o `scripts/sh/aecb.sh sync-harness`).
 - **`hooks/hooks.json`** y **`scripts/hooks/`**: hooks propios de Claude Code (ver [`hooks/README.md`](hooks/README.md)).
-- **`commands/`**: comandos slash (`/plan`, `/code-review`, `/tdd`, `/evolve`, `/promote`, `/aecb-doctor`, `/aecb-todo`, `/epic-*`, `/aecb-worktree`...; `/llm` viene con [`aecb-llm`](../aecb-llm/) y `/secdev-*` con `aecb-secdev`). Ver [`MANUAL_shared_backlog.md`](../doc/04-operations/runbooks/MANUAL_shared_backlog.md), [`MANUAL_agent_worktrees.md`](../doc/04-operations/runbooks/MANUAL_agent_worktrees.md), [`LLM_GOVERNANCE.md`](../doc/00-governance/LLM_GOVERNANCE.md) y [`MANUAL_aecb_llm.md`](../doc/04-operations/runbooks/MANUAL_aecb_llm.md).
+- **`commands/`**: comandos slash (`/plan`, `/pr`, `/prp-commit`, `/evolve`, `/promote`, `/aecb-doctor`, `/aecb-todo`, `/epic-*`, `/aecb-worktree`, `/aecb-ui`, `/security-scan`, `/test-coverage`...; `/aecb-llm` viene con [`aecb-llm`](../aecb-llm/) y `/secdev-*` con [`aecb-secdev`](../aecb-secdev/)). Ver [`MANUAL_shared_backlog.md`](../doc/04-operations/runbooks/MANUAL_shared_backlog.md), [`MANUAL_agent_worktrees.md`](../doc/04-operations/runbooks/MANUAL_agent_worktrees.md), [`LLM_GOVERNANCE.md`](../doc/00-governance/LLM_GOVERNANCE.md) y [`MANUAL_aecb_llm.md`](../doc/04-operations/runbooks/MANUAL_aecb_llm.md).
 - **`scripts/py/doctor_claude.py`**: motor de `/aecb-doctor` (fuente propia, no espejo). Ver [`MANUAL_aecb_doctor.md`](../doc/04-operations/runbooks/MANUAL_aecb_doctor.md).
 - **`project-template/`**: [`CLAUDE.md`](project-template/CLAUDE.md) y `.claude/rules/` opcionales para copiar en un proyecto.
 

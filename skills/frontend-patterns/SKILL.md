@@ -671,4 +671,4 @@ export function Modal({ isOpen, onClose, children }: ModalProps) {
 
 ## Paridad
 
-Claude Code: el mismo skill `frontend-patterns` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `frontend-patterns` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

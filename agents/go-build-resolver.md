@@ -113,4 +113,4 @@ For detailed Go error patterns and code examples, see `skill: golang-patterns`.
 
 ## Paridad
 
-Claude Code: el mismo subagente `go-build-resolver` en el paquete `claude-go`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `go-build-resolver` en el paquete `aecb-go`, espejado desde la raíz por `sync_harness.py`.

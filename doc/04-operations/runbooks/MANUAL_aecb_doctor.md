@@ -92,7 +92,7 @@ Cada check tiene un límite de 5 s (`--timeout`). `DOC-14` recorre el repo enter
 
 Los instaladores lo escriben con [`install_manifest.py`](../../../scripts/py/install_manifest.py):
 
-- `aecb-sync.ps1` / `aecb-sync.sh` en `~/.gemini/config/plugins/antigravity` (fase instalada).
+- `aecb-sync.ps1` / `aecb-sync.sh` en `~/.gemini/config/plugins/aecb-agy` (fase instalada).
 - `install.ps1 -Target claude` / `install.sh claude` en `claude/` antes de `claude plugin install`, para que viaje a la caché (ignorado por Git).
 
 Campos: `harness`, `profile`, `version`, `commit`, `installed_at`, `source_repo`, `schema` (2), `files`
@@ -155,7 +155,7 @@ pwsh -NoProfile -File install.ps1 -Target claude      # o: sh install.sh claude
 `claude plugin update` no basta: no refresca la caché de un plugin de marketplace local. Después, abre una sesión
 nueva y ejecuta `/aecb-doctor`.
 
-**Prevención**: `audit_plugin_parity.py` falla si un script referenciado en `claude/hooks/hooks.json` o en el
+**Prevención**: `audit_plugin_parity.py` falla si un script referenciado en `aecb-cc/hooks/hooks.json` o en el
 `hooks.json` raíz no existe, así que un renombrado no llega a `main` con los hooks rotos. Lo que no evita es que una
 caché antigua siga apuntando a nombres viejos. Desde #156, `PreToolUse` pasa por un único despachador con nombre
 estable (`hook_pretool.py`, P-03 del REQ de parcheo): los guardas que se renombren por dentro ya no rompen la caché.

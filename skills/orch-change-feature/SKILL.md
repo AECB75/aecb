@@ -49,4 +49,4 @@ orch-change-feature: make nws-poller alert at 2 warnings instead of 3
 
 ## Paridad
 
-Claude Code: el mismo skill `orch-change-feature` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `orch-change-feature` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

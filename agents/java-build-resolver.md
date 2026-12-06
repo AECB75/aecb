@@ -286,4 +286,4 @@ For detailed patterns and examples:
 
 ## Paridad
 
-Claude Code: el mismo subagente `java-build-resolver` en el paquete `claude-java-spring`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `java-build-resolver` en el paquete `aecb-java-spring`, espejado desde la raíz por `sync_harness.py`.

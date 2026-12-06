@@ -527,4 +527,4 @@ async def list_items(db: AsyncSession = Depends(get_db)):
 
 ## Paridad
 
-Claude Code: el mismo skill `fastapi-patterns` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `fastapi-patterns` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

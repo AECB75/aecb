@@ -8,7 +8,7 @@ flowchart LR
     CORE["Núcleo: llm_status, llm_run, privacidad, max_output_chars, untrusted"]
     CLI["aecb_llm_client.py: GET /models, POST /chat/completions"]
     PROXY["Proxy MCP opcional (apagado): list_servers, search_tools, describe_tool, call_tool"]
-    TEL["Telemetría y auditoría sin PII: .git/llm/"]
+    TEL["Telemetría y auditoría sin PII: .git/aecb-llm/"]
     SRV --> CORE --> CLI
     SRV -.->|"solo con registry en la capa de entorno"| PROXY
     CORE --> TEL

@@ -452,4 +452,4 @@ Before submitting any interactive component for review:
 
 ## Paridad
 
-Claude Code: el mismo skill `frontend-a11y` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `frontend-a11y` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

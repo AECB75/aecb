@@ -67,4 +67,4 @@ Provide advisory findings grouped by severity:
 
 ## Paridad
 
-Claude Code: el mismo subagente `comment-analyzer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `comment-analyzer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

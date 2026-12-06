@@ -10,7 +10,7 @@
 
 Para mantener una experiencia de desarrollo ágil con bajo consumo de tokens en reposo y a la vez disponer de un catálogo amplio de especialización técnica, el ecosistema adopta una estructura de dos niveles:
 
-1. **Tier 1 (Always-On Global Plugin `~/.gemini/config/plugins/antigravity/skills/`)**:
+1. **Tier 1 (Always-On Global Plugin `~/.gemini/config/plugins/aecb-agy/skills/`)**:
    - Aloja solo las 17 skills del perfil `generic` (como `engineering-lifecycle`, `sre-reliability`, `verification-loop`, `tdd-workflow`).
    - Mantiene una huella ligera de ~945 tokens en reposo en la ventana del sistema.
 2. **Tier 2 (Repositorio Base `skills/` en `ACB75/aecb`)**:

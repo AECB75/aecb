@@ -576,4 +576,4 @@ export async function GET(request: Request) {
 
 ## Paridad
 
-Claude Code: el mismo skill `backend-patterns` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `backend-patterns` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -97,4 +97,4 @@ Keep account details, credential values, personal paths, public tunnel URLs, and
 
 ## Paridad
 
-Claude Code: el mismo skill `agent-runtime-gateway-smoke-test` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `agent-runtime-gateway-smoke-test` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

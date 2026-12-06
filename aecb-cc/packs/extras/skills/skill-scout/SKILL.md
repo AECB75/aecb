@@ -142,4 +142,4 @@ release-note variant, or create a fresh skill.
 
 ## Paridad
 
-Claude Code: el mismo skill `skill-scout` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `skill-scout` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

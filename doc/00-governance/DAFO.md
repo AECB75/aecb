@@ -77,7 +77,7 @@ flowchart TB
 
 ## 7. Paridad antigravity ↔ claude
 
-Documento de gobernanza propio del repositorio `aecb`; las plantillas base y su motor se espejan en `claude/templates/lifecycle/` y `claude/scripts/py/`.
+Documento de gobernanza propio del repositorio `aecb`; las plantillas base y su motor se espejan en `aecb-cc/templates/lifecycle/` y `aecb-cc/scripts/py/`.
 
 ## 8. Preguntas abiertas
 

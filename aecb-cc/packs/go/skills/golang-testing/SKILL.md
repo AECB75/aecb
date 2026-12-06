@@ -732,4 +732,4 @@ test:
 
 ## Paridad
 
-Claude Code: el mismo skill `golang-testing` en el paquete `claude-go`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `golang-testing` en el paquete `aecb-go`, espejado desde la raíz por `sync_harness.py`.

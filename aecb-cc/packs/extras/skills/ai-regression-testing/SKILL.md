@@ -398,4 +398,4 @@ No bug in /api/user/notifications  → Don't write test (yet)
 
 ## Paridad
 
-Claude Code: el mismo skill `ai-regression-testing` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `ai-regression-testing` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

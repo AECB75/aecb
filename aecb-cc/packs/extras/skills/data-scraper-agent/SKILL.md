@@ -789,4 +789,4 @@ batch Gemini calls, learn from Applied/Rejected decisions stored in Notion, and 
 
 ## Paridad
 
-Claude Code: el mismo skill `data-scraper-agent` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `data-scraper-agent` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

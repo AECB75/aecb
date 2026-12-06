@@ -348,4 +348,4 @@ test('trade execution', async ({ page }) => {
 
 ## Paridad
 
-Claude Code: el mismo skill `e2e-testing` en el paquete `claude-angular`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `e2e-testing` en el paquete `aecb-angular`, espejado desde la raíz por `sync_harness.py`.

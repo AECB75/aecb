@@ -224,4 +224,4 @@ Do not claim that Kimi installed or configured AECB lifecycle hooks.
 
 ## Paridad
 
-Claude Code: el mismo skill `configure-aecb` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `configure-aecb` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

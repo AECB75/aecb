@@ -288,4 +288,4 @@ Trigger: 30 min before each calendar event
 
 ## Paridad
 
-Claude Code: el mismo skill `autonomous-agent-harness` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `autonomous-agent-harness` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

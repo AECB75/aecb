@@ -112,4 +112,4 @@ For detailed index patterns, schema design examples, connection management, conc
 
 ## Paridad
 
-Claude Code: el mismo subagente `database-reviewer` en el paquete `claude-shared`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `database-reviewer` en el paquete `aecb-shared`, espejado desde la raíz por `sync_harness.py`.

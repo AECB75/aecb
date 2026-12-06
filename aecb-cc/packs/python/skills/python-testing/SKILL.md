@@ -822,4 +822,4 @@ pytest --pdb
 
 ## Paridad
 
-Claude Code: el mismo skill `python-testing` en el paquete `claude-python`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `python-testing` en el paquete `aecb-python`, espejado desde la raíz por `sync_harness.py`.

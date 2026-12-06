@@ -88,4 +88,4 @@ ready.
 
 ## Paridad
 
-Claude Code: el mismo skill `latency-critical-systems` en el paquete `claude-go`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `latency-critical-systems` en el paquete `aecb-go`, espejado desde la raíz por `sync_harness.py`.

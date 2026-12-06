@@ -197,4 +197,4 @@ def process(text: str, config: Config, tracker: CostTracker) -> tuple[Result, Co
 
 ## Paridad
 
-Claude Code: el mismo skill `cost-aware-llm-pipeline` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `cost-aware-llm-pipeline` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -4,5 +4,5 @@ Claude Code reads this file; Antigravity reads `AGENTS.md`. The project's own ru
 
 @AGENTS.md
 
-The global aecb rules (branch names, commit format, quality gates) arrive once, from the `claude`
+The global aecb rules (branch names, commit format, quality gates) arrive once, from the `aecb-cc`
 plugin at `SessionStart`. Do not copy or import them here.

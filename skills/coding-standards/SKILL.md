@@ -567,4 +567,4 @@ setTimeout(callback, DEBOUNCE_DELAY_MS)
 
 ## Paridad
 
-Claude Code: el mismo skill `coding-standards` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `coding-standards` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

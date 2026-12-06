@@ -199,4 +199,4 @@ Design notes and origin: docs/design/plan-canvas.md.
 
 ## Paridad
 
-Claude Code: el mismo skill `plan-canvas` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `plan-canvas` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

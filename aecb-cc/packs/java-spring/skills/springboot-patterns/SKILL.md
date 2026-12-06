@@ -330,4 +330,4 @@ Use Spring’s `@Scheduled` or integrate with queues (e.g., Kafka, SQS, RabbitMQ
 
 ## Paridad
 
-Claude Code: el mismo skill `springboot-patterns` en el paquete `claude-java-spring`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `springboot-patterns` en el paquete `aecb-java-spring`, espejado desde la raíz por `sync_harness.py`.

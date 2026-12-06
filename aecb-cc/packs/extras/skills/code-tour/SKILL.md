@@ -263,4 +263,4 @@ The tour should feel like a path, not an inventory.
 
 ## Paridad
 
-Claude Code: el mismo skill `code-tour` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `code-tour` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

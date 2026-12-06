@@ -24,7 +24,7 @@ flowchart LR
     end
 
     subgraph Harnesses["Harnesses de Ejecución"]
-        AGY_Harness["Google Antigravity IDE / CLI<br/>(~/.gemini/config/plugins/antigravity)"]
+        AGY_Harness["Google Antigravity IDE / CLI<br/>(~/.gemini/config/plugins/aecb-agy)"]
         Claude_Harness["Claude Code CLI<br/>(claude plugin install ./claude)"]
     end
 
@@ -90,8 +90,8 @@ pwsh -File install.ps1 -Target claude -Destination C:\Ruta\A\Proyecto
 
 [`audit_plugin_parity.py`](../../scripts/py/audit_plugin_parity.py) falla (`exit 1`) si:
 
-- `claude/skills/`, `claude/agents/`, `claude/rules/AGENTS.md` o `claude/scripts/py/` difieren de la raíz (comparación por contenido vía [`sync_harness.py`](../../scripts/py/sync_harness.py)).
-- Algún script referenciado con `${CLAUDE_PLUGIN_ROOT}` en `claude/hooks/hooks.json` no existe dentro del plugin.
+- `aecb-cc/skills/`, `aecb-cc/agents/`, `aecb-cc/rules/AGENTS.md` o `aecb-cc/scripts/py/` difieren de la raíz (comparación por contenido vía [`sync_harness.py`](../../scripts/py/sync_harness.py)).
+- Algún script referenciado con `${CLAUDE_PLUGIN_ROOT}` en `aecb-cc/hooks/hooks.json` no existe dentro del plugin.
 - El nombre o la versión de `claude/.claude-plugin/plugin.json` no coinciden con `claude` y con la versión de `plugin.json` raíz, o `marketplace.json` no publica `claude`.
 
 Tras editar skills, agentes, reglas o motores Python en la raíz:

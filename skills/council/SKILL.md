@@ -218,4 +218,4 @@ The value is not unanimity. The value is making the disagreement legible before 
 
 ## Paridad
 
-Claude Code: el mismo skill `council` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `council` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

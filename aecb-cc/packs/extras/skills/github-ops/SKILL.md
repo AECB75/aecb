@@ -170,4 +170,4 @@ Before completing any GitHub operations task:
 
 ## Paridad
 
-Claude Code: el mismo skill `github-ops` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `github-ops` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

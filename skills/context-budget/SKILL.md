@@ -151,4 +151,4 @@ reconnect loads. For current harness-reported context and usage, use the version
 
 ## Paridad
 
-Claude Code: el mismo skill `context-budget` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `context-budget` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

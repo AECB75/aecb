@@ -7,7 +7,6 @@ metadata:
 
 # Module Regression Ledger
 
-
 ## Uso
 
 Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su nombre: `module-regression`.
@@ -15,6 +14,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 ## Qué hacer
 
 Sigue las secciones de abajo en orden: When to Activate, Anti-Patterns, Related Skills, Problem, Three Required Fields per Module, Connection to TESTS.md.
+
 ## When to Activate
 
 - The repository has at least three interdependent modules, or a previous change to A has broken B.
@@ -107,4 +107,4 @@ Invoke `module-regression` through the host's skill entry point, such as `$modul
 
 ## Paridad
 
-Claude Code: el mismo skill `module-regression` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `module-regression` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

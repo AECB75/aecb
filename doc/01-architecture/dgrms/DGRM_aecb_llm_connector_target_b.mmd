@@ -3,7 +3,7 @@ flowchart LR
     H["Claude Code / Antigravity"] -->|"MCP stdio: llm_status, llm_run"| M["aecb_llm_mcp.py"]
     M --> R["aecb_llm.run_task: catálogo, roles, privacidad, presupuesto de salida, untrusted"]
     R --> C["aecb_llm_client.py: GET /models, POST /chat/completions"]
-    R --> T["aecb_llm_telemetry.py: .git/llm/"]
+    R --> T["aecb_llm_telemetry.py: .git/aecb-llm/"]
   end
   CFG["env.json: llm.url, llm.token_env, modelos de rol"] -.-> C
   C -->|"una máquina: http://localhost:11434/v1"| O["Ollama (API OpenAI en /v1)"]

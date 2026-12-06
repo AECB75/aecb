@@ -681,4 +681,4 @@ func (c *Counter) Increment() { c.n++ }        // Pointer receiver
 
 ## Paridad
 
-Claude Code: el mismo skill `golang-patterns` en el paquete `claude-go`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `golang-patterns` en el paquete `aecb-go`, espejado desde la raíz por `sync_harness.py`.

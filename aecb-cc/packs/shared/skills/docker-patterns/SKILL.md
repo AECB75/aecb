@@ -573,4 +573,4 @@ docker network inspect <project>_default
 
 ## Paridad
 
-Claude Code: el mismo skill `docker-patterns` en el paquete `claude-shared`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `docker-patterns` en el paquete `aecb-shared`, espejado desde la raíz por `sync_harness.py`.

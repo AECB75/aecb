@@ -182,4 +182,4 @@ Any session can start in the middle. Read `docs/retro/<slice>/gap-register.md` f
 
 ## Paridad
 
-Claude Code: el mismo skill `brownfield-retrospective` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `brownfield-retrospective` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

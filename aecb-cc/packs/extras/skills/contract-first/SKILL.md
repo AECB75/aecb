@@ -296,4 +296,4 @@ does not coordinate parallel work or prevent drift.
 
 ## Paridad
 
-Claude Code: el mismo skill `contract-first` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `contract-first` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

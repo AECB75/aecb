@@ -71,9 +71,9 @@ Descripciones de skills (`<= 140c`) y agentes (`<= 120c`) comprobadas en CI ([`M
 
 ---
 
-## 3. Conector LLM Opcional (`llm`): Funcionamiento y Uso
+## 3. Conector LLM Opcional (`aecb-llm`): Funcionamiento y Uso
 
-`llm` ([`MANUAL_aecb_llm.md`](doc/04-operations/runbooks/MANUAL_aecb_llm.md), [`ADR-0008`](doc/02-adr/ADR_aecb_0008_aecb_llm_connector.md)) desacopla las tareas ligeras (`classify`, `summarize`, `extract`, `translate`, `complete`, `code_*`) hacia cualquier endpoint compatible con OpenAI (`/v1`: Ollama, llama.cpp, vLLM, LM Studio o gateway). Si no está instalado o el endpoint no responde, los harness operan normalmente sin él (`effective: "off"` en modo `auto`).
+`aecb-llm` ([`MANUAL_aecb_llm.md`](doc/04-operations/runbooks/MANUAL_aecb_llm.md), [`ADR-0008`](doc/02-adr/ADR_aecb_0008_aecb_llm_connector.md)) desacopla las tareas ligeras (`classify`, `summarize`, `extract`, `translate`, `complete`, `code_*`) hacia cualquier endpoint compatible con OpenAI (`/v1`: Ollama, llama.cpp, vLLM, LM Studio o gateway). Si no está instalado o el endpoint no responde, los harness operan normalmente sin él (`effective: "off"` en modo `auto`).
 
 ### Arquitectura y Flujo de Datos
 
@@ -90,7 +90,7 @@ flowchart TD
         Guard["PreToolUse: aecb_llm_private_guard.py"]
     end
 
-    subgraph Plugin["Addon llm (servidor MCP único)"]
+    subgraph Plugin["Addon aecb-llm (servidor MCP único)"]
         MCP["aecb_llm_mcp.py (stdio local) / aecb_llm_server_http.py (HTTP remoto)"]
         Core["aecb_llm.py: llm_status + llm_run (budget + untrusted: true)"]
         Proxy["Proxy MCP opcional (apagado por defecto: BM25 + RBAC)"]
@@ -100,7 +100,7 @@ flowchart TD
     subgraph Targets["Destinos Externos"]
         V1["Endpoint /v1 (Ollama / Gateway)"]
         DownstreamMCP["MCPs externos (mcp-registry.json)"]
-        Sessions[".git/llm/sessions/*.json + Sink HTTP fail-open"]
+        Sessions[".git/aecb-llm/sessions/*.json + Sink HTTP fail-open"]
     end
 
     EnvVar --> Core
@@ -122,7 +122,7 @@ flowchart TD
 sequenceDiagram
     participant Agente as "Agente (AGY / Claude)"
     participant Guard as "PreToolUse Guard"
-    participant MCP as "llm (MCP)"
+    participant MCP as "aecb-llm (MCP)"
     participant V1 as "Endpoint /v1"
 
     Agente->>MCP: "llm_status(root)"
@@ -234,8 +234,8 @@ Toda la automatización del ecosistema reside en tres motores multi-runtime con 
 ### Comandos Frecuentes de Verificación y Ciclo de Vida
 
 ```bash
-# Ejecutar suite completa de tests multi-runtime (Python, addons aecb-llm/aecb-secdev y Shell)
-python -m pytest scripts/py/tests aecb-llm/scripts/py/tests aecb-secdev/scripts/py/tests scripts/sh/tests -q
+# Ejecutar suite completa de tests multi-runtime (Python, addons aecb-llm/aecb-secdev, skill-comply y Shell)
+python -m pytest scripts/py/tests aecb-llm/scripts/py/tests aecb-secdev/scripts/py/tests skills/skill-comply/tests scripts/sh/tests -q
 
 # Verificación local integral (lint, pytest, arquitectura, E2E, mutación, SonarQube A, paridad)
 python3 scripts/py/ci_local.py run

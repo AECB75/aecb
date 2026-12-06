@@ -29,7 +29,7 @@ Se adoptan cinco pilares arquitectónicos ejecutados en **1 único PR** estructu
    - Se introduce **`DOC-20`** en `doctor_core.py` (`doctor_agy.py` y doctor de `aecb-cc`) para auditar addons genéricos activos sin romper ni alterar el check dedicado **`DOC-16`** de `aecb-llm`.
 4. **Autonomía completa de `aecb-secdev` con integración opcional a `DOC-18`**:
    - `aecb-secdev` no duplica motores existentes (`supply_chain_audit.py`, `sast_adapters.py`, `security_governance.py`, `security_events.py`, `hook_safety.py`).
-   - Instalado junto a `aecb-agy` / `aecb-cc`, integra evidencias, `VERIFICATION_MATRIX.md` (`VC-04`, `VC-05`) y `DOC-18`; instalado en solitario, sus `6` skills lazy (`<= 140c`), `3` subagentes de solo lectura (`<= 120c`), `3` comandos slash, `5` plantillas y `5` scripts stdlib `$0` funcionan al 100 % emitiendo un aviso no bloqueante ante la ausencia de `security_governance.py`.
+   - Instalado junto a `aecb-agy` / `aecb-cc`, integra evidencias, `VERIFICATION_MATRIX.md` (`VC-04`, `VC-05`) y `DOC-18`; instalado en solitario, sus `6` skills lazy (`<= 140c`), `3` subagentes de solo lectura (`<= 120c`), `3` comandos slash, `5` plantillas y `6` scripts stdlib `$0` funcionan al 100 % emitiendo un aviso no bloqueante ante la ausencia de `security_governance.py`.
 5. **Migración guiada y reversible de rutas e identificadores anteriores (*old paths*)**:
    - `aecb_migrate.py`, `aecb_migrate_llm.py`, `install.{ps1,sh}` y `DOC-19` detectan instalaciones y referencias antiguas (`antigravity`, `claude`, `claude-*`, `llm`, servidor MCP `llm`), muestran el plan, solicitan confirmación antes de modificar máquina/proyecto y permiten revertir la migración con `--restore`.
 

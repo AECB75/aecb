@@ -69,4 +69,4 @@ Sigue las secciones de abajo en orden: Prompt Defense Baseline, Principles, Simp
 
 ## Paridad
 
-Claude Code: el mismo subagente `code-simplifier` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `code-simplifier` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

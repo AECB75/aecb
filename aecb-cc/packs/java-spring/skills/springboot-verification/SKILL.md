@@ -250,4 +250,4 @@ Issues to Fix:
 
 ## Paridad
 
-Claude Code: el mismo skill `springboot-verification` en el paquete `claude-java-spring`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `springboot-verification` en el paquete `aecb-java-spring`, espejado desde la raíz por `sync_harness.py`.

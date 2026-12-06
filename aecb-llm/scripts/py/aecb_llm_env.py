@@ -8,7 +8,7 @@ que necesita de ``<AECB_ENV_DIR>/aecb/env.json`` (repo privado, sin secretos).
 - ``registry_path``: el proxy MCP opcional se activa solo si la capa de entorno
   declara ``mcp_proxy.registry`` o existe ``<AECB_ENV_DIR>/aecb/mcp-registry.json``.
   La capa de proyecto (``.governance/aecb.json``) nunca lo activa.
-- ``state_dir``: ``.git/llm/`` del repo (común a los worktrees). Fuera de
+- ``state_dir``: ``.git/aecb-llm/`` del repo (común a los worktrees). Fuera de
   git usa una carpeta temporal: nunca escribe en el proyecto.
 """
 
@@ -120,7 +120,7 @@ def git_common_dir(start: Path) -> Optional[Path]:
 
 
 def state_dir(start: Optional[Path] = None) -> Path:
-    """``.git/llm/``; fuera de git, una carpeta temporal por proyecto."""
+    """``.git/aecb-llm/``; fuera de git, una carpeta temporal por proyecto."""
     base = (start or Path.cwd()).resolve()
     common = git_common_dir(base)
     if common is not None:

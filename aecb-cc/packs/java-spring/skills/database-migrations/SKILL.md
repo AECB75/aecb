@@ -439,4 +439,4 @@ Day 7: Migration drops old status column
 
 ## Paridad
 
-Claude Code: el mismo skill `database-migrations` en el paquete `claude-java-spring`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `database-migrations` en el paquete `aecb-java-spring`, espejado desde la raíz por `sync_harness.py`.

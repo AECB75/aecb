@@ -92,4 +92,4 @@ Limit: do not call query-docs (or resolve-library-id) more than 3 times per ques
 
 ## Paridad
 
-Claude Code: el mismo skill `documentation-lookup` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `documentation-lookup` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

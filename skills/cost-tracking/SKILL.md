@@ -108,4 +108,4 @@ with four decimals, larger amounts with two.
 
 ## Paridad
 
-Claude Code: el mismo skill `cost-tracking` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `cost-tracking` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

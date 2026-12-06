@@ -171,4 +171,4 @@ data = dataclasses.asdict(entry)  # Use manual serialization instead
 
 ## Paridad
 
-Claude Code: el mismo skill `content-hash-cache-pattern` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `content-hash-cache-pattern` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

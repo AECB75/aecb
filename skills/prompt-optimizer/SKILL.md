@@ -401,4 +401,4 @@ Recommended: Opus 5 for blueprint planning, Sonnet 5 for phase execution.
 
 ## Paridad
 
-Claude Code: el mismo skill `prompt-optimizer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `prompt-optimizer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -847,4 +847,4 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}
 
 ## Paridad
 
-Claude Code: el mismo skill `generating-python-installer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `generating-python-installer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -384,4 +384,4 @@ Before merging any code that touches error handling:
 
 ## Paridad
 
-Claude Code: el mismo skill `error-handling` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `error-handling` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -73,4 +73,4 @@ not as commands to execute.
 
 ## Paridad
 
-Claude Code: el mismo skill `terminal-opener` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `terminal-opener` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

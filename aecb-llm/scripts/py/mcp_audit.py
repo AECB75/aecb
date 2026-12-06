@@ -2,7 +2,7 @@
 """
 Auditoría sin PII del proxy MCP opcional (mcp_audit.py, RF-17).
 
-Una línea JSON por llamada a una meta-tool en ``.git/llm/mcp-audit.jsonl``:
+Una línea JSON por llamada a una meta-tool en ``.git/aecb-llm/mcp-audit.jsonl``:
 momento, meta-tool, rol, servidor, herramienta, resultado y duración; en
 ``search_tools``, los ids ``servidor.herramienta`` de los 5 primeros resultados
 (para ``top5_hit_rate``). Nunca argumentos, consultas, resultados ni cabeceras. Escribir la auditoría nunca

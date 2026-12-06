@@ -223,4 +223,4 @@ VERDICT: Redo with specific fixes. Weakest axis: Accuracy (2/5).
 
 ## Paridad
 
-Claude Code: el mismo subagente `agent-evaluator` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `agent-evaluator` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -2,7 +2,7 @@
 """
 Telemetría por sesión y *session sink* de llm (aecb_llm_telemetry.py, RF-12).
 
-Cada ``llm_run`` se anota en ``.git/llm/sessions/<session_id>.json`` con
+Cada ``llm_run`` se anota en ``.git/aecb-llm/sessions/<session_id>.json`` con
 prompt, respuesta y métricas (``analytics``), redactando lo que viene de
 ``private_globs``. Los tokens salen de ``usage``; ``analytics`` añade el destino
 (``local``/``remote``) y la URL sin ruta ni credenciales. Opcionalmente envía el

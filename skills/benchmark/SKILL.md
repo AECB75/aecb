@@ -8,7 +8,6 @@ metadata:
 
 # Benchmark — Performance Baseline & Regression Detection
 
-
 ## Uso
 
 Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su nombre: `benchmark`.
@@ -17,6 +16,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 
 - Si algo de aquí choca con `rules/AGENTS.md`, manda `rules/AGENTS.md`.
 - No escribas datos de proyectos consumidores ni credenciales en el resultado.
+
 ## When to Use
 
 - Before and after a PR to measure performance impact
@@ -106,4 +106,4 @@ Stores baselines in `.aecb/benchmarks/` as JSON. Git-tracked so the team shares 
 
 ## Paridad
 
-Claude Code: el mismo skill `benchmark` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `benchmark` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

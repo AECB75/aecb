@@ -135,4 +135,4 @@ The pipeline carries no hidden state — the planning docs *are* the handoff:
 
 ## Paridad
 
-Claude Code: el mismo skill `orch-pipeline` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `orch-pipeline` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

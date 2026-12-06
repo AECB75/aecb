@@ -292,4 +292,4 @@ See `security-review` for secret detection patterns used by the sanitizer.
 
 ## Paridad
 
-Claude Code: el mismo skill `opensource-pipeline` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `opensource-pipeline` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -253,4 +253,4 @@ var body: some View {
 
 ## Paridad
 
-Claude Code: el mismo skill `foundation-models-on-device` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `foundation-models-on-device` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

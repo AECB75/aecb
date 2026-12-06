@@ -266,4 +266,4 @@ and the step is excluded from the Batch execution block.
 
 ## Paridad
 
-Claude Code: el mismo skill `plan-orchestrate` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `plan-orchestrate` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

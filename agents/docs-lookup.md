@@ -82,4 +82,4 @@ Output: List of auth methods with short code examples and a note that details ar
 
 ## Paridad
 
-Claude Code: el mismo subagente `docs-lookup` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `docs-lookup` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

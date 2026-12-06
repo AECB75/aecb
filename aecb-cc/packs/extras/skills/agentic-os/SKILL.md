@@ -393,4 +393,4 @@ Keep routing declarative in `CLAUDE.md` markdown tables. It is inspectable, edit
 
 ## Paridad
 
-Claude Code: el mismo skill `agentic-os` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `agentic-os` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

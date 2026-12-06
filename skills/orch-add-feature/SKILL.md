@@ -51,4 +51,4 @@ orch-add-feature: add OAuth2 login to nws-poller
 
 ## Paridad
 
-Claude Code: el mismo skill `orch-add-feature` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `orch-add-feature` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

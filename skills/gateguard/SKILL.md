@@ -720,4 +720,4 @@ This adds `.gateguard.yml` for per-project configuration (custom messages, ignor
 
 ## Paridad
 
-Claude Code: el mismo skill `gateguard` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `gateguard` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

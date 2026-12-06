@@ -77,4 +77,4 @@ When assisting a user via this playbook, agents should:
 
 ## Paridad
 
-Claude Code: el mismo skill `ml-adoption-playbook` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `ml-adoption-playbook` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

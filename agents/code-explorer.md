@@ -91,4 +91,4 @@ Sigue las secciones de abajo en orden: Prompt Defense Baseline, Analysis Process
 
 ## Paridad
 
-Claude Code: el mismo subagente `code-explorer` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `code-explorer` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

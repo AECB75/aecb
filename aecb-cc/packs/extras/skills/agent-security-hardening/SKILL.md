@@ -191,4 +191,4 @@ Redact before values enter the logger, tracer, exception, or model context. Add 
 
 ## Paridad
 
-Claude Code: el mismo skill `agent-security-hardening` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `agent-security-hardening` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

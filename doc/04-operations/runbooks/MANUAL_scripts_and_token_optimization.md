@@ -65,7 +65,7 @@ Las guías de desarrollo por lenguaje (Angular, Go, Java, Python, TypeScript, We
 
 ## 4. Deduplicación de `AGENTS.md`
 
-Para evitar que Antigravity cargue dos veces el contenido completo de `AGENTS.md` (una como regla global del plugin `~/.gemini/config/plugins/antigravity` y otra como regla local del repositorio), el archivo en la raíz del repositorio actúa como un puntero de referencia:
+Para evitar que Antigravity cargue dos veces el contenido completo de `AGENTS.md` (una como regla global del plugin `~/.gemini/config/plugins/aecb-agy` y otra como regla local del repositorio), el archivo en la raíz del repositorio actúa como un puntero de referencia:
 
 - Conserva el marcador `<!-- GEMINI CONTEXT CACHING: STATIC PREFIX INVARIANT -->`.
 - Define las cabeceras canónicas `## 1. Core Engineering Invariants` y `## 2. Dynamic Task Lifecycle`.

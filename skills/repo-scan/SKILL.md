@@ -172,4 +172,4 @@ On a 50,000-file C++ monorepo:
 
 ## Paridad
 
-Claude Code: el mismo skill `repo-scan` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `repo-scan` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

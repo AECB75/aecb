@@ -70,4 +70,4 @@ Raise testing bar for generated code:
 
 ## Paridad
 
-Claude Code: el mismo skill `ai-first-engineering` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `ai-first-engineering` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

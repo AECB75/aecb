@@ -67,7 +67,7 @@
 
 ## 5. Telemetría
 
-- `.git/llm/usage.jsonl` (sin contenido) y `sessions/<session_id>.json` (bajo lock, rotado por
+- `.git/aecb-llm/usage.jsonl` (sin contenido) y `sessions/<session_id>.json` (bajo lock, rotado por
   `session_log_max_files` y `session_log_max_prompts`). Con `log_redact_private=true` los privados se guardan como
   `[REDACTED: private_glob]`.
 - `analytics` incluye `destination` y la URL sin ruta ni credenciales; los tokens salen de `usage` del endpoint.

@@ -159,4 +159,4 @@ This skill auto-detects whether it's a first-time or incremental run via `.ai-st
 
 ## Paridad
 
-Claude Code: el mismo skill `inherit-legacy-style` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `inherit-legacy-style` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

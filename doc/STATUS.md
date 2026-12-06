@@ -13,13 +13,17 @@ activas: el presupuesto es 0 $ ([`MANUAL_ci_local.md`](04-operations/runbooks/MA
 
 | Paso de `ci_local.py` | Qué comprueba | Estado |
 | :--- | :--- | :---: |
-| `markdownlint` | `.markdownlint.json` en todo el repo | ✅ |
-| `pytest` | Suites unitarias (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/`) | ✅ |
-| `workspace_audit` | Presupuesto de reglas, `docs-map.json`, descripciones ≤ 200 caracteres, esqueleto de workflows, `consumer_refs` | ✅ |
-| `sonar` | Reglas locales tipo SonarQube (`S1192`, `S3776`, `S108`...) | ✅ |
+| `markdownlint` | `.markdownlint.json` en todo el repo (con fallback `npx`) | ✅ |
+| `pytest` | Suites unitarias (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/`, `skills/skill-comply/tests/`) | ✅ |
+| `workspace_audit` | Presupuesto de reglas (`<= 24 KB`), `docs-map.json`, descripciones ≤ 200 caracteres, esqueleto de workflows, `consumer_refs` | ✅ |
+| `sonar` | Reglas locales tipo SonarQube (`S104`, `S107`, `S108`, `S1192`, `S3776`...) | ✅ |
 | `security` | Secretos e inyecciones de comandos | ✅ |
-| `sast` | Reglas locales vía `sast_adapters.py` | ✅ |
+| `supply_chain` | Auditoría de cadena de suministro y lockfiles (`supply_chain_audit.py`) | ✅ |
+| `sast` | Reglas locales vía `sast_adapters.py` (opcional si no hay reglas configuradas) | ✅ |
 | `security_governance` | Política `DOC-18` (`.governance/aecb-security.json`, `EXCEPTIONS.md`) | ✅ |
+| `arch` | Fitness arquitectónico (`arch_fitness.py`, opcional si no hay reglas) | ✅ |
+| `e2e` | Suite E2E declarada en `ci.e2e_cmd` (opcional) | ✅ |
+| `mutation` | Compuerta de mutación (`mutation_gate.py`, opcional) | ✅ |
 | `templates` | Documentos generados desde la plantilla base | ✅ |
 | `mirror` | `aecb-cc` sin deriva respecto a la raíz (`sync_harness.py --check`) | ✅ |
 | `parity` | Paridad `aecb-agy` ↔ `aecb-cc` y addons (`audit_plugin_parity.py`) | ✅ |
@@ -42,7 +46,7 @@ Detalle en [`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/M
 ## 3. Catálogo
 
 <!-- aecb-live-catalog:start -->
-> Última sincronización de catálogo: `2026-12-06T19:22:30Z` | `aecb-agy` `6.0.0` ↔ `aecb-cc` `6.0.0` (+ addons `aecb-llm`, `aecb-secdev`)
+> Última sincronización de catálogo: `2026-12-06T19:52:15Z` | `aecb-agy` `6.0.0` ↔ `aecb-cc` `6.0.0` (+ addons `aecb-llm`, `aecb-secdev`)
 
 | Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
@@ -81,31 +85,31 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 ## 5. Telemetría y memoria de sesiones (Antigravity / Claude Code)
 
 <!-- aecb-live-telemetry:start -->
-> Actualizado: `2026-12-06T19:22:30Z` | Rama: `chore/scripts/parity-exclusions-and-dead-code` (`f60f57e`) | Worktrees activos: `sí`
+> Actualizado: `2026-12-06T19:52:15Z` | Rama: `docs/aecb/sync-active-docs-and-postmortems` (`d9b0977`) | Worktrees activos: `sí`
 
 ### Antigravity (`session_token_monitor` / `aecb_ui usage --harness agy`)
 
-- **Sesiones en `~/.gemini/antigravity/brain/`**: `29` (4,888 pasos, ~2,727,253 tokens estimados).
-- **Sobre umbral `/compact` (`45,000` tokens)**: `16` sesión(es).
+- **Sesiones en `~/.gemini/antigravity/brain/`**: `31` (5,165 pasos, ~2,848,927 tokens estimados).
+- **Sobre umbral `/compact` (`45,000` tokens)**: `17` sesión(es).
 
 | Sesión (`brain/<id>`) | Última actividad | Pasos | Tokens (est.) | Estado |
 | :--- | :---: | :---: | :---: | :---: |
-| #1 | `2026-12-06 19:22` | 89 | ~49,984 | ⚠️ `COMPACT` |
-| #2 | `2026-12-06 19:17` | 69 | ~29,398 | ✅ `OK` |
-| #3 | `2026-12-06 19:17` | 81 | ~34,083 | ✅ `OK` |
-| #4 | `2026-12-06 19:08` | 89 | ~41,283 | ✅ `OK` |
-| #5 | `2026-12-06 18:59` | 95 | ~47,267 | ⚠️ `COMPACT` |
-| #6 | `2026-12-06 18:50` | 85 | ~40,892 | ✅ `OK` |
-| #7 | `2026-12-06 18:40` | 59 | ~32,028 | ✅ `OK` |
-| #8 | `2026-12-06 18:32` | 81 | ~31,904 | ✅ `OK` |
+| #1 | `2026-12-06 19:52` | 94 | ~39,225 | ✅ `OK` |
+| #2 | `2026-12-06 19:47` | 84 | ~35,480 | ✅ `OK` |
+| #3 | `2026-12-06 19:47` | 120 | ~57,904 | ⚠️ `COMPACT` |
+| #4 | `2026-12-06 19:30` | 137 | ~68,447 | ⚠️ `COMPACT` |
+| #5 | `2026-12-06 19:17` | 81 | ~34,083 | ✅ `OK` |
+| #6 | `2026-12-06 19:08` | 89 | ~41,283 | ✅ `OK` |
+| #7 | `2026-12-06 18:59` | 95 | ~47,267 | ⚠️ `COMPACT` |
+| #8 | `2026-12-06 18:50` | 85 | ~40,892 | ✅ `OK` |
 
 ### Claude Code (`~/.claude/projects/` / `aecb_statusline`)
 
-- **Sesiones detectadas**: `54` (contexto último turno acumulado: 7,807,597 tokens; salida: 21,480).
+- **Sesiones detectadas**: `54` (contexto último turno acumulado: 7,890,399 tokens; salida: 21,202).
 
 | Sesión (`sessionId`) | Entorno | Última actividad | Modelo | Contexto | Salida |
 | :--- | :---: | :---: | :--- | :---: | :---: |
-| #1 | `external` | `2026-12-06 19:22` | `claude-opus-5-5` | 274,466 | 524 |
+| #1 | `external` | `2026-12-06 19:52` | `claude-opus-5-5` | 357,268 | 246 |
 | #2 | `external` | `2026-12-06 15:50` | `claude-opus-5-5` | 157,822 | 565 |
 | #3 | `external` | `2026-12-06 15:21` | `claude-opus-5-5` | 214,275 | 440 |
 | #4 | `external` | `2026-12-06 12:33` | `claude-opus-5-5` | 144,225 | 557 |

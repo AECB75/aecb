@@ -85,4 +85,4 @@ Escalate model tier only when lower tier fails with a clear reasoning gap.
 
 ## Paridad
 
-Claude Code: el mismo skill `agentic-engineering` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `agentic-engineering` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -193,4 +193,4 @@ proposed → accepted → [deprecated | superseded by ADR-NNNN]
 
 ## Paridad
 
-Claude Code: el mismo skill `architecture-decision-records` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `architecture-decision-records` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

@@ -5,7 +5,6 @@ description: "Create and configure hookify rules — markdown files with YAML fr
 
 # Writing Hookify Rules
 
-
 ## Cuándo usarlo
 
 Create and configure hookify rules — markdown files with YAML frontmatter that match bash, file, prompt, or stop events by regex or...
@@ -18,6 +17,7 @@ Sigue las secciones de abajo en orden: Overview, Rule File Format, Event Type Gu
 
 - Si algo de aquí choca con `rules/AGENTS.md`, manda `rules/AGENTS.md`.
 - No escribas datos de proyectos consumidores ni credenciales en el resultado.
+
 ## Overview
 
 AECB evaluates project-local Hookify rules with its built-in Node runtime. No
@@ -174,4 +174,4 @@ Warning message here
 
 ## Paridad
 
-Claude Code: el mismo skill `hookify-rules` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `hookify-rules` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.
