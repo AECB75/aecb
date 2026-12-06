@@ -16,15 +16,20 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile
 from typing import Any, Dict, Mapping, Optional
 
-ENCODING = "utf-8"
-ENV_DIR_VAR = "AECB_ENV_DIR"
-ENV_FILE = Path("aecb") / "env.json"
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import aecb_config  # noqa: E402
+
+ENCODING = aecb_config.ENCODING
+ENV_DIR_VAR = aecb_config.ENV_DIR_VAR
+ENV_FILE = aecb_config.ENV_FILE
 REGISTRY_FILE = "mcp-registry.json"
 STATE_SUBDIR = "aecb-llm"
 PROXY_KEY = "mcp_proxy"
@@ -35,39 +40,24 @@ class EnvLayerError(ValueError):
     """La capa de entorno existe pero no se puede usar (JSON roto o ruta inexistente)."""
 
 
-def _user_env_dir() -> str:  # pragma: no cover - solo Windows
-    """En Windows lee AECB_ENV_DIR del registro de usuario si la sesión no lo heredó."""
-    if sys.platform != "win32" or "PYTEST_CURRENT_TEST" in os.environ:
-        return ""
-    try:
-        import winreg  # noqa: PLC0415 - solo Windows
-
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
-            value, _ = winreg.QueryValueEx(key, ENV_DIR_VAR)
-            return str(value).strip()
-    except OSError:
-        return ""
+_user_env_dir = aecb_config._user_env_dir
 
 
 def _resolve_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
-    """Resuelve AECB_ENV_DIR: entorno del proceso, o HKCU si falta o apunta a un directorio inexistente."""
-    env = os.environ if environ is None else environ
-    raw = (env.get(ENV_DIR_VAR) or "").strip()
-    if environ is None and (not raw or not Path(raw).expanduser().is_dir()):
-        user_dir = _user_env_dir()
-        if user_dir and Path(user_dir).expanduser().is_dir():
-            return user_dir
-        if not raw:
-            return user_dir
-    return raw
+    if _user_env_dir is not aecb_config._user_env_dir:
+        orig = aecb_config._user_env_dir
+        aecb_config._user_env_dir = _user_env_dir
+        try:
+            return aecb_config._resolve_env_dir(environ)
+        finally:
+            aecb_config._user_env_dir = orig
+    return aecb_config._resolve_env_dir(environ)
 
 
 def env_file(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
     """Ruta de ``env.json`` según ``AECB_ENV_DIR``, o ``None`` si la variable no está."""
     raw = _resolve_env_dir(environ)
-    if not raw:
-        return None
-    return Path(raw).expanduser() / ENV_FILE
+    return Path(raw).expanduser() / ENV_FILE if raw else None
 
 
 def load_env_layer(environ: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:

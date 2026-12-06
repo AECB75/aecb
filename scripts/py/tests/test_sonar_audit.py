@@ -7,10 +7,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sonar_audit import (
+    MAX_FILE_LINES,
     calculate_python_cognitive_complexity,
+    check_empty_blocks,
+    check_file_length,
     check_python_parameters,
     check_string_literal_duplicates,
-    check_empty_blocks,
 )
 
 
@@ -85,6 +87,17 @@ def run():
     findings = check_empty_blocks("test.py", code_with_empty_block)
     assert len(findings) == 1
     assert "S108" in findings[0].rule_id
+
+
+def test_check_file_length():
+    within_limit = "\n".join("x = 1" for _ in range(MAX_FILE_LINES))
+    assert check_file_length("ok.py", within_limit) == []
+
+    oversized = "\n".join("x = 1" for _ in range(MAX_FILE_LINES + 1))
+    findings = check_file_length("big.py", oversized)
+    assert len(findings) == 1
+    assert "S104" in findings[0].rule_id
+    assert findings[0].severity == "MAJOR"
 
 
 def test_ci_workflow_references_valid_script_paths():

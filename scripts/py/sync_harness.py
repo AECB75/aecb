@@ -48,6 +48,8 @@ STATUS_SYNCED = "SYNCED"
 # Motores Python que necesitan los hooks y comandos de claude (con sus dependencias).
 MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "self_improve.py",
+    "self_improve_capture.py",
+    "self_improve_promote.py",
     "self_improve_score.py",
     "harness_registry.py",
     "aecb_doctor.py",
@@ -82,8 +84,13 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "workflow_skeleton.py",
     "consumer_refs.py",
     "doctor_core.py",
+    "doctor_checks.py",
     "install_manifest.py",
     "backlog.py",
+    "backlog_store.py",
+    "backlog_worktree.py",
+    "backlog_ops.py",
+    "backlog_gh.py",
     "backlog_issue_body.py",
     "file_lock.py",
     "gh_projects_sync.py",

@@ -25,6 +25,7 @@ import aecb_config  # noqa: E402
 import aecb_llm as core  # noqa: E402
 import aecb_llm_policy as policy  # noqa: E402
 import aecb_llm_tasks as tasks  # noqa: E402
+import aecb_private  # noqa: E402
 
 LLM_STATUS = "llm_status"
 LLM_RUN = "llm_run"
@@ -62,12 +63,7 @@ def definitions() -> List[Dict[str, Any]]:
     ]
 
 
-def _within(path: Path, root: Path) -> bool:
-    try:
-        path.relative_to(root)
-    except ValueError:
-        return False
-    return True
+_within = aecb_private.within
 
 
 class CoreTools:
