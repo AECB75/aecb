@@ -513,6 +513,29 @@ def run_capture(argv: Sequence[str], stdin: str = "", timeout_s: float = 4.0, cw
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
+REQUIRED_GIT_HOOKS: Tuple[str, ...] = ("pre-commit", "commit-msg")
+MSG_NO_GIT_HOOKS = "Git hooks del repo no instalados (scripts/ps1/install-git-hooks.ps1 o scripts/sh/install-git-hooks.sh)."
+
+
+def git_hooks_dir(repo_root: Path) -> Optional[Path]:
+    """Carpeta de hooks que Git usa de verdad para repo_root (None si no es un repo).
+
+    `git rev-parse --git-path hooks` respeta core.hooksPath y, en un worktree (donde
+    .git es un fichero), apunta a .git/hooks del checkout principal (git common dir).
+    """
+    code, out, _ = run_capture(["git", "-C", str(repo_root), "rev-parse", "--git-path", "hooks"], timeout_s=3.0)
+    if code != 0 or not out.strip():
+        return None
+    hooks = Path(out.strip()).expanduser()
+    return (hooks if hooks.is_absolute() else Path(repo_root) / hooks).resolve()
+
+
+def git_hooks_installed(repo_root: Path) -> bool:
+    """True si pre-commit y commit-msg están en la carpeta de hooks efectiva del repo."""
+    hooks = git_hooks_dir(repo_root)
+    return hooks is not None and all((hooks / name).is_file() for name in REQUIRED_GIT_HOOKS)
+
+
 _VERSION_REGEX = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 
 

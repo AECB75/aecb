@@ -356,3 +356,61 @@ def test_check_legacy_passes_on_clean_home_and_fails_with_leftovers(tmp_path: Pa
     result = core.check_legacy(tmp_path / "proyecto", home)
     assert result.status == core.STATUS_FAIL and result.fix is not None
     assert result.fix.argv[1].endswith("aecb_migrate.py") and "--yes" in result.fix.argv
+
+
+# --------------------------------------------------------------------------- #
+# Git hooks (DOC-14): checkout principal, worktree y core.hooksPath (#210)
+# --------------------------------------------------------------------------- #
+def _git(cwd: Path, *args: str) -> None:
+    import subprocess
+    subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, timeout=30)
+
+
+def _install_hooks(hooks_dir: Path) -> None:
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    for name in core.REQUIRED_GIT_HOOKS:
+        (hooks_dir / name).write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+
+
+@pytest.fixture
+def git_repo(tmp_path: Path) -> Path:
+    if core.which("git") is None:
+        pytest.skip("necesita git")
+    main = tmp_path / "aecb"
+    main.mkdir()
+    _git(main, "init", "-q")
+    _git(main, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init")
+    return main
+
+
+def test_git_hooks_missing_then_installed_in_main_checkout(git_repo: Path):
+    assert not core.git_hooks_installed(git_repo)
+    _install_hooks(git_repo / ".git" / "hooks")
+    assert core.git_hooks_dir(git_repo) == (git_repo / ".git" / "hooks").resolve()
+    assert core.git_hooks_installed(git_repo)
+
+
+def test_git_hooks_resolved_from_worktree(git_repo: Path, tmp_path: Path):
+    worktree = tmp_path / "aecb-claude"
+    _git(git_repo, "worktree", "add", "-q", "--detach", str(worktree))
+    assert (worktree / ".git").is_file()  # en un worktree .git es un fichero
+    assert not core.git_hooks_installed(worktree)
+    _install_hooks(git_repo / ".git" / "hooks")
+    assert core.git_hooks_dir(worktree) == (git_repo / ".git" / "hooks").resolve()
+    assert core.git_hooks_installed(worktree)
+
+
+def test_git_hooks_honor_core_hooks_path(git_repo: Path, tmp_path: Path):
+    _install_hooks(git_repo / ".git" / "hooks")
+    _git(git_repo, "config", "core.hooksPath", ".githooks")
+    assert not core.git_hooks_installed(git_repo)  # hooksPath manda: .git/hooks ya no se usa
+    _install_hooks(git_repo / ".githooks")
+    assert core.git_hooks_installed(git_repo)
+    _git(git_repo, "config", "core.hooksPath", str(tmp_path / "global-hooks"))
+    _install_hooks(tmp_path / "global-hooks")
+    assert core.git_hooks_dir(git_repo) == (tmp_path / "global-hooks").resolve()
+
+
+def test_git_hooks_outside_git(tmp_path: Path):
+    assert core.git_hooks_dir(tmp_path) is None
+    assert not core.git_hooks_installed(tmp_path)
