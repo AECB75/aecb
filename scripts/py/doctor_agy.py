@@ -474,11 +474,7 @@ def check_project(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-13", core.STATUS_PASS, f".agents/ del proyecto válido ({len(local_skills)} skills locales).")
 
 
-def git_hooks_installed(repo_root: Path) -> bool:
-    code, out, _ = core.run_capture(["git", "-C", str(repo_root), "config", "--get", "core.hooksPath"], timeout_s=3.0)
-    if code == 0 and out.strip():
-        return True
-    return (repo_root / ".git" / "hooks" / "pre-commit").is_file()
+git_hooks_installed = core.git_hooks_installed  # common dir y core.hooksPath: vale en worktrees (#210)
 
 
 def check_repo(ctx: AgyContext) -> core.CheckResult:
@@ -490,7 +486,7 @@ def check_repo(ctx: AgyContext) -> core.CheckResult:
     parity = audit_parity(ctx.repo_root)
     problems = list(parity.discrepancies)
     if not git_hooks_installed(ctx.repo_root):
-        problems.append("Git hooks del repo no instalados (scripts/ps1/install-git-hooks.ps1).")
+        problems.append(core.MSG_NO_GIT_HOOKS)
     if problems:
         return core.result("DOC-14", core.STATUS_WARN, problems[0], *problems[1:6])
     return core.result("DOC-14", core.STATUS_PASS, f"Paridad PASS y git hooks instalados en {ctx.repo_root}.")

@@ -1,15 +1,22 @@
 #!/usr/bin/env sh
-# Instala o desinstala los Git hooks nativos (pre-commit, commit-msg, pre-push) en .git/hooks/
+# Instala o desinstala los Git hooks nativos (pre-commit, commit-msg, pre-push) en la carpeta de hooks de Git (.git/hooks, common dir en worktrees o core.hooksPath)
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-GIT_HOOKS_DIR="$REPO_ROOT/.git/hooks"
+# Carpeta de hooks efectiva: en un worktree .git es un fichero y los hooks viven en el
+# common dir del checkout principal; también respeta core.hooksPath (#210).
+GIT_HOOKS_DIR="$(git -C "$REPO_ROOT" rev-parse --git-path hooks 2>/dev/null || true)"
+case "$GIT_HOOKS_DIR" in
+    "") GIT_HOOKS_DIR="$REPO_ROOT/.git/hooks" ;;
+    /*) ;;
+    *) GIT_HOOKS_DIR="$REPO_ROOT/$GIT_HOOKS_DIR" ;;
+esac
 SOURCE_HOOKS_DIR="$REPO_ROOT/scripts/py/hooks"
 
 if [ ! -d "$GIT_HOOKS_DIR" ]; then
-    echo "[ERROR] Directorio .git/hooks no encontrado en $REPO_ROOT" >&2
+    echo "[ERROR] Directorio de hooks $GIT_HOOKS_DIR no encontrado (¿es $REPO_ROOT un repositorio Git?)" >&2
     exit 1
 fi
 

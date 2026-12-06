@@ -280,10 +280,14 @@ def test_project_template(tmp_path: Path, repo: Path, claude_home: Path):
 
 def test_repo_check_with_real_repo(tmp_path: Path, claude_home: Path, monkeypatch):
     monkeypatch.setattr(doc.core, "find_repo_root", lambda start: None)
+    monkeypatch.setattr(doc, "git_hooks_installed", lambda root: True)  # el checkout de CI puede no tenerlos
     (_install(claude_home) / im.MANIFEST_FILE).unlink()
     assert _run(_ctx(tmp_path, claude_home), "DOC-14").status == core.STATUS_SKIP
     result = _run(_ctx(tmp_path, claude_home, _REPO_ROOT), "DOC-14")
     assert result.status == core.STATUS_PASS, (result.message, result.evidence)
+    monkeypatch.setattr(doc, "git_hooks_installed", lambda root: False)
+    result = _run(_ctx(tmp_path, claude_home, _REPO_ROOT), "DOC-14")
+    assert result.status == core.STATUS_WARN and result.message == core.MSG_NO_GIT_HOOKS
 
 
 def test_repo_check_reports_drift(tmp_path: Path, claude_home: Path):

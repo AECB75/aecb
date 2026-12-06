@@ -18,11 +18,18 @@ param(
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path "$ScriptDir\..\..").Path
-$GitHooksDir = Join-Path $RepoRoot ".git\hooks"
+# Carpeta de hooks efectiva: en un worktree .git es un fichero y los hooks viven en el
+# common dir del checkout principal; también respeta core.hooksPath (#210).
+$GitHooksDir = (& git -C $RepoRoot rev-parse --git-path hooks 2>$null)
+if ($LASTEXITCODE -ne 0 -or -not $GitHooksDir) {
+    $GitHooksDir = Join-Path $RepoRoot ".git\hooks"
+} elseif (-not [System.IO.Path]::IsPathRooted($GitHooksDir)) {
+    $GitHooksDir = Join-Path $RepoRoot $GitHooksDir
+}
 $SourceHooksDir = Join-Path $RepoRoot "scripts\py\hooks"
 
 if (-not (Test-Path $GitHooksDir)) {
-    Write-Error "[ERROR] Directorio .git/hooks no encontrado en $RepoRoot. ¿Es este un repositorio Git?"
+    Write-Error "[ERROR] Directorio de hooks $GitHooksDir no encontrado. ¿Es $RepoRoot un repositorio Git?"
     exit 1
 }
 

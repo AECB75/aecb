@@ -85,3 +85,26 @@ def test_pre_push_runs_local_ci():
     assert "GIT_HOOKS_BYPASS" in pre_push and "ci_local.py" in pre_push
     for installer in (SCRIPTS_PS1_DIR / "install-git-hooks.ps1", SCRIPTS_SH_DIR / "install-git-hooks.sh"):
         assert "pre-push" in installer.read_text(encoding="utf-8-sig")
+
+
+def test_sh_installer_works_from_worktree(tmp_path):
+    """#210: desde un worktree (.git es un fichero) instala en el common dir del checkout principal."""
+    import shutil
+    import pytest
+    if shutil.which("git") is None or shutil.which("sh") is None:
+        pytest.skip("necesita git y sh")
+    main = tmp_path / "aecb"
+    (main / "scripts" / "sh").mkdir(parents=True)
+    shutil.copy2(SCRIPTS_SH_DIR / "install-git-hooks.sh", main / "scripts" / "sh")
+    shutil.copytree(HOOKS_DIR, main / "scripts" / "py" / "hooks")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q", str(main)], check=True, timeout=30)
+    subprocess.run([*git, "-C", str(main), "add", "-A"], check=True, timeout=30)
+    subprocess.run([*git, "-C", str(main), "commit", "-q", "--no-verify", "-m", "init"], check=True, timeout=30)
+    worktree = tmp_path / "aecb-claude"
+    subprocess.run([*git, "-C", str(main), "worktree", "add", "-q", "--detach", str(worktree)], check=True, timeout=30)
+    proc = subprocess.run(["sh", str(worktree / "scripts" / "sh" / "install-git-hooks.sh")],
+                          capture_output=True, text=True, timeout=30)
+    assert proc.returncode == 0, proc.stderr
+    for name in ("pre-commit", "commit-msg", "pre-push"):
+        assert (main / ".git" / "hooks" / name).is_file()

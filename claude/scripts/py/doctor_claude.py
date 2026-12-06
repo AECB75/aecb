@@ -518,6 +518,9 @@ def is_aecb_repo(repo_root: Path) -> bool:
     return (repo_root / "claude").is_dir()
 
 
+git_hooks_installed = core.git_hooks_installed  # paridad con antigravity; vale en worktrees (#210)
+
+
 def check_repo(ctx: EccContext) -> core.CheckResult:
     if ctx.repo_root is None:
         return core.result("DOC-14", core.STATUS_SKIP, MSG_NO_REPO)
@@ -528,9 +531,12 @@ def check_repo(ctx: EccContext) -> core.CheckResult:
     if not report.in_sync:
         detail = f"{len(report.missing)} faltan, {len(report.changed)} distintos, {len(report.extra)} sobrantes"
         return core.result("DOC-14", core.STATUS_WARN, f"Espejo de claude desincronizado ({detail}).", *parity.discrepancies[:5], fix=sync_fix(ctx))
-    if parity.discrepancies:
-        return core.result("DOC-14", core.STATUS_WARN, parity.discrepancies[0], *parity.discrepancies[1:6])
-    return core.result("DOC-14", core.STATUS_PASS, f"Espejo IN_SYNC y paridad PASS en {ctx.repo_root}.")
+    problems = list(parity.discrepancies)
+    if not git_hooks_installed(ctx.repo_root):
+        problems.append(core.MSG_NO_GIT_HOOKS)
+    if problems:
+        return core.result("DOC-14", core.STATUS_WARN, problems[0], *problems[1:6])
+    return core.result("DOC-14", core.STATUS_PASS, f"Espejo IN_SYNC, paridad PASS y git hooks instalados en {ctx.repo_root}.")
 
 
 def check_agent_worktrees(ctx) -> core.CheckResult:
