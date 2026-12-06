@@ -109,6 +109,8 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "codemod_gate.py",
     "runtime_probe.py",
     "drift_gc.py",
+    "autonomous_loop.py",
+    "task_graph.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.

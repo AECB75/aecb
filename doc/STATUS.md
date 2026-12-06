@@ -1,7 +1,7 @@
 # Estado de Salud y Métricas Operacionales | AECB / `aecb` Ecosystem
 
 > **Repositorio**: [ACB75/aecb](https://github.com/ACB75/aecb)
-> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-04
+> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-06
 > **Estado Operativo Global**: 🟢 **SALUDABLE (VERDE)**
 
 ---
@@ -70,6 +70,7 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 | [**ADR-0007**](02-adr/ADR_aecb_0007_rename_and_harness_registry.md) · `v6.0.0` | 2026-12-03 | **Rename a `aecb`**: raíz genérica, `aecb-<harness>` por harness, registro `harnesses.json`, `/aecb-doctor --harness` y migración `aecb_migrate.py`. |
 | [**ADR-0008**](02-adr/ADR_aecb_0008_aecb_llm_connector.md) | 2026-12-04 | **Conector LLM `llm`**: addon opcional con endpoint `/v1`, conector local y remoto y proxy MCP apagado por defecto. |
 | `v6.0.0` (`#198`–`#200`) | 2026-12-04 | **Autonomía y coste**: auto-escaneo de stack (`stack_detect.py`), automejora orientada a coste/rendimiento y modos de operación `auto`/`manual`. |
+| `v6.0.0` (`#205`–`#207` + Bloque D) | 2026-12-06 | **Madurez Harness Engineering (12/12)** ([`PLAN_aecb_harness_engineering_maturity.md`](06-backlog/plans/PLAN_aecb_harness_engineering_maturity.md)): Bloques A (`feature_list`, `session_init`, `session_gate`), B (`mutation_gate`, `arch_fitness`, E2E y fixtures), C (`codemod_gate`, `runtime_probe`, `drift_gc`) y D (`autonomous_loop`, `task_graph`). |
 <!-- aecb-live-traceability:end -->
 
 ---
