@@ -186,6 +186,33 @@ def run_sweep() -> Tuple[int, int]:
     return total_skills, total_agents
 
 
-if __name__ == "__main__":
+def main(argv=None) -> int:
+    import argparse  # noqa: PLC0415
+    import json  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    parser = argparse.ArgumentParser(description="Barrido de skills/agentes y Garbage Collection de deriva (--gc).")
+    parser.add_argument("--gc", action="store_true", help="Ejecuta escaneo read-only de deriva hacia .agents/gc-report.json.")
+    parser.add_argument("--repo", type=Path, default=Path("."), help="Raíz del repositorio.")
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if args.gc:
+        py_dir = str(Path(__file__).resolve().parent)
+        if py_dir not in sys.path:
+            sys.path.insert(0, py_dir)
+        import drift_gc  # noqa: PLC0415
+
+        target, report = drift_gc.run_gc(args.repo)
+        if args.json:
+            print(json.dumps(report, ensure_ascii=False))
+        else:
+            print(f"[drift-gc] {report['total_findings']} hallazgos -> {target}")
+        return 0
     skills_cnt, agents_cnt = run_sweep()
     print(f"Barrido completado exitosamente: {skills_cnt} skills y {agents_cnt} agentes activos.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -68,9 +68,9 @@ EXIT_INVALID = 2
 # Claves de primer nivel que entiende cada capa. Una clave desconocida no rompe
 # nada, pero el doctor avisa (suele ser una errata).
 PROJECT_KEYS = frozenset({"projects", "sdk", "quality_gates", "ingress", "ci", "llm", "budget",
-                          "consumer_refs", "ui", "session", "github", "workflow"})
+                          "consumer_refs", "ui", "session", "github", "workflow", "runtime"})
 ENV_KEYS = frozenset({"hosts", "domains", "paths", "llm", "mcp_proxy", "secrets_env", "budget",
-                      "consumer_refs", "ui", "session", "security", "workflow"})
+                      "consumer_refs", "ui", "session", "security", "workflow", "runtime"})
 
 # Un valor con pinta de secreto no debe estar en el fichero de entorno.
 # Claves que solo se aceptan de la capa de entorno o de variables AECB_*. El repo
@@ -88,6 +88,9 @@ ENV_ONLY_KEYS: Tuple[str, ...] = (
     "llm.server",
     "mcp_proxy",
     "paths.workspace",
+    "runtime.health_urls",
+    "runtime.log_paths",
+    "runtime.slo_budget",
 )
 
 _SECRET_NAME_RE = re.compile(r"(token|secret|password|passwd|api[_-]?key|private[_-]?key)", re.IGNORECASE)
