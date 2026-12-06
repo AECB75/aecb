@@ -2,7 +2,7 @@
 
 > **ID de Tarea**: `feat/aecb/harness-engineering-maturity`
 > **Fecha**: `2026-12-05` | **Autor/Rol**: `Antigravity / arquitecto`
-> **Estado**: `COMPLETADO (BLOQUES A-B)`
+> **Estado**: `COMPLETADO (BLOQUES A-C)`
 > **Ubicación en el repo**: `doc/06-backlog/plans/PLAN_aecb_harness_engineering_maturity.md` (requisitos en [`REQ_aecb_harness_engineering_maturity.md`](REQ_aecb_harness_engineering_maturity.md))
 
 ---
@@ -104,11 +104,12 @@ Hoja de ruta incremental de los siguientes bloques (PR 2..PR 4):
 - [x] **CA-03**: `test_session_init.py` y `test_session_gate.py` validan que sin `init` ni `feature_list.json` ambos terminan en `allow`/`skip` con salida `0` y sin escribir ficheros en `.agents/`.
 - [x] **CA-04**: `test_mutation_gate.py`, `test_arch_fitness.py` y `test_ci_local.py` validan `ci.e2e_cmd`, `quality_gates.arch_cmd` y `mutation_gate.py` con `SKIP` limpio si faltan herramientas opcionales.
 - [x] **CA-05**: `test_hook_manifest_guard.py` valida protección de *approved fixtures* (`ask` en `manual`, `deny` en `auto`/épica, override `AECB_APPROVE_FIXTURES=1`).
+- [x] **CA-06**: `test_runtime_probe.py` y `test_drift_gc.py` validan claves `ENV_ONLY_KEYS` para `runtime.*`, redacción de secretos, tope `<= 4 KB` y `.agents/gc-report.json` sin mutar código (`execute_sweep.py --gc`).
 - [x] **CA-09**: `pytest` completo, `doc_templates.py check`, `map_docs.py`, `workspace_audit.py` (SonarQube A + seguridad), `audit_plugin_parity.py` y `sync_harness.py --check` terminan en verde con `0` `consumer_refs`.
 
 ## 8. Paridad antigravity ↔ claude
 
-- **Espejados vía [`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py)**: `feature_list.py`, `session_init.py`, `session_gate.py`, `mutation_gate.py`, `arch_fitness.py`, `ci_local.py`, `hook_manifest_guard.py`.
+- **Espejados vía [`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py)**: `feature_list.py`, `session_init.py`, `session_gate.py`, `mutation_gate.py`, `arch_fitness.py`, `ci_local.py`, `hook_manifest_guard.py`, `codemod_gate.py`, `runtime_probe.py`, `drift_gc.py`, `execute_sweep.py`, `aecb_config.py`.
 - **Hooks en paridad**:
   - `SessionStart`: `session_init.py --hook --format agy|claude` (`timeout: 30`) en [`antigravity/hooks.json`](../../../antigravity/hooks.json) y [`claude/hooks/hooks.json`](../../../claude/hooks/hooks.json).
   - `PreToolUse`: `hook_pretool.py` incluye guarda `manifest` (`hook_manifest_guard.py`) para `feature_list.json`.
