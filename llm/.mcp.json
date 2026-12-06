@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "llm": {
-      "command": "python",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/py/aecb_llm_mcp.py"]
-    }
-  }
-}

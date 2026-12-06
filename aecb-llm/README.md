@@ -1,0 +1,25 @@
+# `aecb-llm` — Conector LLM Opcional (`aecb`)
+
+> Addon multi-harness del ecosistema [`aecb`](../README.md) (`ADR-0008`, `ADR-0009`).
+
+`aecb-llm` expone el servidor MCP único **`aecb-llm`** (`llm_status`, `llm_run` y proxy MCP opcional apagado por defecto) para delegar tareas acotadas a cualquier endpoint compatible con OpenAI (`/v1`) en local o remoto, manteniendo el núcleo `aecb-agy` / `aecb-cc` completamente desacoplado (`DOC-16`).
+
+## Instalación
+
+```powershell
+pwsh -NoProfile -File ../install.ps1 -Target aecb-llm
+```
+
+```bash
+../install.sh aecb-llm
+```
+
+```text
+/plugin install aecb-llm --marketplace ACB75/aecb
+```
+
+Configuración en `<AECB_ENV_DIR>/aecb/env.json` mediante `aecb_llm.py setup --url <url /v1> --tool <modelo>`.
+
+## Licencia
+
+Distribuido bajo licencia [`MIT`](../LICENSE).

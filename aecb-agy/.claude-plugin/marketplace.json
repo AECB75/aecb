@@ -1,0 +1,27 @@
+{
+  "name": "aecb-agy",
+  "owner": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "metadata": {
+    "description": "Distribución propia de aecb-agy para Google Antigravity & Gemini CLI."
+  },
+  "plugins": [
+    {
+      "name": "aecb-agy",
+      "source": "./",
+      "description": "Distribución aecb-agy para Google Antigravity & Gemini CLI con reglas acotadas, skills progresivas y diagnóstico DOC-01..DOC-20.",
+      "version": "6.0.0",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "category": "workflow",
+      "strict": false
+    }
+  ]
+}

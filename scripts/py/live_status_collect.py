@@ -52,7 +52,7 @@ DEFAULT_THRESHOLD = 45_000
 CHARS_PER_TOKEN = 3.8
 RECENT_SESSIONS_LIMIT = 8
 MAX_CLAUDE_FILES = 60
-DIR_AECB_CLAUDE = "claude"
+DIR_AECB_CLAUDE = "aecb-cc"
 FILE_HOOKS = "hooks.json"
 UNKNOWN_LABEL = "unknown"
 DATE_FMT = "%Y-%m-%d %H:%M"
@@ -126,7 +126,7 @@ def collect_catalog(repo_root: Path) -> CatalogStats:
         ecc_agents=_count_md(ecc_dir / "agents"),
         ecc_commands=_count_md(ecc_dir / "commands", ignore_readme=False),
         ecc_packs=packs,
-        agy_hook_events=_hook_events_agy(repo_root / "antigravity" / FILE_HOOKS),
+        agy_hook_events=_hook_events_agy(repo_root / "aecb-agy" / FILE_HOOKS),
         ecc_hook_events=_hook_events_ecc(ecc_dir / "hooks" / FILE_HOOKS),
     )
 

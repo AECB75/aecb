@@ -100,9 +100,9 @@ def test_confirmed_migration_is_complete_and_idempotent(home: Path, repo: Path, 
 
     plugins = home / ".gemini" / "config" / "plugins"
     assert not (plugins / "aagy").exists()
-    assert (plugins / "antigravity" / "rules" / "AGENTS.md").read_text(encoding="utf-8") == "editado a mano"
-    assert (plugins / "antigravity" / ".data" / "instincts" / "i.json").is_file()
-    assert not (plugins / "antigravity" / "skills").exists()  # lo del plugin lo pone la instalación nueva
+    assert (plugins / "aecb-agy" / "rules" / "AGENTS.md").read_text(encoding="utf-8") == "editado a mano"
+    assert (plugins / "aecb-agy" / ".data" / "instincts" / "i.json").is_file()
+    assert not (plugins / "aecb-agy" / "skills").exists()  # lo del plugin lo pone la instalación nueva
     assert ["claude", "plugin", "uninstall", "aagy-ecc@aagy-ecc"] in calls
     assert ["claude", "plugin", "marketplace", "remove", "aagy-ecc"] in calls
     assert "aagy-local" not in json.loads((home / ".gemini" / "antigravity" / "mcp_config.json").read_text())["mcpServers"]
@@ -114,7 +114,7 @@ def test_confirmed_migration_is_complete_and_idempotent(home: Path, repo: Path, 
     assert "AAGY_ENV_DIR" in (home / ".bashrc.bak").read_text()
     assert (cfg / "aecb" / "env.json").is_file() and not (cfg / "aagy").exists()
 
-    assert json.loads((repo / ".governance" / "aecb.json").read_text()) == {"projects": ["aecb", "claude"]}
+    assert json.loads((repo / ".governance" / "aecb.json").read_text()) == {"projects": ["aecb", "aecb-cc"]}
     assert (repo / ".governance" / "aecb-profiles.json").is_file()
     assert (repo / ".agents" / ".aecb-profiles.lock.json").is_file()
     assert "BEGIN aecb-profiles" in (repo / ".agents" / ".gitignore").read_text()
@@ -165,3 +165,22 @@ def test_json_lists_steps(home: Path, capsys):
     assert mig.main(["--json"], env=_env(home)) == mig.EXIT_OK
     data = json.loads(capsys.readouterr().out)
     assert {"M-1", "M-2", "M-4"} <= {s["id"] for s in data}
+
+
+def test_migrates_old_aecb_paths_and_restores_antigravity(tmp_path: Path):
+    home = tmp_path / "home"
+    plugins = home / ".gemini" / "config" / "plugins"
+    _write(plugins / "antigravity" / "rules" / "AGENTS.md", "custom rules")
+    _write(plugins / "antigravity" / ".data" / "instincts" / "i.json", "{}")
+    _write(home / ".claude" / "plugins" / "installed_plugins.json",
+           json.dumps({"version": 2, "plugins": {"claude@aecb": [], "claude-go@aecb": []}}))
+    calls: list = []
+    env = _env(home, calls=calls)
+    assert mig.main(["--yes"], env=env) == mig.EXIT_OK
+    assert not (plugins / "antigravity").exists()
+    assert (plugins / "aecb-agy" / "rules" / "AGENTS.md").read_text(encoding="utf-8") == "custom rules"
+    assert ["claude", "plugin", "uninstall", "claude@aecb"] in calls
+    assert ["claude", "plugin", "uninstall", "claude-go@aecb"] in calls
+    assert mig.main(["--restore"], env=env) == mig.EXIT_OK
+    assert (plugins / "antigravity" / "rules" / "AGENTS.md").is_file()
+    assert not (plugins / "aecb-agy").exists()

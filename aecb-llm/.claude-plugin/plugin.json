@@ -1,0 +1,20 @@
+{
+  "name": "aecb-llm",
+  "version": "0.1.0",
+  "description": "Conector LLM opcional de aecb: un solo servidor MCP (llm_status, llm_run) contra un endpoint compatible con OpenAI, local o remoto, con proxy MCP opcional apagado por defecto.",
+  "author": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "homepage": "https://github.com/ACB75/aecb",
+  "repository": "https://github.com/ACB75/aecb",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "aecb",
+    "llm",
+    "mcp",
+    "openai-compatible",
+    "ollama"
+  ]
+}

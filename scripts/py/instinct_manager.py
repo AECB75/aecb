@@ -102,7 +102,12 @@ def resolve_plugin_data_dir(plugin_data_dir: Optional[Path] = None) -> Path:
         if env_val:
             return Path(env_val).expanduser().resolve()
 
-    return (Path.home() / ".gemini" / "config" / "plugins" / "antigravity" / ".data").resolve()
+    base = Path.home() / ".gemini" / "config" / "plugins"
+    preferred = (base / "aecb-agy" / ".data").resolve()
+    legacy = (base / "antigravity" / ".data").resolve()
+    if not preferred.exists() and legacy.exists():
+        return legacy
+    return preferred
 
 
 def redact_secrets(text: str) -> Tuple[str, int]:

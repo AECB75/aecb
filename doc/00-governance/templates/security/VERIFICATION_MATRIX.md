@@ -19,8 +19,8 @@ Estados: `Cumple`, `Incumple`, `Pendiente`, `No aplicable` (este último con jus
 | VC-01 | Gate de cadena de suministro (`supply_chain_audit.py`) sin bloqueos | sí | Pendiente | | | |
 | VC-02 | SAST delegado (`sast_adapters.py`) sin vulnerabilidades bloqueantes | sí | Pendiente | | | |
 | VC-03 | Excepciones vigentes y aprobadas por otra persona | sí | Pendiente | | | |
-| VC-04 | Restauración de copias y destinos secundarios verificada | no | Pendiente | | | |
-| VC-05 | Registro y alertado de eventos de seguridad de extremo a extremo | no | Pendiente | | | |
+| VC-04 | Restauración de copias y destinos secundarios verificada (p. ej. ciclo purga/restore de `secdev-qa-release-gate`) | no | Pendiente | | | |
+| VC-05 | Registro y alertado de eventos de seguridad de extremo a extremo (`secdev-privacy-logging` / `secdev_log_schema_check.py`) | no | Pendiente | | | |
 
 ## Decisión de salida
 

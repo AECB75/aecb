@@ -5,7 +5,7 @@ import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "py"))
-sys.path.insert(0, str(REPO_ROOT / "claude" / "scripts" / "hooks"))
+sys.path.insert(0, str(REPO_ROOT / "aecb-cc" / "scripts" / "hooks"))
 
 import hook_safety  # noqa: E402
 import optimize_catalog_tokens as catalog  # noqa: E402
@@ -15,13 +15,13 @@ SESSION_RULES_MAX_BYTES = 2048
 
 
 def test_session_start_rules_index_fits_cap():
-    rules = REPO_ROOT / "claude" / "rules" / "AGENTS.md"
+    rules = REPO_ROOT / "aecb-cc" / "rules" / "AGENTS.md"
     context = session_start_rules.build_response(rules)["hookSpecificOutput"]["additionalContext"]
     assert len(context.encode("utf-8")) <= SESSION_RULES_MAX_BYTES
 
 
 def test_project_template_does_not_import_global_rules():
-    text = (REPO_ROOT / "claude" / "project-template" / "CLAUDE.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "aecb-cc" / "project-template" / "CLAUDE.md").read_text(encoding="utf-8")
     assert "rules/AGENTS.md" not in text and "Branch" not in text
     assert "@AGENTS.md" in text
 

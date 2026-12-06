@@ -25,7 +25,7 @@ Un DAFO comparativo ([REQ](../06-backlog/plans/REQ_aecb_generic_llm_connector.md
 Opción **C**, que toma lo mejor de A y B:
 
 1. **Addon aislado y opcional `llm/`** con un solo código y un solo servidor MCP
-   ([`aecb_llm_mcp.py`](../../llm/scripts/py/aecb_llm_mcp.py)) que registran los dos harnesses. La paridad es
+   ([`aecb_llm_mcp.py`](../../aecb-llm/scripts/py/aecb_llm_mcp.py)) que registran los dos harnesses. La paridad es
    por construcción, sin espejo. `harnesses.json` lo declara en `addons.llm`.
 2. **Los plugins de harness no dependen de él.** Lo localizan con
    [`aecb_llm_locate.py`](../../scripts/py/aecb_llm_locate.py) y lo ejecutan como proceso aparte

@@ -1,0 +1,132 @@
+{
+  "name": "aecb",
+  "owner": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "metadata": {
+    "description": "Marketplace local de Anything Everything Can Believe para Claude Code (aecb-cc)."
+  },
+  "plugins": [
+    {
+      "name": "aecb-cc",
+      "version": "6.0.0",
+      "description": "Anything Everything Can Believe (aecb) para Claude Code: mismas skills, subagentes, reglas y hooks de seguridad que aecb-agy, más comandos slash propios.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./",
+      "category": "workflow",
+      "strict": false
+    },
+    {
+      "name": "aecb-network-infra",
+      "version": "6.0.0",
+      "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'network-infra'. Requiere aecb-cc.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./packs/network-infra",
+      "category": "workflow",
+      "strict": false
+    },
+    {
+      "name": "aecb-java-spring",
+      "version": "6.0.0",
+      "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'java-spring'. Requiere aecb-cc.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./packs/java-spring",
+      "category": "workflow",
+      "strict": false
+    },
+    {
+      "name": "aecb-angular",
+      "version": "6.0.0",
+      "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'angular'. Requiere aecb-cc.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./packs/angular",
+      "category": "workflow",
+      "strict": false
+    },
+    {
+      "name": "aecb-go",
+      "version": "6.0.0",
+      "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'go'. Requiere aecb-cc.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./packs/go",
+      "category": "workflow",
+      "strict": false
+    },
+    {
+      "name": "aecb-python",
+      "version": "6.0.0",
+      "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'python'. Requiere aecb-cc.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./packs/python",
+      "category": "workflow",
+      "strict": false
+    },
+    {
+      "name": "aecb-shared",
+      "version": "6.0.0",
+      "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'shared'. Requiere aecb-cc.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./packs/shared",
+      "category": "workflow",
+      "strict": false
+    },
+    {
+      "name": "aecb-extras",
+      "version": "6.0.0",
+      "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'extras'. Requiere aecb-cc.",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "source": "./packs/extras",
+      "category": "workflow",
+      "strict": false
+    }
+  ]
+}

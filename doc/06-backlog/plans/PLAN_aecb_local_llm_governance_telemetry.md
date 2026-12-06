@@ -13,7 +13,7 @@
   - [`scripts/py/aecb_config.py`](../../../scripts/py/aecb_config.py): lectura de capas `AECB_*` > `.governance/aecb.json` > `<AECB_ENV_DIR>/aecb/env.json`, fallback `HKCU\Environment` en Windows y detección de secretos (`secret_like_values`).
   - `scripts/py/local_model.py`: gestión de modos `auto|off|tool|only`, catálogo `DEFAULT_TASKS`, cliente stdlib a Ollama (`/api/tags`, `/api/chat` con `think=False`), `_git_common_dir`, `is_private`, `register_agy` y `setup`.
   - `scripts/py/local_model_mcp.py`: servidor JSON-RPC 2.0 por stdio sin dependencias externas.
-  - `scripts/py/local_model_ops.py`, [`scripts/py/aecb_doctor.py`](../../../scripts/py/aecb_doctor.py) y [`claude/scripts/py/doctor_claude.py`](../../../claude/scripts/py/doctor_claude.py): framework `DOC-16` compartido.
+  - `scripts/py/local_model_ops.py`, [`scripts/py/aecb_doctor.py`](../../../scripts/py/aecb_doctor.py) y [`claude/scripts/py/doctor_claude.py`](../../../aecb-cc/scripts/py/doctor_claude.py): framework `DOC-16` compartido.
   - `scripts/py/local_private_guard.py`: motor único de hook `PreToolUse` para Antigravity (`--format agy`) y Claude Code (`--format claude`).
   - [`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py): espejado determinista y `MIRRORED_PY_MODULES` hacia `claude/`.
 - **Se crea**:
@@ -83,12 +83,12 @@ flowchart LR
    - Resolución de raíz `_resolve_root(args)`: usa `args.get("root")` validado (directorio existente), o `roots/list` si se inicializó, o `self.root` por defecto.
    - `call_tool()`: si `name == TOOL_RUN` y `settings.mode == lm.MODE_OFF`, devuelve `{"error": "Modelo local desactivado (mode=off)."}` con `isError=True`.
 
-4. **`scripts/py/local_private_guard.py`, [`hooks.json`](../../../antigravity/hooks.json) y [`claude/hooks/hooks.json`](../../../claude/hooks/hooks.json)**:
-   - En [`hooks.json`](../../../antigravity/hooks.json): añadir matcher `read_file` junto a `view_file` dentro de `aecb-private-guard`.
+4. **`scripts/py/local_private_guard.py`, [`hooks.json`](../../../aecb-agy/hooks.json) y [`claude/hooks/hooks.json`](../../../aecb-cc/hooks/hooks.json)**:
+   - En [`hooks.json`](../../../aecb-agy/hooks.json): añadir matcher `read_file` junto a `view_file` dentro de `aecb-private-guard`.
    - En `local_private_guard.py`: incluir `"NotebookEdit"` en `CLAUDE_READ_TOOLS`; leer `settings.private_policy` y devolver `"deny"` (`permissionDecision="deny"` en Claude / `"decision": "deny"` en Antigravity) cuando sea `"block"`.
    - Añadir llamada ligera fail-open en `Stop` (`local_model_telemetry.py --flush --quiet`) en ambos `hooks.json` para respaldar el envío del último `.json` si `session_sink.enabled` está activo.
 
-5. **`scripts/py/local_model_ops.py`, [`scripts/py/aecb_doctor.py`](../../../scripts/py/aecb_doctor.py), [`claude/scripts/py/doctor_claude.py`](../../../claude/scripts/py/doctor_claude.py) y [`claude/scripts/hooks/session_start_rules.py`](../../../claude/scripts/hooks/session_start_rules.py)**:
+5. **`scripts/py/local_model_ops.py`, [`scripts/py/aecb_doctor.py`](../../../scripts/py/aecb_doctor.py), [`claude/scripts/py/doctor_claude.py`](../../../aecb-cc/scripts/py/doctor_claude.py) y [`claude/scripts/hooks/session_start_rules.py`](../../../aecb-cc/scripts/hooks/session_start_rules.py)**:
    - Ampliar `DOC-16` para comprobar que el comando/script registrado en `mcp_config.json` / `.mcp.json` existe en disco, validar configuración de `session_sink` (URL válida si `enabled=true`, cero secretos literales) y reportar en evidencias las sesiones `.json` registradas.
    - En `session_start_rules.py`: añadir aviso compacto de 1 línea si `AECB_ENV_DIR` no existe o `mode == "tool"` no alcanza Ollama/modelo.
 
@@ -98,7 +98,7 @@ flowchart LR
 
 7. **Gobernanza y documentación (Fase 3)**:
    - Crear `doc/00-governance/LLM_GOVERNANCE.md` y registrarlo en [`.governance/docs-map.json`](../../../.governance/docs-map.json) y [`doc/INDEX.md`](../../INDEX.md).
-   - Actualizar [`README.md`](../../../README.md), [`claude/README.md`](../../../claude/README.md), [`doc/CONTEXT.md`](../../CONTEXT.md), [`doc/STATUS.md`](../../STATUS.md), [`doc/LOG.md`](../../LOG.md), [`MANUAL_aecb_llm.md`](../../04-operations/runbooks/MANUAL_aecb_llm.md), [`doc/01-architecture/api-contracts/README.md`](../../01-architecture/api-contracts/README.md), [`rules/AGENTS.md`](../../../rules/AGENTS.md) (≤ 12 KB), `antigravity/skills/aecb-local/SKILL.md`, `claude/commands/aecb-local.md`, [`claude/commands/model-route.md`](../../../claude/commands/model-route.md) y completar [`PM_fix_aecb_local_model_env_fallback_20261125_220641.md`](../../05-post-mortems/PM_fix_aecb_local_model_env_fallback_20261125_220641.md). Evaluar `ADR-0007` para fijar el contrato del `.json` y del *session sink*.
+   - Actualizar [`README.md`](../../../README.md), [`claude/README.md`](../../../aecb-cc/README.md), [`doc/CONTEXT.md`](../../CONTEXT.md), [`doc/STATUS.md`](../../STATUS.md), [`doc/LOG.md`](../../LOG.md), [`MANUAL_aecb_llm.md`](../../04-operations/runbooks/MANUAL_aecb_llm.md), [`doc/01-architecture/api-contracts/README.md`](../../01-architecture/api-contracts/README.md), [`rules/AGENTS.md`](../../../rules/AGENTS.md) (≤ 12 KB), `antigravity/skills/aecb-local/SKILL.md`, `claude/commands/aecb-local.md`, [`claude/commands/model-route.md`](../../../aecb-cc/commands/model-route.md) y completar [`PM_fix_aecb_local_model_env_fallback_20261125_220641.md`](../../05-post-mortems/PM_fix_aecb_local_model_env_fallback_20261125_220641.md). Evaluar `ADR-0007` para fijar el contrato del `.json` y del *session sink*.
 
 ## 3. Pasos (TDD)
 
@@ -151,7 +151,7 @@ flowchart LR
 ## 7. Paridad antigravity ↔ claude
 
 - **Módulos espejados vía [`sync_harness.py`](../../../scripts/py/sync_harness.py)**: `local_model.py`, `local_model_mcp.py`, `local_model_ops.py`, `local_model_only.py`, `local_private_guard.py`, `local_model_telemetry.py` (nuevo), `aecb_config.py`.
-- **Hooks en paridad**: [`hooks.json`](../../../antigravity/hooks.json) y [`claude/hooks/hooks.json`](../../../claude/hooks/hooks.json) ejecutan los mismos motores (`local_private_guard.py` y respaldo `Stop` en `local_model_telemetry.py`).
+- **Hooks en paridad**: [`hooks.json`](../../../aecb-agy/hooks.json) y [`claude/hooks/hooks.json`](../../../aecb-cc/hooks/hooks.json) ejecutan los mismos motores (`local_private_guard.py` y respaldo `Stop` en `local_model_telemetry.py`).
 - **Asimetrías declaradas**:
   - Registro MCP: automático en `claude/.mcp.json` vs `mcp_config.json` en Antigravity (`register-agy` e instaladores).
   - Avisos `SessionStart`: `session_start_rules.py` inyecta `additionalContext` en Claude Code; Antigravity lo reporta vía `local_model.py status`, `local_status` MCP y `DOC-16`/`DOC-17`.

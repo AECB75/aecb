@@ -36,15 +36,16 @@ STATUS_PASS = "PASS"
 STATUS_FAIL = "FAIL"
 STATUS_SKIPPED = "SKIPPED"
 
-PLUGIN_NAME_AECB = "antigravity"
-PLUGIN_NAME_AECB_CLAUDE = "claude"
+PLUGIN_NAME_AECB = "aecb-agy"
+PLUGIN_NAME_AECB_CLAUDE = "aecb-cc"
 
 FILE_PLUGIN_JSON = "plugin.json"
 FILE_MARKETPLACE_JSON = "marketplace.json"
 DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
-DIR_AECB_CLAUDE = "claude"
-DIR_AECB_AGY = "antigravity"
+DIR_CLAUDE_PLUGIN = ".claude-plugin"
+DIR_AECB_CLAUDE = "aecb-cc"
+DIR_AECB_AGY = "aecb-agy"
 PLUGIN_ROOT_REF = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/([A-Za-z0-9_./-]+)")
 DIR_SCRIPTS_PY = Path("scripts", "py")
 DOCTOR_AECB = DIR_SCRIPTS_PY / "doctor_agy.py"
@@ -122,18 +123,18 @@ def _count_md(base: Path) -> int:
 
 
 def _load_claude_manifest(claude_dir: Path, discrepancies: List[str]) -> Dict[str, Any]:
-    claude_data = _load_json_file(claude_dir / ".claude-plugin" / FILE_PLUGIN_JSON)
+    claude_data = _load_json_file(claude_dir / DIR_CLAUDE_PLUGIN / FILE_PLUGIN_JSON)
     if claude_data:
         return claude_data
     pkg_data = _load_json_file(claude_dir / "package.json")
     if pkg_data:
         return pkg_data
-    discrepancies.append(f"No se encontró manifiesto válido de plugin en '{claude_dir.name}/.claude-plugin/' ni 'package.json'.")
+    discrepancies.append(f"No se encontró manifiesto válido de plugin en '{claude_dir.name}/{DIR_CLAUDE_PLUGIN}/' ni 'package.json'.")
     return {}
 
 
 def _check_marketplace(claude_dir: Path, discrepancies: List[str]) -> None:
-    market = _load_json_file(claude_dir / ".claude-plugin" / FILE_MARKETPLACE_JSON)
+    market = _load_json_file(claude_dir / DIR_CLAUDE_PLUGIN / FILE_MARKETPLACE_JSON)
     if market is None:
         return
     names = [str(p.get("name", "")) for p in market.get("plugins", []) if isinstance(p, dict)]
@@ -172,12 +173,38 @@ def _check_mirror(repo_root: Path, discrepancies: List[str]) -> None:
         )
 
 
+def _check_addons_distribution(repo_root: Path, discrepancies: List[str]) -> None:
+    """Valida distribución propia (README >=40 palabras, icon.png) y agentes nativos en addons."""
+    if not (repo_root / harness_registry.REGISTRY_FILE).is_file():
+        return
+    try:
+        addons = harness_registry.load(repo_root).addons.values()
+    except ValueError:
+        return
+    import workspace_audit as wa  # noqa: PLC0415
+
+    for addon in addons:
+        base = addon.root(repo_root)
+        if not base.is_dir():
+            continue
+        readme = base / "README.md"
+        if not readme.is_file() or len(readme.read_text(encoding="utf-8", errors="replace").split()) < 40:
+            discrepancies.append(f"[addon {addon.id}] falta 'README.md' o tiene < 40 palabras.")
+        if not (base / DIR_CLAUDE_PLUGIN / "icon.png").is_file():
+            discrepancies.append(f"[addon {addon.id}] falta '{DIR_CLAUDE_PLUGIN}/icon.png'.")
+        for agent_md in sorted((base / DIR_AGENTS).glob("*.md")) if (base / DIR_AGENTS).is_dir() else ():
+            fm = wa.read_frontmatter(agent_md.read_text(encoding="utf-8", errors="replace"))
+            _chars, issues = wa.check_agent(f"{addon.id}/{agent_md.name}", fm)
+            discrepancies.extend(issues)
+
+
 def _check_registry(repo_root: Path, discrepancies: List[str]) -> None:
     """Todos los harnesses de harnesses.json implementan las mismas capacidades (o declaran la asimetría)."""
     try:
         discrepancies.extend(harness_registry.check(repo_root))
     except ValueError as exc:
         discrepancies.append(str(exc))
+    _check_addons_distribution(repo_root, discrepancies)
 
 
 def _doctor_ids(path: Path, pattern: "re.Pattern[str]") -> Tuple[str, ...]:
@@ -381,7 +408,9 @@ def _check_workflow_skeleton(repo_root: Path, discrepancies: List[str]) -> None:
         discrepancies.append(f"El workflow '{item.key}' no sigue el esqueleto común: {'; '.join(item.problems)}")
 
 
-PLUGIN_TREES: Tuple[str, ...] = ("claude/", "antigravity/", "skills/", "agents/", "rules/", DIR_SCRIPTS_PREFIX, "templates/")
+PLUGIN_TREES: Tuple[str, ...] = (
+    "aecb-cc/", "aecb-agy/", "aecb-llm/", "aecb-secdev/", "skills/", "agents/", "rules/", DIR_SCRIPTS_PREFIX, "templates/"
+)
 
 
 def _check_consumer_refs(repo_root: Path, discrepancies: List[str]) -> None:

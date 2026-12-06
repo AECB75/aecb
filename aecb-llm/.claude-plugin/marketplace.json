@@ -1,0 +1,27 @@
+{
+  "name": "aecb-llm",
+  "owner": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "metadata": {
+    "description": "Marketplace local del addon opcional aecb-llm para Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "aecb-llm",
+      "source": "./",
+      "description": "Conector LLM opcional de aecb: un servidor MCP aecb-llm (llm_status, llm_run) contra un endpoint compatible con OpenAI, local o remoto.",
+      "version": "0.1.0",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "category": "workflow",
+      "strict": false
+    }
+  ]
+}

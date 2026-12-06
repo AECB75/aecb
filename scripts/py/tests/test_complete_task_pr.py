@@ -137,7 +137,7 @@ def test_launchers_are_thin_and_generic():
 
 def test_engine_is_mirrored_in_aecb_claude():
     for name in ("complete_task_pr.py", "generate_postmortem.py", "ci_local.py", "archive_todo.py", "validate_branch.py"):
-        assert (REPO_ROOT / "claude" / "scripts" / "py" / name).is_file(), name
+        assert (REPO_ROOT / "aecb-cc" / "scripts" / "py" / name).is_file(), name
 
 
 def test_sh_wrapper_review_only_runs_engine():

@@ -155,7 +155,7 @@ def render_catalog_block(snap: LiveSnapshot) -> str:
         "| :--- | :--- | :--- |",
         f"| Skills | {cat.agy_skills} en `skills/` | {cat.ecc_skills} en núcleo (`generic`); packs opcionales: {packs_label} |",
         f"| Subagentes | {cat.agy_agents} en `agents/` | {cat.ecc_agents} en núcleo (`generic`); resto distribuido en `packs/` |",
-        "| Comandos slash | Equivalentes por skill (sin `commands/`) | " + f"{cat.ecc_commands} en `claude/commands/` |",
+        "| Comandos slash | Equivalentes por skill (sin `commands/`) | " + f"{cat.ecc_commands} en `aecb-cc/commands/` |",
         f"| Reglas Tier 1 | `rules/AGENTS.md` ({cat.rules_bytes:,} bytes, ~{cat.rules_tokens:,} tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |",
         f"| Hooks activos | {agy_hooks} | {ecc_hooks} |",
         MARKER_CATALOG_END,

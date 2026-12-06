@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pruebas de /aecb-doctor (claude/scripts/py/doctor_claude.py) con un ~/.claude falso en tmp_path."""
+"""Pruebas de /aecb-doctor (aecb-cc/scripts/py/doctor_claude.py) con un ~/.claude falso en tmp_path."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "py"
-_ECC = _REPO_ROOT / "claude"
+_ECC = _REPO_ROOT / "aecb-cc"
 for _p in (_SCRIPTS_DIR, _ECC / "scripts" / "py"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
@@ -33,9 +33,9 @@ def _write(path: Path, text: str) -> None:
 
 
 def _make_plugin(root: Path, version: str = "1.0.0") -> Path:
-    """Plugin claude mínimo con los hooks y el comando reales del repo."""
-    _write(root / ".claude-plugin" / "plugin.json", json.dumps({"name": "claude", "version": version}))
-    _write(root / ".claude-plugin" / "marketplace.json", json.dumps({"plugins": [{"name": "claude", "version": version}]}))
+    """Plugin aecb-cc mínimo con los hooks y el comando reales del repo."""
+    _write(root / ".claude-plugin" / "plugin.json", json.dumps({"name": "aecb-cc", "version": version}))
+    _write(root / ".claude-plugin" / "marketplace.json", json.dumps({"plugins": [{"name": "aecb-cc", "version": version}]}))
     _write(root / "rules" / "AGENTS.md", "# Reglas Tier 1\n")
     _write(root / "skills" / "s1" / "SKILL.md", SKILL)
     _write(root / "agents" / "a1.md", AGENT)
@@ -64,30 +64,30 @@ def _make_plugin(root: Path, version: str = "1.0.0") -> Path:
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
     _write(root / "harnesses.json", (Path(__file__).resolve().parents[3] / "harnesses.json").read_text(encoding="utf-8"))
-    _write(root / "antigravity" / "plugin.json", '{"name": "antigravity", "version": "1.0.0"}')
+    _write(root / "aecb-agy" / "plugin.json", '{"name": "aecb-agy", "version": "1.0.0"}')
     _write(root / "rules" / "AGENTS.md", "# Reglas Tier 1\n")
-    _make_plugin(root / "claude")
+    _make_plugin(root / "aecb-cc")
     return root
 
 
 @pytest.fixture
 def claude_home(tmp_path: Path, repo: Path) -> Path:
-    """~/.claude con claude instalado (formato v2 de installed_plugins.json) y copia en caché."""
+    """~/.claude con aecb-cc instalado (formato v2 de installed_plugins.json) y copia en caché."""
     home = tmp_path / "home" / ".claude"
-    install = home / "plugins" / "cache" / "aecb" / "claude" / "1.0.0"
-    shutil.copytree(repo / "claude", install)
+    install = home / "plugins" / "cache" / "aecb" / "aecb-cc" / "1.0.0"
+    shutil.copytree(repo / "aecb-cc", install)
     im.write_manifest(install, im.InstallManifest("claude", "full", "1.0.0", "abc1234", "2026-11-20T00:00:00+00:00", str(repo)))
     _write(home / "plugins" / "installed_plugins.json", json.dumps({
         "version": 2,
-        "plugins": {"claude@aecb": [{"scope": "user", "installPath": str(install), "version": "1.0.0"}]},
+        "plugins": {"aecb-cc@aecb": [{"scope": "user", "installPath": str(install), "version": "1.0.0"}]},
     }))
     _write(home / "plugins" / "known_marketplaces.json", json.dumps({"aecb": {"source": {"source": "directory"}}}))
-    _write(home / "settings.json", json.dumps({"enabledPlugins": {"claude@aecb": True}}))
+    _write(home / "settings.json", json.dumps({"enabledPlugins": {"aecb-cc@aecb": True}}))
     return home
 
 
 def _install(claude_home: Path) -> Path:
-    return claude_home / "plugins" / "cache" / "aecb" / "claude" / "1.0.0"
+    return claude_home / "plugins" / "cache" / "aecb" / "aecb-cc" / "1.0.0"
 
 
 def _ctx(tmp_path: Path, claude_home: Path, repo: Path = None, project: Path = None, plugin_dir: Path = None) -> doc.EccContext:
@@ -144,13 +144,13 @@ def test_not_installed(tmp_path: Path, repo: Path, monkeypatch):
 
 
 def test_unknown_state_with_copy_only_warns(tmp_path: Path, repo: Path):
-    ctx = _ctx(tmp_path, tmp_path / "vacio", repo, plugin_dir=repo / "claude")
+    ctx = _ctx(tmp_path, tmp_path / "vacio", repo, plugin_dir=repo / "aecb-cc")
     assert _run(ctx, "DOC-02").status == core.STATUS_WARN
     assert _run(ctx, "DOC-07").message.startswith("Claude Code usa directamente")
 
 
 def test_disabled_or_unregistered_plugin_fails(tmp_path: Path, repo: Path, claude_home: Path, monkeypatch):
-    (claude_home / "settings.json").write_text(json.dumps({"enabledPlugins": {"claude@aecb": False}}), encoding="utf-8")
+    (claude_home / "settings.json").write_text(json.dumps({"enabledPlugins": {"aecb-cc@aecb": False}}), encoding="utf-8")
     (claude_home / "plugins" / "known_marketplaces.json").write_text("{}", encoding="utf-8")
     monkeypatch.setattr(core, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
     result = _run(_ctx(tmp_path, claude_home, repo), "DOC-02")
@@ -166,7 +166,7 @@ def test_find_install_path_fallbacks(tmp_path: Path, claude_home: Path):
 
 def test_manifest_problems(tmp_path: Path, repo: Path, claude_home: Path):
     meta = _install(claude_home) / ".claude-plugin"
-    (meta / "marketplace.json").write_text(json.dumps({"plugins": [{"name": "claude", "version": "0.9"}]}), encoding="utf-8")
+    (meta / "marketplace.json").write_text(json.dumps({"plugins": [{"name": "aecb-cc", "version": "0.9"}]}), encoding="utf-8")
     ctx = _ctx(tmp_path, claude_home, repo)
     assert _run(ctx, "DOC-03").status == core.STATUS_WARN
     (meta / "marketplace.json").write_text(json.dumps({"plugins": [{"name": "otro"}]}), encoding="utf-8")
@@ -178,8 +178,8 @@ def test_manifest_problems(tmp_path: Path, repo: Path, claude_home: Path):
 
 
 def test_stale_install_is_detected(tmp_path: Path, repo: Path, claude_home: Path):
-    (repo / "claude" / ".claude-plugin" / "plugin.json").write_text('{"name": "claude", "version": "1.1.0"}', encoding="utf-8")
-    _write(repo / "claude" / "skills" / "s2" / "SKILL.md", SKILL.replace("s1", "s2"))
+    (repo / "aecb-cc" / ".claude-plugin" / "plugin.json").write_text('{"name": "aecb-cc", "version": "1.1.0"}', encoding="utf-8")
+    _write(repo / "aecb-cc" / "skills" / "s2" / "SKILL.md", SKILL.replace("s1", "s2"))
     (repo / "rules" / "AGENTS.md").write_text("# Reglas nuevas\n", encoding="utf-8")
     (_install(claude_home) / im.MANIFEST_FILE).unlink()
     ctx = _ctx(tmp_path, claude_home, repo)
@@ -293,9 +293,9 @@ def test_repo_check_with_real_repo(tmp_path: Path, claude_home: Path, monkeypatc
 def test_repo_check_reports_drift(tmp_path: Path, claude_home: Path):
     fake = tmp_path / "repo-con-deriva"
     _write(fake / "harnesses.json", (Path(__file__).resolve().parents[3] / "harnesses.json").read_text(encoding="utf-8"))
-    _write(fake / "antigravity" / "plugin.json", '{"name": "antigravity", "version": "1.0.0"}')
+    _write(fake / "aecb-agy" / "plugin.json", '{"name": "aecb-agy", "version": "1.0.0"}')
     _write(fake / "skills" / "nueva" / "SKILL.md", SKILL)
-    (fake / "claude").mkdir()
+    (fake / "aecb-cc").mkdir()
     result = _run(_ctx(tmp_path, claude_home, fake), "DOC-14")
     assert result.status == core.STATUS_WARN and result.fix is not None
     assert result.fix.argv[1].endswith("sync_harness.py")

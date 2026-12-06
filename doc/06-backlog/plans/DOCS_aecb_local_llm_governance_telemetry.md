@@ -13,9 +13,9 @@
   - [`doc/00-governance/LLM_GOVERNANCE.md`](../../00-governance/LLM_GOVERNANCE.md): norma única de gobernanza para modelos locales, privacidad, routing, `.json` de sesiones y *session sink* HTTP.
   - [`doc/01-architecture/dgrms/DGRM_aecb_local_llm_telemetry_flow.mmd`](../../01-architecture/dgrms/DGRM_aecb_local_llm_telemetry_flow.mmd): diagrama de flujo completo de configuración, privacidad, MCP y telemetría.
 - **Documentos actualizados**:
-  - [`README.md`](../../../README.md), [`claude/README.md`](../../../claude/README.md), [`.governance/docs-map.json`](../../../.governance/docs-map.json), [`doc/INDEX.md`](../../INDEX.md), [`doc/CONTEXT.md`](../../CONTEXT.md), [`doc/LOG.md`](../../LOG.md).
+  - [`README.md`](../../../README.md), [`claude/README.md`](../../../aecb-cc/README.md), [`.governance/docs-map.json`](../../../.governance/docs-map.json), [`doc/INDEX.md`](../../INDEX.md), [`doc/CONTEXT.md`](../../CONTEXT.md), [`doc/LOG.md`](../../LOG.md).
   - [`doc/04-operations/runbooks/MANUAL_aecb_llm.md`](../../04-operations/runbooks/MANUAL_aecb_llm.md) y [`doc/01-architecture/api-contracts/README.md`](../../01-architecture/api-contracts/README.md).
-  - [`rules/AGENTS.md`](../../../rules/AGENTS.md), `antigravity/skills/aecb-local/SKILL.md`, `claude/commands/aecb-local.md`, [`claude/commands/model-route.md`](../../../claude/commands/model-route.md).
+  - [`rules/AGENTS.md`](../../../rules/AGENTS.md), `antigravity/skills/aecb-local/SKILL.md`, `claude/commands/aecb-local.md`, [`claude/commands/model-route.md`](../../../aecb-cc/commands/model-route.md).
   - [`doc/05-post-mortems/PM_fix_aecb_local_model_env_fallback_20261125_220641.md`](../../05-post-mortems/PM_fix_aecb_local_model_env_fallback_20261125_220641.md) (completado y marcado `REVISADO`).
 
 ## 1. Contexto y objetivos

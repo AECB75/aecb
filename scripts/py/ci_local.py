@@ -118,7 +118,8 @@ def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
 
 
 def default_steps(root: Path) -> List[Step]:
-    tests = [d for d in ("scripts/py/tests", "llm/scripts/py/tests", "scripts/ps1/tests", "scripts/sh/tests") if (root / d).is_dir()]
+    tests = [d for d in ("scripts/py/tests", "aecb-llm/scripts/py/tests", "aecb-secdev/scripts/py/tests",
+                        "scripts/ps1/tests", "scripts/sh/tests") if (root / d).is_dir()]
     steps = [
         Step(MD_LINT, _markdownlint(), needs=(MD_CONFIG,)),
         Step("pytest", (PY, "-m", "pytest", "-q", "-rs", *tests), fast=False, needs=tuple(tests[:1])),
@@ -131,6 +132,8 @@ def default_steps(root: Path) -> List[Step]:
              needs=(_plugin_script(root, "supply_chain_audit.py"),)),
         Step("sast", (PY, _plugin_script(root, "sast_adapters.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "sast_adapters.py"),)),
+        Step("security_governance", (PY, _plugin_script(root, "security_governance.py"), "check", "--repo", str(root)),
+             needs=(_plugin_script(root, "security_governance.py"),)),
         Step("arch", (PY, _plugin_script(root, "arch_fitness.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "arch_fitness.py"),)),
         Step("e2e", _configured_cmd(root, "ci.e2e_cmd"), fast=False),

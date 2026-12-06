@@ -12,7 +12,7 @@ from new_lifecycle_task import scaffold_lifecycle_task  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 TEMPLATES = REPO_ROOT / "doc" / "00-governance" / "templates"
-ECC_TEMPLATES = REPO_ROOT / "claude" / "templates" / "lifecycle"
+ECC_TEMPLATES = REPO_ROOT / "aecb-cc" / "templates" / "lifecycle"
 # Nombres de proyectos consumidores que no pueden aparecer en las plantillas del plugin (CA-03).
 # La lista la declara el repo en consumer_refs (.governance/aecb.json); el plugin no la conoce.
 FORBIDDEN = tuple(t.lower() for t in consumer_refs.declared_terms(REPO_ROOT))

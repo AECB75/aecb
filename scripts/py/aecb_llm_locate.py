@@ -24,7 +24,7 @@ import subprocess  # nosec B404 - lanza aecb_llm.py sin shell
 import sys
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
 
-ADDON = "llm"
+ADDON = "aecb-llm"
 ROOT_VAR = "AECB_LLM_ROOT"
 SERVER_SCRIPT = Path("scripts") / "py" / "aecb_llm_mcp.py"
 CLI_SCRIPT = Path("scripts") / "py" / "aecb_llm.py"

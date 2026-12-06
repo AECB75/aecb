@@ -54,6 +54,8 @@ EXCEPTION_COLUMNS: Tuple[str, ...] = (
     "owner", "approver", "review_date", "expiry_date", "remediation_plan",
 )
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_CVE_OR_SCA_RE = re.compile(r"^(?:CVE-\d{4}-\d{4,}|SC-SCA\b)", re.IGNORECASE)
+_VEX_EVIDENCE_RE = re.compile(r"\b(?:vex:|not_affected|unreachable|reachability:|no_alcanzable|vex\s*=)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -116,8 +118,14 @@ def entry_problems(entry: ExceptionEntry, today: dt.date, policy: sp.SecurityPol
     owner, approver = entry.get("owner").lower(), entry.get("approver").lower()
     if policy.require_separation_of_duties and owner and owner == approver:
         problems.append(f"{ref}: owner y approver son la misma persona")
-    if not entry.get(COL_CONTROL):
+    control = entry.get(COL_CONTROL)
+    if not control:
         problems.append(f"{ref}: sin control_or_cve")
+    elif policy.require_vex_or_reachability_for_waiver and _CVE_OR_SCA_RE.match(control):
+        vex_col = entry.get("vex_or_reachability")
+        combined = f"{vex_col} {entry.get('justification')} {entry.get(COL_COMPENSATING)}"
+        if (not vex_col or vex_col in ("-", "—")) and not _VEX_EVIDENCE_RE.search(combined):
+            problems.append(f"{ref}: falta evidencia VEX o análisis de alcanzabilidad para {control}")
     return problems
 
 

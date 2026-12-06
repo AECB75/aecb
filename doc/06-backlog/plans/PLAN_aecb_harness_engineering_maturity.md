@@ -51,6 +51,7 @@ flowchart LR
 ```
 
 Hoja de ruta incremental de los siguientes bloques (PR 2..PR 4):
+
 - **PR 2 (Bloque B)**: `ci.e2e_cmd`, `quality_gates.arch_cmd`, `scripts/py/mutation_gate.py` y protección de *approved fixtures* en `hook_manifest_guard.py`.
 - **PR 3 (Bloque C)**: diagnóstico LSP, `ci.codemod_cmd`, `scripts/py/runtime_probe.py` (`<= 4 KB` redactado) y `execute_sweep.py --gc` (`.agents/gc-report.json`).
 - **PR 4 (Bloque D)**: `scripts/py/autonomous_loop.py` (con *circuit breaker*) y `scripts/py/task_graph.py` (`.agents/task_graph.json` integrado con `backlog.py` + `agent_worktree.py`).
@@ -113,7 +114,7 @@ Hoja de ruta incremental de los siguientes bloques (PR 2..PR 4):
 
 - **Espejados vía [`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py)**: `feature_list.py`, `session_init.py`, `session_gate.py`, `mutation_gate.py`, `arch_fitness.py`, `ci_local.py`, `hook_manifest_guard.py`, `codemod_gate.py`, `runtime_probe.py`, `drift_gc.py`, `execute_sweep.py`, `aecb_config.py`, `autonomous_loop.py`, `task_graph.py`.
 - **Hooks en paridad**:
-  - `SessionStart`: `session_init.py --hook --format agy|claude` (`timeout: 30`) en [`antigravity/hooks.json`](../../../antigravity/hooks.json) y [`claude/hooks/hooks.json`](../../../claude/hooks/hooks.json).
+  - `SessionStart`: `session_init.py --hook --format agy|claude` (`timeout: 30`) en [`antigravity/hooks.json`](../../../aecb-agy/hooks.json) y [`claude/hooks/hooks.json`](../../../aecb-cc/hooks/hooks.json).
   - `PreToolUse`: `hook_pretool.py` incluye guarda `manifest` (`hook_manifest_guard.py`) para `feature_list.json`.
   - `Stop`: `session_gate.py --hook --format agy|claude` (`timeout: 5`) en ambos `hooks.json`.
 - **Asimetría**: En `SessionStart`, `claude` puede devolver `additionalContext` JSON en `stdout`; `antigravity` emite avisos de fallo por `stderr` (asimetría ya declarada en el protocolo `SessionStart` del harness).

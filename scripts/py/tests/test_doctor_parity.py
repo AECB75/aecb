@@ -18,7 +18,7 @@ from sync_harness import compare, sync  # noqa: E402
 DOCTOR_FILES = (
     Path("scripts/py/doctor_core.py"),
     Path("scripts/py/doctor_agy.py"),
-    Path("claude/scripts/py/doctor_claude.py"),
+    Path("aecb-cc/scripts/py/doctor_claude.py"),
 )
 
 
@@ -44,7 +44,7 @@ def test_doctor_parity_ok_and_skipped_without_doctors(tmp_path: Path):
 
 def test_doctor_parity_requires_both_doctors(tmp_path: Path):
     _copy_doctors(tmp_path)
-    (tmp_path / "claude" / "scripts" / "py" / "doctor_claude.py").unlink()
+    (tmp_path / "aecb-cc" / "scripts" / "py" / "doctor_claude.py").unlink()
     problems: list = []
     _check_doctor_parity(tmp_path, problems)
     assert problems and "doctor_claude.py" in problems[0]
@@ -52,7 +52,7 @@ def test_doctor_parity_requires_both_doctors(tmp_path: Path):
 
 def test_doctor_parity_detects_divergent_ids(tmp_path: Path):
     _copy_doctors(tmp_path)
-    ecc = tmp_path / "claude" / "scripts" / "py" / "doctor_claude.py"
+    ecc = tmp_path / "aecb-cc" / "scripts" / "py" / "doctor_claude.py"
     ecc.write_text(ecc.read_text(encoding="utf-8").replace('    "DOC-14": check_repo,\n', ""), encoding="utf-8")
     problems: list = []
     _check_doctor_parity(tmp_path, problems)
@@ -61,19 +61,19 @@ def test_doctor_parity_detects_divergent_ids(tmp_path: Path):
 
 
 def test_adapter_skills_live_in_aecb_agy_and_are_not_mirrored(tmp_path: Path):
-    """Las skills del adaptador de Antigravity viven en antigravity/skills: la raíz es genérica y el espejo no las ve."""
+    """Las skills del adaptador de Antigravity viven en aecb-agy/skills: la raíz es genérica y el espejo no las ve."""
     (tmp_path / "skills" / "tdd-workflow").mkdir(parents=True)
     (tmp_path / "skills" / "tdd-workflow" / "SKILL.md").write_text("# tdd\n", encoding="utf-8")
-    (tmp_path / "antigravity" / "skills" / "aecb-doctor").mkdir(parents=True)
-    (tmp_path / "antigravity" / "skills" / "aecb-doctor" / "SKILL.md").write_text("# doctor\n", encoding="utf-8")
-    (tmp_path / "claude").mkdir()
+    (tmp_path / "aecb-agy" / "skills" / "aecb-doctor").mkdir(parents=True)
+    (tmp_path / "aecb-agy" / "skills" / "aecb-doctor" / "SKILL.md").write_text("# doctor\n", encoding="utf-8")
+    (tmp_path / "aecb-cc").mkdir()
     (tmp_path / "harnesses.json").write_text(
         (Path(__file__).resolve().parents[3] / "harnesses.json").read_text(encoding="utf-8"), encoding="utf-8")
     sync(tmp_path)
-    assert (tmp_path / "claude" / "skills" / "tdd-workflow" / "SKILL.md").is_file()
-    assert not (tmp_path / "claude" / "skills" / "aecb-doctor").exists()
+    assert (tmp_path / "aecb-cc" / "skills" / "tdd-workflow" / "SKILL.md").is_file()
+    assert not (tmp_path / "aecb-cc" / "skills" / "aecb-doctor").exists()
     assert compare(tmp_path).in_sync
-    stray = tmp_path / "claude" / "skills" / "aecb-doctor"
+    stray = tmp_path / "aecb-cc" / "skills" / "aecb-doctor"
     stray.mkdir()
     (stray / "SKILL.md").write_text("# no debe estar\n", encoding="utf-8")
     assert compare(tmp_path).extra == ("skills/aecb-doctor/SKILL.md",)

@@ -24,14 +24,14 @@ def test_every_hook_engine_exists_in_both_plugins():
     agy, ecc = parity.hook_coverage(REPO_ROOT)
     for script in set().union(*agy.values(), *ecc.values()):
         assert (REPO_ROOT / "scripts" / "py" / script).is_file(), script
-        assert (REPO_ROOT / "claude" / "scripts" / "py" / script).is_file(), script
+        assert (REPO_ROOT / "aecb-cc" / "scripts" / "py" / script).is_file(), script
 
 
 def _write_hooks(root: Path, agy: dict, ecc: dict) -> None:
-    (root / "claude" / "hooks").mkdir(parents=True)
-    (root / "antigravity").mkdir(parents=True, exist_ok=True)
-    (root / "antigravity" / "hooks.json").write_text(json.dumps(agy), encoding="utf-8")
-    (root / "claude" / "hooks" / "hooks.json").write_text(json.dumps({"hooks": ecc}), encoding="utf-8")
+    (root / "aecb-cc" / "hooks").mkdir(parents=True)
+    (root / "aecb-agy").mkdir(parents=True, exist_ok=True)
+    (root / "aecb-agy" / "hooks.json").write_text(json.dumps(agy), encoding="utf-8")
+    (root / "aecb-cc" / "hooks" / "hooks.json").write_text(json.dumps({"hooks": ecc}), encoding="utf-8")
 
 
 def _cmd(script: str, root: str = "${AECB_PLUGIN_ROOT}/") -> list:
@@ -71,7 +71,7 @@ def test_agy_hooks_keep_plain_python_without_posix_syntax(tmp_path):
 def test_real_agy_hook_timeouts_match_ecc_where_needed():
     """#143: PreToolUse en 5 s y lint (PostToolUse) igualado hacia arriba; el reciclado de agy se queda
     en 30 s porque security_audit (SEC-AGENTSHIELD-HOOK-TIMEOUT) no admite más en hooks.json."""
-    agy = json.loads((REPO_ROOT / "antigravity" / "hooks.json").read_text(encoding="utf-8"))
+    agy = json.loads((REPO_ROOT / "aecb-agy" / "hooks.json").read_text(encoding="utf-8"))
     timeouts = {}
     for group in agy.values():
         for event, entries in group.items():
@@ -89,7 +89,7 @@ def test_detects_hooks_pointing_to_missing_scripts(tmp_path):
     _write_hooks(tmp_path, {"g": {"Stop": _cmd("backlog.py")}}, ecc)
     problems = parity.missing_hook_scripts(tmp_path)
     assert len(problems) == 2 and all("backlog.py" in p for p in problems)
-    for root in (tmp_path, tmp_path / "claude"):
+    for root in (tmp_path, tmp_path / "aecb-cc"):
         (root / "scripts" / "py").mkdir(parents=True, exist_ok=True)
         (root / "scripts" / "py" / "backlog.py").write_text("", encoding="utf-8")
     assert parity.missing_hook_scripts(tmp_path) == []

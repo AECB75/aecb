@@ -1,0 +1,30 @@
+flowchart TB
+    subgraph Config["Capa externa DOC-17 (sin secretos ni costes $0)"]
+        ENV["<AECB_ENV_DIR>/aecb/env.json + AECB_*"]
+        PROJ[".governance/aecb.json y .governance/aecb-security.json"]
+    end
+
+    subgraph Engine["Motor agnóstico aecb (raíz del repositorio)"]
+        REG["harnesses.json + harness_registry.py"]
+        SYNC["sync_harness.py + install.{ps1,sh} + aecb_migrate*.py"]
+        QA["ci_local.py · sonar_audit · workspace_audit · DOC-01..DOC-20"]
+        DOC18["Motor DevSecOps DOC-18<br/>security_policy · supply_chain_audit<br/>sast_adapters · security_governance"]
+    end
+
+    subgraph Plugins["4 Plugins autocontenidos listos para distribución propia"]
+        AGY["aecb-agy/<br/>plugin.json + icon.png + README.md<br/>Core Antigravity (minimal / full)"]
+        CC["aecb-cc/<br/>.claude-plugin/ + 7 packs aecb-perfil<br/>Core Claude Code (marketplace aecb)"]
+        LLM["aecb-llm/<br/>Addon opcional + servidor MCP aecb-llm<br/>DOC-16 (endpoint /v1 + proxy)"]
+        SEC["aecb-secdev/<br/>Addon opcional desarrollo seguro<br/>6 skills · 3 agentes · 3 cmds · 5 scripts $0 · 5 plantillas"]
+    end
+
+    ENV --> DOC18
+    PROJ --> DOC18
+    REG --> SYNC
+    SYNC --> AGY
+    SYNC --> CC
+    SYNC --> LLM
+    SYNC --> SEC
+    QA --> Plugins
+    SEC -. "Si core presente: integra release-gate y matriz" .-> DOC18
+    SEC -. "Si core ausente: 100% autónomo con aviso" .-> SEC

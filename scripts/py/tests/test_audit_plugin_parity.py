@@ -31,10 +31,10 @@ SKELETON = "## When to Use\n## Usage\n## Process\n## Rules\n## Parity\n\n`claude
 MINI_REGISTRY = {
     "capabilities": ["pre_tool_safety"],
     "harnesses": {
-        "agy": {"dir": "antigravity", "plugin_id": "antigravity", "manifest": "plugin.json", "hooks": "hooks.json",
+        "agy": {"dir": "aecb-agy", "plugin_id": "aecb-agy", "manifest": "plugin.json", "hooks": "hooks.json",
                 "implements": {"pre_tool_safety": ["hook:PreToolUse"]}},
-        "claude": {"dir": "claude", "plugin_id": "claude", "manifest": ".claude-plugin/plugin.json",
-                   "hooks": "hooks/hooks.json", "mirror": True, "pack_prefix": "claude-",
+        "claude": {"dir": "aecb-cc", "plugin_id": "aecb-cc", "manifest": ".claude-plugin/plugin.json",
+                   "hooks": "hooks/hooks.json", "mirror": True, "pack_prefix": "aecb-",
                    "implements": {"pre_tool_safety": ["hook:PreToolUse"]}},
     },
 }
@@ -42,17 +42,17 @@ MINI_REGISTRY = {
 
 @pytest.fixture
 def mock_repo_structure(tmp_path: Path):
-    """Crea una estructura mock de repositorio con paridad antigravity <-> claude."""
+    """Crea una estructura mock de repositorio con paridad aecb-agy <-> aecb-cc."""
     (tmp_path / "harnesses.json").write_text(json.dumps(MINI_REGISTRY), encoding="utf-8")
-    # Plugin de Antigravity: antigravity/
-    root_plugin = tmp_path / "antigravity" / "plugin.json"
+    # Plugin de Antigravity: aecb-agy/
+    root_plugin = tmp_path / "aecb-agy" / "plugin.json"
     root_plugin.parent.mkdir(parents=True)
     root_plugin.write_text(json.dumps({
-        "name": "antigravity",
-        "displayName": "Anything Everything Can Believe for Google Antigravity (antigravity)",
+        "name": "aecb-agy",
+        "displayName": "Anything Everything Can Believe for Google Antigravity (aecb-agy)",
         "version": "4.0.0"
     }), encoding="utf-8")
-    (tmp_path / "antigravity" / "hooks.json").write_text(json.dumps({"g": {"PreToolUse": [{"matcher": "run_command", "hooks": [
+    (tmp_path / "aecb-agy" / "hooks.json").write_text(json.dumps({"g": {"PreToolUse": [{"matcher": "run_command", "hooks": [
         {"type": "command", "command": "python \"${AECB_PLUGIN_ROOT}/scripts/hooks/safety_check.py\""}
     ]}]}}), encoding="utf-8")
     (tmp_path / "scripts" / "hooks").mkdir(parents=True)
@@ -63,12 +63,12 @@ def mock_repo_structure(tmp_path: Path):
     (skills_dir / "tdd-workflow").mkdir()
     (skills_dir / "tdd-workflow" / "SKILL.md").write_text("# TDD\n" + SKELETON, encoding="utf-8")
 
-    # Claude Code plugin claude
-    claude_dir = tmp_path / "claude"
+    # Claude Code plugin aecb-cc
+    claude_dir = tmp_path / "aecb-cc"
     claude_plugin_dir = claude_dir / ".claude-plugin"
     claude_plugin_dir.mkdir(parents=True)
     (claude_plugin_dir / "plugin.json").write_text(json.dumps({
-        "name": "claude",
+        "name": "aecb-cc",
         "version": "4.0.0"
     }), encoding="utf-8")
 
@@ -97,24 +97,24 @@ def test_audit_parity_success(mock_repo_structure: Path):
     result = audit_parity(mock_repo_structure)
     assert result.is_valid is True
     assert result.status == "PASS"
-    assert result.root_plugin_name == "antigravity"
-    assert result.claude_plugin_name == "claude"
+    assert result.root_plugin_name == "aecb-agy"
+    assert result.claude_plugin_name == "aecb-cc"
     assert len(result.discrepancies) == 0
 
 
 def test_audit_parity_missing_claude_dir(tmp_path: Path):
-    root_plugin = tmp_path / "antigravity" / "plugin.json"
+    root_plugin = tmp_path / "aecb-agy" / "plugin.json"
     root_plugin.parent.mkdir(parents=True)
-    root_plugin.write_text(json.dumps({"name": "antigravity"}), encoding="utf-8")
+    root_plugin.write_text(json.dumps({"name": "aecb-agy"}), encoding="utf-8")
 
     result = audit_parity(tmp_path)
     assert result.is_valid is False
     assert result.status == "FAIL"
-    assert any("claude" in d.lower() for d in result.discrepancies)
+    assert any("aecb-cc" in d.lower() or "claude" in d.lower() for d in result.discrepancies)
 
 
 def test_audit_parity_wrong_root_name(mock_repo_structure: Path):
-    root_plugin = mock_repo_structure / "antigravity" / "plugin.json"
+    root_plugin = mock_repo_structure / "aecb-agy" / "plugin.json"
     root_plugin.write_text(json.dumps({"name": "wrong-name"}), encoding="utf-8")
 
     result = audit_parity(mock_repo_structure)
@@ -129,7 +129,7 @@ def test_audit_parity_cli_json(mock_repo_structure: Path, capsys):
         captured = capsys.readouterr()
         data = json.loads(captured.out)
         assert data["status"] == "PASS"
-        assert data["root_plugin_name"] == "antigravity"
+        assert data["root_plugin_name"] == "aecb-agy"
 
 
 def test_audit_parity_cli_check_only(mock_repo_structure: Path):
@@ -139,9 +139,9 @@ def test_audit_parity_cli_check_only(mock_repo_structure: Path):
 
 
 def test_audit_parity_missing_claude_skills_dir_fails(mock_repo_structure: Path):
-    """Sin claude/skills/ Claude Code no carga skills: no debe caer en las de la raíz."""
+    """Sin aecb-cc/skills/ Claude Code no carga skills: no debe caer en las de la raíz."""
     import shutil
-    shutil.rmtree(mock_repo_structure / "claude" / "skills")
+    shutil.rmtree(mock_repo_structure / "aecb-cc" / "skills")
     result = audit_parity(mock_repo_structure)
     assert result.is_valid is False
     assert result.claude_skills_count == 0
@@ -156,7 +156,7 @@ def test_audit_parity_detects_mirror_drift(mock_repo_structure: Path):
 
 
 def test_audit_parity_detects_missing_hook_script(mock_repo_structure: Path):
-    (mock_repo_structure / "claude" / "scripts" / "hooks" / "safety_check.py").unlink()
+    (mock_repo_structure / "aecb-cc" / "scripts" / "hooks" / "safety_check.py").unlink()
     result = audit_parity(mock_repo_structure)
     assert result.is_valid is False
     assert any("scripts/hooks/safety_check.py" in d for d in result.discrepancies)
@@ -164,7 +164,7 @@ def test_audit_parity_detects_missing_hook_script(mock_repo_structure: Path):
 
 def test_audit_parity_detects_missing_agy_hook_script(mock_repo_structure: Path):
     """H-13 (#122): un script borrado en hooks.json raíz bloquearía la sesión; la auditoría lo detecta."""
-    (mock_repo_structure / "antigravity" / "hooks.json").write_text(json.dumps({"g": {"Stop": [{"matcher": "*", "hooks": [
+    (mock_repo_structure / "aecb-agy" / "hooks.json").write_text(json.dumps({"g": {"Stop": [{"matcher": "*", "hooks": [
         {"type": "command", "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/gone.py\""}
     ]}]}}), encoding="utf-8")
     result = audit_parity(mock_repo_structure)
@@ -176,15 +176,15 @@ def test_audit_parity_detects_missing_agy_hook_script(mock_repo_structure: Path)
 
 
 def test_audit_parity_detects_version_mismatch(mock_repo_structure: Path):
-    manifest = mock_repo_structure / "claude" / ".claude-plugin" / "plugin.json"
-    manifest.write_text(json.dumps({"name": "claude", "version": "9.9.9"}), encoding="utf-8")
+    manifest = mock_repo_structure / "aecb-cc" / ".claude-plugin" / "plugin.json"
+    manifest.write_text(json.dumps({"name": "aecb-cc", "version": "9.9.9"}), encoding="utf-8")
     result = audit_parity(mock_repo_structure)
     assert result.is_valid is False
     assert any("9.9.9" in d for d in result.discrepancies)
 
 
 def test_audit_parity_detects_wrong_marketplace_name(mock_repo_structure: Path):
-    market = mock_repo_structure / "claude" / ".claude-plugin" / "marketplace.json"
+    market = mock_repo_structure / "aecb-cc" / ".claude-plugin" / "marketplace.json"
     market.write_text(json.dumps({"name": "x", "plugins": [{"name": "aecb", "source": "./"}]}), encoding="utf-8")
     result = audit_parity(mock_repo_structure)
     assert result.is_valid is False

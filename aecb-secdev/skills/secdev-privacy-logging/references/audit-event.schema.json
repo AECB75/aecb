@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AECB SecDev Canonical Audit Event",
+  "type": "object",
+  "required": ["timestamp", "event_id", "correlation_id", "event_type", "action", "result"],
+  "properties": {
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$"
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Identificador opaco de traza; nunca debe contener tokens Bearer, JWT ni secretos."
+    },
+    "event_type": {
+      "type": "string",
+      "enum": ["AUTH_EVENT", "AUTHZ_EVENT", "DATA_ACCESS", "ADMIN_ACTION", "SECURITY_ALERT", "SYSTEM_EVENT", "KEY_LIFECYCLE"]
+    },
+    "action": {
+      "type": "string",
+      "enum": ["LOGIN", "LOGOUT", "CREATE", "READ", "UPDATE", "DELETE", "EXPORT", "DENY", "ROTATE", "VERIFY"]
+    },
+    "result": {
+      "type": "string",
+      "enum": ["SUCCESS", "FAILURE", "DENIED", "ERROR", "BLOCKED"]
+    },
+    "actor_id": {
+      "type": "string"
+    },
+    "resource": {
+      "type": "string"
+    },
+    "detail": {
+      "type": "string",
+      "description": "Texto sanitizado sin CR/LF/NUL/ANSI ni PII/secretos."
+    }
+  },
+  "additionalProperties": true
+}

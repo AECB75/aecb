@@ -1,0 +1,12 @@
+{
+  "name": "aecb-secdev",
+  "displayName": "aecb-secdev: desarrollo seguro de aplicaciones (SDLC)",
+  "version": "0.1.0",
+  "description": "Optional aecb addon for secure software development lifecycle: risk modeling, OWASP 2025/API 2023 controls, SAST/SCA/VEX triage, passive HTTP checks, GDPR privacy & audit log validation, and $0 release gates.",
+  "author": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png"
+}

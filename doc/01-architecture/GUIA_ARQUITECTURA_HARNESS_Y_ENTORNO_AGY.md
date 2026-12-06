@@ -61,11 +61,11 @@ flowchart TD
 
 1. **`claude`**:
    - **Motor**: Anthropic Claude Code CLI.
-   - **Artefactos**: espejo generado de `skills/`, `agents/` y `rules/AGENTS.md`, hooks Python de Claude Code (`claude/hooks/hooks.json`), comandos slash (`/plan`, `/code-review`, `/prp-*`) y plantilla de proyecto [`CLAUDE.md`](../../claude/project-template/CLAUDE.md).
+   - **Artefactos**: espejo generado de `skills/`, `agents/` y `rules/AGENTS.md`, hooks Python de Claude Code (`claude/hooks/hooks.json`), comandos slash (`/plan`, `/code-review`, `/prp-*`) y plantilla de proyecto [`CLAUDE.md`](../../aecb-cc/project-template/CLAUDE.md).
    - **Paradigma**: Ejecución secuencial interactiva en terminal con captura directa de flujos estándar (`stdin`/`stdout`).
 2. **`aecb`**:
    - **Motor**: Google Antigravity & Gemini (modelos Gemini 2.5 Pro / Flash).
-   - **Artefactos**: Reglas jerárquicas ([`rules/AGENTS.md`](../../rules/AGENTS.md)), catálogo de 168 skills ([`skills/`](../../skills/)), 47 subagentes especializados ([`agents/`](../../agents/)) y puntos de entrada en forma de skill, como [`aecb-doctor`](../../antigravity/skills/aecb-doctor/SKILL.md). La raíz no tiene carpeta `commands/`: los comandos slash viven en [`claude/commands/`](../../claude/commands/).
+   - **Artefactos**: Reglas jerárquicas ([`rules/AGENTS.md`](../../rules/AGENTS.md)), catálogo de 168 skills ([`skills/`](../../skills/)), 47 subagentes especializados ([`agents/`](../../agents/)) y puntos de entrada en forma de skill, como [`aecb-doctor`](../../aecb-agy/skills/aecb-doctor/SKILL.md). La raíz no tiene carpeta `commands/`: los comandos slash viven en [`claude/commands/`](../../aecb-cc/commands/).
    - **Paradigma**: Invocación estructurada de herramientas en sandboxes OS, orquestación concurrente de subagentes en workspaces aislados (`branch`/`share`), integración nativa de Model Context Protocol (MCP) y bucle de despertar reactivo (*reactive wakeup*).
 
 ---

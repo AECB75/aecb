@@ -150,3 +150,33 @@ def test_doctor_findings_states(tmp_path: Path) -> None:
     assert status == sp.STATUS_WARN and any("solo endurecer" in e for e in evidence)
     (root / ".governance" / "aecb-security.json").write_text("[]", encoding="utf-8")
     assert sg.doctor_findings(root, {})[0] == sp.STATUS_FAIL
+
+
+def test_require_vex_or_reachability_for_waiver_tighten_only(tmp_path: Path) -> None:
+    root = _repo(tmp_path, {"schema_version": 1, "governance": {"require_vex_or_reachability_for_waiver": False}})
+    env = _env(tmp_path, {"mode": "enforce", "governance": {"require_vex_or_reachability_for_waiver": True}})
+    loaded = sp.load_policy(root, env)
+    assert loaded.policy.require_vex_or_reachability_for_waiver is True
+    assert any(sp.KEY_VEX_WAIVER in item for item in loaded.ignored)
+
+    tightened_root = tmp_path / "r2"
+    tightened_root.mkdir()
+    tightened = sp.load_policy(_repo(tightened_root, {"schema_version": 1, "governance": {"require_vex_or_reachability_for_waiver": True}}), {})
+    assert tightened.policy.require_vex_or_reachability_for_waiver is True
+
+
+def test_vex_or_reachability_required_for_cve_waiver_when_enabled(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    target = root / sp.DEFAULT_EXCEPTIONS
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        HEADER
+        + "| EX-1 | CVE-2026-1234 | legacy dep | Alto | WAF rule | dev | sec | 2026-11-01 | 2027-01-01 | y |\n"
+        + "| EX-2 | CVE-2026-5678 | vex: not_affected (unreachable codepath) | Alto | WAF rule | dev | sec | 2026-11-01 | 2027-01-01 | y |\n"
+        + "| EX-3 | SC-IMAGE-TAG | pinned manually | Bajo | review | dev | sec | 2026-11-01 | 2027-01-01 | y |\n",
+        encoding="utf-8",
+    )
+    policy = sp.SecurityPolicy(require_vex_or_reachability_for_waiver=True)
+    _entries, problems, waived = sg.exceptions_report(root, policy, TODAY)
+    assert len(problems) == 1 and "EX-1" in problems[0] and "VEX" in problems[0]
+    assert waived == frozenset({"CVE-2026-5678", "SC-IMAGE-TAG"})

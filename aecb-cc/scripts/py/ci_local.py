@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""
+CI local de aecb (ci_local.py): la única fuente de las comprobaciones de calidad.
+
+Presupuesto 0 $: las comprobaciones se ejecutan en el equipo, en el hook
+``pre-push`` (scripts/py/hooks/pre-push), no en GitHub Actions. Las Actions son
+opcionales, están apagadas por defecto y solo existen como plantillas en
+``templates/github-actions/``; la plantilla de calidad solo llama a este script,
+así que no puede divergir de lo local (audit_plugin_parity.py lo comprueba).
+
+Pasos por defecto (cada uno se salta si su herramienta o su script no existen):
+markdownlint, pytest, workspace_audit, sonar_audit, security_audit, cadena de
+suministro, SAST delegado (sast_adapters.py), esqueleto de plantillas, espejo de claude y paridad de plugins.
+Los scripts de seguridad se buscan primero en el repo y si no en el plugin, así
+que el gate también corre en un repo consumidor.
+
+Política (security_policy.py): en modo ``enforce`` con ``fail_closed_on_missing``,
+un paso cuya herramienta figura en ``required_tools`` y no está instalada da
+``FAIL`` en vez de ``SKIP``. Un paso que sale con 75 queda ``DEGRADED`` (sin red
+o timeout): no es un ``OK`` ni bloquea. Un repo consumidor puede
+declarar los suyos en ``ci.steps`` de ``.governance/aecb.json`` (lista de comandos).
+
+Uso::
+
+    python ci_local.py run [--fast] [--only pytest,sonar]
+    python ci_local.py list
+    python ci_local.py actions status|on|off
+
+Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from typing import Callable, List, Optional, Sequence, Tuple
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import aecb_config  # noqa: E402
+import security_policy  # noqa: E402
+
+ENCODING = "utf-8"
+TEMPLATES_REL = Path("templates") / "github-actions"
+WORKFLOWS_REL = Path(".github") / "workflows"
+TEMPLATE_MARKER = "# aecb-template:"
+PY = sys.executable or "python"
+STATUS_OK = "OK"
+STATUS_FAIL = "FAIL"
+STATUS_SKIP = "SKIP"
+STATUS_DEGRADED = "DEGRADED"
+EXIT_DEGRADED = 75
+
+
+@dataclass(frozen=True)
+class Step:
+    name: str
+    argv: Tuple[str, ...]
+    fast: bool = True
+    needs: Tuple[str, ...] = ()
+
+
+def repo_root(start: Optional[Path] = None) -> Path:
+    current = (start or Path.cwd()).resolve()
+    for folder in (current, *current.parents):
+        if (folder / ".git").exists():
+            return folder
+    return current
+
+
+def _script(root: Path, name: str) -> str:
+    return str(root / "scripts" / "py" / name)
+
+
+def _plugin_script(root: Path, name: str) -> str:
+    """El script del repo si existe; si no, el del plugin (repos consumidores)."""
+    local = root / "scripts" / "py" / name
+    return str(local if local.is_file() else _HERE / name)
+
+
+MD_LINT = "markdownlint"
+MD_CONFIG = ".markdownlint.json"
+MD_TARGETS = ("doc/**/*.md", "README.md")
+
+
+def _markdownlint() -> Tuple[str, ...]:
+    if shutil.which(f"{MD_LINT}-cli2"):
+        return (f"{MD_LINT}-cli2", *MD_TARGETS)
+    if shutil.which(MD_LINT):
+        return (MD_LINT, "--config", MD_CONFIG, *MD_TARGETS)
+    return ()
+
+
+def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
+    raw = aecb_config.get(key, None, root)
+    if isinstance(raw, list):
+        cmd = tuple(str(x).strip() for x in raw if str(x).strip())
+    elif isinstance(raw, str) and raw.strip():
+        cmd = tuple(shlex.split(raw.strip(), posix=(sys.platform != "win32")))
+    else:
+        return ()
+    if not cmd:
+        return ()
+    import hook_safety  # noqa: PLC0415
+
+    if hook_safety.deny_reason(" ".join(cmd)):
+        return (PY, "-c", "import sys; print('comando bloqueado por seguridad'); sys.exit(1)")
+    return cmd
+
+
+def default_steps(root: Path) -> List[Step]:
+    tests = [d for d in ("scripts/py/tests", "aecb-llm/scripts/py/tests", "aecb-secdev/scripts/py/tests",
+                        "scripts/ps1/tests", "scripts/sh/tests") if (root / d).is_dir()]
+    steps = [
+        Step(MD_LINT, _markdownlint(), needs=(MD_CONFIG,)),
+        Step("pytest", (PY, "-m", "pytest", "-q", "-rs", *tests), fast=False, needs=tuple(tests[:1])),
+        Step("workspace_audit", (PY, _script(root, "workspace_audit.py"), "--skip-sonar", "--skip-security"),
+             needs=("scripts/py/workspace_audit.py",)),
+        Step("sonar", (PY, _script(root, "sonar_audit.py")), needs=("scripts/py/sonar_audit.py",)),
+        Step("security", (PY, _plugin_script(root, "security_audit.py"), "--root", str(root)),
+             needs=(_plugin_script(root, "security_audit.py"),)),
+        Step("supply_chain", (PY, _plugin_script(root, "supply_chain_audit.py"), "--repo", str(root)),
+             needs=(_plugin_script(root, "supply_chain_audit.py"),)),
+        Step("sast", (PY, _plugin_script(root, "sast_adapters.py"), "--repo", str(root)),
+             needs=(_plugin_script(root, "sast_adapters.py"),)),
+        Step("security_governance", (PY, _plugin_script(root, "security_governance.py"), "check", "--repo", str(root)),
+             needs=(_plugin_script(root, "security_governance.py"),)),
+        Step("arch", (PY, _plugin_script(root, "arch_fitness.py"), "--repo", str(root)),
+             needs=(_plugin_script(root, "arch_fitness.py"),)),
+        Step("e2e", _configured_cmd(root, "ci.e2e_cmd"), fast=False),
+        Step("mutation", (PY, _plugin_script(root, "mutation_gate.py"), "--repo", str(root)), fast=False,
+             needs=(_plugin_script(root, "mutation_gate.py"),)),
+        Step("templates", (PY, _script(root, "doc_templates.py"), "check"), needs=("scripts/py/doc_templates.py",)),
+        Step("mirror", (PY, _script(root, "sync_harness.py"), "--check"), needs=("scripts/py/sync_harness.py",)),
+        Step("parity", (PY, _script(root, "audit_plugin_parity.py")), needs=("scripts/py/audit_plugin_parity.py",)),
+    ]
+    return steps
+
+
+def configured_steps(root: Path) -> List[Step]:
+    """``ci.steps`` del proyecto (lista de comandos) o los pasos por defecto."""
+    raw = aecb_config.get("ci.steps", None, root)
+    if not isinstance(raw, list) or not raw:
+        return default_steps(root)
+    return [Step(f"step-{i + 1}", tuple(shlex.split(str(cmd)))) for i, cmd in enumerate(raw)]
+
+
+def _skip_reason(step: Step, root: Path) -> str:
+    if not step.argv:
+        return "herramienta no instalada"
+    missing = [n for n in step.needs if not (root / n).exists()]
+    if missing:
+        return f"falta {missing[0]}"
+    if step.name == "pytest" and subprocess.call([PY, "-c", "import pytest"], stdout=subprocess.DEVNULL,  # noqa: S603
+                                                 stderr=subprocess.DEVNULL) != 0:
+        return "pytest no instalado"
+    return ""
+
+
+Runner = Callable[[Sequence[str], Path], int]
+
+
+def _default_runner(argv: Sequence[str], cwd: Path) -> int:
+    return subprocess.call(list(argv), cwd=str(cwd))  # noqa: S603 - comandos del propio repo
+
+
+def _required_tools(root: Path) -> frozenset:
+    """Herramientas cuya ausencia es FAIL (enforce + fail_closed_on_missing)."""
+    try:
+        policy = security_policy.load_policy(root).policy
+    except (OSError, ValueError):
+        return frozenset()
+    return frozenset(policy.all_required_tools()) if policy.fail_closed else frozenset()
+
+
+def _missing_status(step: Step, reason: str, required: frozenset) -> str:
+    tool = step.argv[0] if step.argv else step.name
+    if step.name in required or Path(str(tool)).name in required:
+        return f"{STATUS_FAIL} ({reason}; obligatoria por la política)"
+    return f"{STATUS_SKIP} ({reason})"
+
+
+def _status(code: int) -> str:
+    if code == 0:
+        return STATUS_OK
+    return STATUS_DEGRADED if code == EXIT_DEGRADED else STATUS_FAIL
+
+
+def run_steps(steps: Sequence[Step], root: Path, fast: bool = False, only: Sequence[str] = (),
+              runner: Runner = _default_runner,
+              required: Optional[frozenset] = None,
+              include_e2e: bool = False) -> List[Tuple[str, str, float]]:
+    results: List[Tuple[str, str, float]] = []
+    needed = _required_tools(root) if required is None else required
+    for step in steps:
+        skip_fast = fast and not step.fast and not (include_e2e and step.name == "e2e")
+        if (only and step.name not in only) or skip_fast:
+            continue
+        reason = _skip_reason(step, root)
+        if reason:
+            results.append((step.name, _missing_status(step, reason, needed), 0.0))
+            continue
+        started = time.monotonic()
+        code = runner(step.argv, root)
+        results.append((step.name, _status(code), time.monotonic() - started))
+    return results
+
+
+# --------------------------------------------------------------------------- Actions opcionales
+
+def templates_dir(root: Path) -> Path:
+    local = root / TEMPLATES_REL
+    return local if local.is_dir() else _HERE.parent.parent / TEMPLATES_REL
+
+
+def template_files(root: Path) -> List[Path]:
+    folder = templates_dir(root)
+    return sorted(folder.glob("*.yml")) if folder.is_dir() else []
+
+
+def active_templates(root: Path) -> List[Path]:
+    folder = root / WORKFLOWS_REL
+    if not folder.is_dir():
+        return []
+    return sorted(p for p in folder.glob("*.yml") if TEMPLATE_MARKER in p.read_text(encoding=ENCODING, errors="replace"))
+
+
+def actions_on(root: Path) -> List[Path]:
+    target = root / WORKFLOWS_REL
+    target.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for template in template_files(root):
+        dest = target / template.name
+        if dest.exists() and TEMPLATE_MARKER not in dest.read_text(encoding=ENCODING, errors="replace"):
+            continue  # nunca pisar un workflow propio del repo
+        dest.write_text(template.read_text(encoding=ENCODING), encoding=ENCODING)
+        copied.append(dest)
+    return copied
+
+
+def actions_off(root: Path) -> List[Path]:
+    removed = active_templates(root)
+    for path in removed:
+        path.unlink()
+    return removed
+
+
+def _cmd_run(args: argparse.Namespace, root: Path) -> int:
+    only = tuple(x for x in (args.only or "").split(",") if x)
+    results = run_steps(configured_steps(root), root, args.fast, only, include_e2e=getattr(args, "e2e", False))
+    failed = [name for name, status, _ in results if status.startswith(STATUS_FAIL)]
+    for name, status, seconds in results:
+        print(f"[ci-local] {status:<8} {name}" + (f" ({seconds:.1f} s)" if seconds else ""))
+    print(f"[ci-local] {'FALLA: ' + ', '.join(failed) if failed else 'Todo en verde.'}")
+    return 1 if failed else 0
+
+
+def _cmd_list(_args: argparse.Namespace, root: Path) -> int:
+    for step in configured_steps(root):
+        print(f"{step.name}: {' '.join(step.argv) or '(sin herramienta)'}")
+    return 0
+
+
+def _cmd_actions(args: argparse.Namespace, root: Path) -> int:
+    if args.state == "on":
+        changed = actions_on(root)
+        print(f"[ci-local] Actions activadas: {', '.join(p.name for p in changed) or 'ninguna'}. "
+              "En un repo privado gastan minutos de pago.")
+    elif args.state == "off":
+        changed = actions_off(root)
+        print(f"[ci-local] Actions quitadas: {', '.join(p.name for p in changed) or 'ninguna'}.")
+    else:
+        active = active_templates(root)
+        print(f"[ci-local] Actions {'activas: ' + ', '.join(p.name for p in active) if active else 'apagadas'}.")
+    return 0
+
+
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="CI local de aecb (pre-push).")
+    parser.add_argument("--repo", type=Path, default=None)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p_run = sub.add_parser("run", help="Ejecuta las comprobaciones.")
+    p_run.add_argument("--fast", action="store_true", help="Sin la suite de tests.")
+    p_run.add_argument("--e2e", action="store_true", help="Incluye la compuerta E2E aunque se use --fast.")
+    p_run.add_argument("--only", default="", help="Pasos separados por comas.")
+    sub.add_parser("list", help="Muestra los pasos.")
+    p_act = sub.add_parser("actions", help="Plantillas opcionales de GitHub Actions.")
+    p_act.add_argument("state", choices=("status", "on", "off"), nargs="?", default="status")
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding=ENCODING)
+    args = parse_args(argv)
+    root = repo_root(args.repo)
+    if os.environ.get("AECB_CI_SKIP") == "1" and args.command == "run":
+        print("[ci-local] AECB_CI_SKIP=1: comprobaciones omitidas.")
+        return 0
+    handler = {"run": _cmd_run, "list": _cmd_list, "actions": _cmd_actions}[args.command]
+    return handler(args, root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

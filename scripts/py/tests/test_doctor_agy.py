@@ -38,14 +38,14 @@ def _write(path: Path, text: str) -> None:
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
     _write(root / "harnesses.json", (Path(__file__).resolve().parents[3] / "harnesses.json").read_text(encoding="utf-8"))
-    _write(root / "antigravity" / "plugin.json", '{"name": "antigravity", "version": "1.0.0"}')
-    _write(root / "claude" / ".claude-plugin" / "plugin.json", '{"name": "claude", "version": "1.0.0"}')
+    _write(root / "aecb-agy" / "plugin.json", '{"name": "aecb-agy", "version": "1.0.0"}')
+    _write(root / "aecb-cc" / ".claude-plugin" / "plugin.json", '{"name": "aecb-cc", "version": "1.0.0"}')
     for name in ("s1", "extra"):
         _write(root / "skills" / name / "SKILL.md", SKILL.format(name=name))
-    _write(root / "antigravity" / "skills" / "aecb-doctor" / "SKILL.md", SKILL.format(name="aecb-doctor"))
+    _write(root / "aecb-agy" / "skills" / "aecb-doctor" / "SKILL.md", SKILL.format(name="aecb-doctor"))
     _write(root / "agents" / "a1.md", AGENT.format(name="a1"))
     _write(root / "rules" / "AGENTS.md", "# Reglas Tier 1\n")
-    _write(root / "antigravity" / "hooks.json", json.dumps(HOOKS))
+    _write(root / "aecb-agy" / "hooks.json", json.dumps(HOOKS))
     _write(root / "scripts" / "sh" / "aecb-sync.sh", "case x in\n  generic)\n    SKILLS=(s1 missing)\n    AGENTS=(a1.md)\n    ;;\nesac\n")
     return root
 
@@ -53,13 +53,13 @@ def repo(tmp_path: Path) -> Path:
 @pytest.fixture
 def plugin(tmp_path: Path, repo: Path) -> Path:
     """Instalación sana de la fase generic, con su manifiesto y el script del hook dentro del plugin."""
-    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "antigravity"
+    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb-agy"
     shutil.copytree(repo / "skills" / "s1", dest / "skills" / "s1")
-    shutil.copytree(repo / "antigravity" / "skills" / "aecb-doctor", dest / "skills" / "aecb-doctor")
+    shutil.copytree(repo / "aecb-agy" / "skills" / "aecb-doctor", dest / "skills" / "aecb-doctor")
     _write(dest / "agents" / "a1.md", (repo / "agents" / "a1.md").read_text(encoding="utf-8"))
     _write(dest / "rules" / "AGENTS.md", (repo / "rules" / "AGENTS.md").read_text(encoding="utf-8"))
     for rel in ("plugin.json", "hooks.json"):
-        _write(dest / rel, (repo / "antigravity" / rel).read_text(encoding="utf-8"))
+        _write(dest / rel, (repo / "aecb-agy" / rel).read_text(encoding="utf-8"))
     _write(dest / "scripts" / "check.py", "print('ok')\n")
     (dest / ".data").mkdir()
     im.write_manifest(dest, im.InstallManifest("agy", "generic", "1.0.0", "abc1234def", "2026-11-20T00:00:00+00:00", str(repo)))
@@ -123,7 +123,7 @@ def test_bad_manifest_and_missing_rules(tmp_path: Path, repo: Path, plugin: Path
 
 def test_rules_drift_and_version_mismatch_warn(tmp_path: Path, repo: Path, plugin: Path):
     (plugin / "rules" / "AGENTS.md").write_text("# Reglas antiguas\n", encoding="utf-8")
-    (repo / "antigravity" / "plugin.json").write_text('{"name": "antigravity", "version": "2.0.0"}', encoding="utf-8")
+    (repo / "aecb-agy" / "plugin.json").write_text('{"name": "aecb-agy", "version": "2.0.0"}', encoding="utf-8")
     (plugin / im.MANIFEST_FILE).unlink()
     ctx = _ctx(tmp_path, plugin, repo)
     rules = _run(ctx, "DOC-05")

@@ -2,8 +2,8 @@
 """
 /aecb-doctor: diagnóstico de la instalación de aecb en Google Antigravity / Gemini (aecb_doctor.py).
 
-Revisa el plugin global (~/.gemini/config/plugins/antigravity), el repo aecb de origen
-y el proyecto actual con el catálogo común DOC-01..DOC-19 de doctor_core.py,
+Revisa el plugin global (~/.gemini/config/plugins/aecb-agy), el repo aecb de origen
+y el proyecto actual con el catálogo común DOC-01..DOC-20 de doctor_core.py,
 el mismo que usa /aecb-doctor en Claude Code (paridad 1:1).
 
 Solo lectura por defecto. Con --fix propone arreglos seguros y los aplica tras
@@ -34,10 +34,10 @@ if _SCRIPT_DIR not in sys.path:
 import doctor_core as core  # noqa: E402
 from install_manifest import InstallManifest, drift_problems, read_manifest  # noqa: E402
 
-TARGET_NAME = "aecb (Antigravity)"
-PLUGIN_NAME = "antigravity"
+TARGET_NAME = "aecb-agy (Antigravity)"
+PLUGIN_NAME = "aecb-agy"
 DIR_HARNESS = PLUGIN_NAME
-RUNTIME_BINARY = PLUGIN_NAME
+RUNTIME_BINARY = "antigravity"
 DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
 DIR_RULES = "rules"
@@ -162,7 +162,7 @@ def _repo_version(repo_root: Optional[Path]) -> str:
 def _ecc_version(repo_root: Optional[Path]) -> str:
     if repo_root is None:
         return ""
-    data = core.load_json_dict(repo_root / "claude" / ".claude-plugin" / FILE_PLUGIN_JSON) or {}
+    data = core.load_json_dict(repo_root / "aecb-cc" / ".claude-plugin" / FILE_PLUGIN_JSON) or {}
     return str(data.get(KEY_VERSION, ""))
 
 
@@ -480,7 +480,7 @@ git_hooks_installed = core.git_hooks_installed  # common dir y core.hooksPath: v
 def check_repo(ctx: AgyContext) -> core.CheckResult:
     if ctx.repo_root is None:
         return core.result("DOC-14", core.STATUS_SKIP, MSG_NO_REPO)
-    if not (ctx.repo_root / "claude").is_dir():
+    if not (ctx.repo_root / "aecb-cc").is_dir():
         return core.result("DOC-14", core.STATUS_SKIP, f"{ctx.repo_root} no es el repo aecb: la paridad solo se comprueba allí.")
     from audit_plugin_parity import audit_parity  # import tardío: solo existe en el repo
     parity = audit_parity(ctx.repo_root)
@@ -545,6 +545,11 @@ def check_legacy(ctx: AgyContext) -> core.CheckResult:
     return core.check_legacy(ctx.project_dir, ctx.home)
 
 
+def check_addons(ctx: AgyContext) -> core.CheckResult:
+    """DOC-20: addons opcionales instalados (aecb-llm, aecb-secdev...)."""
+    return core.check_addons(ctx.repo_root, harness_id="agy", home=ctx.home)
+
+
 REGISTRY: Dict[str, core.CheckFunc] = {
     "DOC-01": check_runtime,
     "DOC-02": check_plugin_installed,
@@ -565,6 +570,7 @@ REGISTRY: Dict[str, core.CheckFunc] = {
     "DOC-17": check_external_config,
     "DOC-18": check_security_policy,
     "DOC-19": check_legacy,
+    "DOC-20": check_addons,
 }
 
 

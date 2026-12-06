@@ -161,3 +161,17 @@ def test_cli_json(tmp_path: Path, capsys) -> None:
     code = sca.main(["--repo", str(root), "--json"])
     out = json.loads(capsys.readouterr().out)
     assert code == sca.EXIT_FAIL and out["exit"] == 1 and out["findings"][0]["control"] == sca.C_IMAGE
+
+
+def test_cve_waiver_without_vex_fails_when_policy_requires_vex(tmp_path: Path) -> None:
+    header = ("| id | control_or_cve | justification | risk | compensating_control | owner | approver "
+              "| review_date | expiry_date | remediation_plan |\n|---|---|---|---|---|---|---|---|---|---|\n")
+    row = "| EX-9 | CVE-2026-9999 | waiting upstream | Alto | network acl | dev | sec | 2026-11-01 | 2999-01-01 | upgrade |\n"
+    root = _repo(
+        tmp_path,
+        {"doc/00-governance/security/EXCEPTIONS.md": header + row},
+        {"mode": "enforce", "governance": {"require_vex_or_reachability_for_waiver": True}},
+    )
+    _loaded, findings = _audit(root)
+    assert any(f.control == sca.C_EXCEPTIONS and f.status == sca.STATUS_FAIL and "VEX" in f.message for f in findings)
+    assert sca.exit_code(findings) == sca.EXIT_FAIL

@@ -213,8 +213,8 @@ def optimize_skills(root_dir: Path) -> int:
 MAX_DESCRIPTION = 200
 CATALOG_GLOBS = (
     "skills/*/SKILL.md", "agents/*.md",
-    "claude/commands/*.md", "claude/packs/*/commands/*.md",
-    "claude/packs/*/skills/*/SKILL.md", "claude/packs/*/agents/*.md",
+    "aecb-cc/commands/*.md", "aecb-cc/packs/*/commands/*.md",
+    "aecb-cc/packs/*/skills/*/SKILL.md", "aecb-cc/packs/*/agents/*.md",
 )
 _DESCRIPTION_RE = re.compile(r"^description:\s*(.+)$", re.MULTILINE)
 
