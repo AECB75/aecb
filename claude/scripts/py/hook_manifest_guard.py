@@ -56,6 +56,10 @@ _REQUIREMENTS = re.compile(r"requirements.*\.txt$")
 _COMPOSE = re.compile(r"(docker-)?compose.*\.ya?ml$")
 K_DOCKERFILE = "dockerfile"
 K_COMPOSE = "compose"
+K_FEATURE_LIST = "feature_list"
+FILE_FEATURE_LIST = "feature_list.json"
+ASK_AGY = "force_ask"
+ONE_LINE_MAX = 160
 _SECRET_RULES = ("SEC-AGENTSHIELD-MCP-SECRET", "SEC-AGENTSHIELD-BASE-URL")
 
 
@@ -63,6 +67,8 @@ def kind_of(path: str) -> str:
     """Qué comprobador aplica a la ruta, o "" si no es un fichero vigilado."""
     norm = path.replace("\\", "/")
     name = norm.rsplit("/", 1)[-1].lower()
+    if name == FILE_FEATURE_LIST:
+        return K_FEATURE_LIST
     if "/.github/workflows/" in f"/{norm}" and name.endswith((".yml", ".yaml")):
         return "workflow"
     if name.startswith(("dockerfile", "containerfile")):
@@ -152,17 +158,47 @@ def extract(payload: Dict[str, Any], fmt: str) -> Tuple[str, str]:
     return path, "\n".join(texts)
 
 
+def _feature_list_text(payload: Dict[str, Any], fmt: str, fallback: str) -> str:
+    if fmt == FMT_AGY:
+        args = (payload.get("toolCall") or {}).get("args") or {}
+        if isinstance(args, dict) and isinstance(args.get("CodeContent"), str):
+            return args["CodeContent"]
+    return fallback
+
+
+def _guard_feature_list(payload: Dict[str, Any], path: str, text: str, root: Path, fmt: str) -> Optional[Tuple[str, str]]:
+    import feature_list as fl  # noqa: PLC0415
+    import session_gate  # noqa: PLC0415
+    import workflow_mode  # noqa: PLC0415
+
+    target = Path(path) if Path(path).is_absolute() else (root / path)
+    old_text = target.read_text(encoding=ENCODING, errors="replace") if target.is_file() else ""
+    violations = fl.detect_tampering(old_text, _feature_list_text(payload, fmt, text))
+    if not violations:
+        return None
+    strict = workflow_mode.is_auto(root) or session_gate.has_active_epic(root)
+    verdict = DENY if strict else (ASK_AGY if fmt == FMT_AGY else ASK)
+    reason = f"{PREFIX} {violations[0]}"
+    if len(reason) > ONE_LINE_MAX:
+        reason = reason[: ONE_LINE_MAX - 3].rstrip() + "..."
+    return verdict, reason
+
+
 def guard(payload: Dict[str, Any], fmt: str, agent: str) -> Optional[Tuple[str, str]]:
     """Punto de entrada del despachador (sin cargar nada si el fichero no está vigilado)."""
     path, text = extract(payload, fmt)
-    if not path or not text or not kind_of(path):
+    kind = kind_of(path) if path and text else ""
+    if not kind:
         return None
     import security_policy as sp  # noqa: PLC0415,F811 - carga perezosa
     import hook_supply_guard  # noqa: PLC0415 - comparte la raíz del proyecto
 
     root = hook_supply_guard.project_root(payload)
-    policy = sp.load_policy(root).policy
-    decision = decide(findings_for(path, text, policy), policy)
+    if kind == K_FEATURE_LIST:
+        decision = _guard_feature_list(payload, path, text, root, fmt)
+    else:
+        policy = sp.load_policy(root).policy
+        decision = decide(findings_for(path, text, policy), policy)
     if decision:
         import security_events  # noqa: PLC0415
 

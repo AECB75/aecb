@@ -148,6 +148,25 @@
             "type": "command",
             "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/stack_detect.py\" --hook --format agy",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/session_init.py\" --hook --format agy",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "aecb-session-gate": {
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/session_gate.py\" --hook --format agy",
+            "timeout": 5
           }
         ]
       }
