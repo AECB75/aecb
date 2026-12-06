@@ -100,6 +100,23 @@ def _markdownlint() -> Tuple[str, ...]:
     return ()
 
 
+def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
+    raw = aecb_config.get(key, None, root)
+    if isinstance(raw, list):
+        cmd = tuple(str(x).strip() for x in raw if str(x).strip())
+    elif isinstance(raw, str) and raw.strip():
+        cmd = tuple(shlex.split(raw.strip(), posix=(sys.platform != "win32")))
+    else:
+        return ()
+    if not cmd:
+        return ()
+    import hook_safety  # noqa: PLC0415
+
+    if hook_safety.deny_reason(" ".join(cmd)):
+        return (PY, "-c", "import sys; print('comando bloqueado por seguridad'); sys.exit(1)")
+    return cmd
+
+
 def default_steps(root: Path) -> List[Step]:
     tests = [d for d in ("scripts/py/tests", "llm/scripts/py/tests", "scripts/ps1/tests", "scripts/sh/tests") if (root / d).is_dir()]
     steps = [
@@ -114,6 +131,11 @@ def default_steps(root: Path) -> List[Step]:
              needs=(_plugin_script(root, "supply_chain_audit.py"),)),
         Step("sast", (PY, _plugin_script(root, "sast_adapters.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "sast_adapters.py"),)),
+        Step("arch", (PY, _plugin_script(root, "arch_fitness.py"), "--repo", str(root)),
+             needs=(_plugin_script(root, "arch_fitness.py"),)),
+        Step("e2e", _configured_cmd(root, "ci.e2e_cmd"), fast=False),
+        Step("mutation", (PY, _plugin_script(root, "mutation_gate.py"), "--repo", str(root)), fast=False,
+             needs=(_plugin_script(root, "mutation_gate.py"),)),
         Step("templates", (PY, _script(root, "doc_templates.py"), "check"), needs=("scripts/py/doc_templates.py",)),
         Step("mirror", (PY, _script(root, "sync_harness.py"), "--check"), needs=("scripts/py/sync_harness.py",)),
         Step("parity", (PY, _script(root, "audit_plugin_parity.py")), needs=("scripts/py/audit_plugin_parity.py",)),
@@ -172,11 +194,13 @@ def _status(code: int) -> str:
 
 def run_steps(steps: Sequence[Step], root: Path, fast: bool = False, only: Sequence[str] = (),
               runner: Runner = _default_runner,
-              required: Optional[frozenset] = None) -> List[Tuple[str, str, float]]:
+              required: Optional[frozenset] = None,
+              include_e2e: bool = False) -> List[Tuple[str, str, float]]:
     results: List[Tuple[str, str, float]] = []
     needed = _required_tools(root) if required is None else required
     for step in steps:
-        if (only and step.name not in only) or (fast and not step.fast):
+        skip_fast = fast and not step.fast and not (include_e2e and step.name == "e2e")
+        if (only and step.name not in only) or skip_fast:
             continue
         reason = _skip_reason(step, root)
         if reason:
@@ -229,7 +253,7 @@ def actions_off(root: Path) -> List[Path]:
 
 def _cmd_run(args: argparse.Namespace, root: Path) -> int:
     only = tuple(x for x in (args.only or "").split(",") if x)
-    results = run_steps(configured_steps(root), root, args.fast, only)
+    results = run_steps(configured_steps(root), root, args.fast, only, include_e2e=getattr(args, "e2e", False))
     failed = [name for name, status, _ in results if status.startswith(STATUS_FAIL)]
     for name, status, seconds in results:
         print(f"[ci-local] {status:<8} {name}" + (f" ({seconds:.1f} s)" if seconds else ""))
@@ -263,6 +287,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     sub = parser.add_subparsers(dest="command", required=True)
     p_run = sub.add_parser("run", help="Ejecuta las comprobaciones.")
     p_run.add_argument("--fast", action="store_true", help="Sin la suite de tests.")
+    p_run.add_argument("--e2e", action="store_true", help="Incluye la compuerta E2E aunque se use --fast.")
     p_run.add_argument("--only", default="", help="Pasos separados por comas.")
     sub.add_parser("list", help="Muestra los pasos.")
     p_act = sub.add_parser("actions", help="Plantillas opcionales de GitHub Actions.")

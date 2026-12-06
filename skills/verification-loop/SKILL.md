@@ -133,6 +133,10 @@ Review each changed file for:
 - Missing error handling
 - Potential edge cases
 
+### Approved Fixtures
+
+When tests rely on golden/approved outputs (`approved_fixtures/` or `*.approved.*`), treat them as human-owned contracts: never overwrite an approved fixture without explicit human review (`AECB_APPROVE_FIXTURES=1`).
+
 ## Output Format
 
 After running all phases, produce a verification report:

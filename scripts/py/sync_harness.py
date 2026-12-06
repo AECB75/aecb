@@ -104,6 +104,8 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "feature_list.py",
     "session_init.py",
     "session_gate.py",
+    "mutation_gate.py",
+    "arch_fitness.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.

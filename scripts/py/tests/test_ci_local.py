@@ -153,3 +153,22 @@ def test_security_scripts_resolve_from_plugin_in_consumer_repo(tmp_path: Path) -
     assert ci_local._skip_reason(steps["supply_chain"], root) == ""
     assert Path(steps["security"].argv[1]) == ci_local._HERE / "security_audit.py"
     assert steps["security"].argv[2:] == ("--root", str(root))  # audita el repo, no el plugin
+
+
+def test_e2e_arch_and_mutation_gates_in_default_steps(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    (root / ".governance").mkdir()
+    (root / ".governance" / "aecb.json").write_text(
+        json.dumps({
+            "ci": {"e2e_cmd": [sys.executable, "-c", "print('e2e pass')"]},
+            "quality_gates": {"arch_cmd": [sys.executable, "-c", "print('arch pass')"]},
+        }),
+        encoding="utf-8",
+    )
+    steps = ci_local.configured_steps(root)
+    names = {s.name for s in steps}
+    assert {"arch", "e2e", "mutation"} <= names
+    res_fast = {n: s for n, s, _ in ci_local.run_steps(steps, root, fast=True, only=("arch", "e2e"), include_e2e=True)}
+    assert res_fast["arch"] == ci_local.STATUS_OK
+    assert res_fast["e2e"] == ci_local.STATUS_OK
+
