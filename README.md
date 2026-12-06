@@ -190,21 +190,31 @@ bash scripts/sh/aecb-sync.sh --repo /ruta/a/mi-repo --auto   # sin declaración:
 
 ---
 
-## 4. Estructura Consolidada de Scripts (`scripts/{py,ps1,sh}/tests/`)
+## 5. Estructura Consolidada de Scripts (`scripts/{py,ps1,sh}/tests/`)
 
-Toda la automatización del ecosistema reside en tres motores multi-runtime con suites `pytest` dedicadas (`602` tests en `scripts/py/tests/`) y **paridad manual 1-a-1** (cualquier flujo es ejecutable desde terminal sin depender del plugin):
+Toda la automatización del ecosistema reside en tres motores multi-runtime con suites `pytest` dedicadas (`1,110` tests pasando en `scripts/py/tests/`, `llm/scripts/py/tests/` y `scripts/sh/tests/`) y **paridad manual 1-a-1** (cualquier flujo es ejecutable desde terminal sin depender del plugin):
 
-- **[`scripts/py/`](scripts/py/)**: Motores Python 3 stdlib pura (`docs_map.py`, `new_lifecycle_task.py`, `self_improve.py`, `instinct_manager.py`, `workspace_audit.py`, `sonar_audit.py`, `security_audit.py`, `audit_plugin_parity.py`, `map_docs.py`, `archive_todo.py`, `sync_ideas_todo.py`, `format_commit.py`, `validate_branch.py`, `generate_postmortem.py`, `aecb_config.py`, `aecb_private.py`, `aecb_llm_locate.py`, `aecb_llm_private_guard.py`) y pruebas en `scripts/py/tests/`. El conector LLM vive en el addon opcional [`llm/`](llm/) y pruebas en `scripts/py/tests/`.
+- **[`scripts/py/`](scripts/py/)**: Motores Python 3 stdlib pura (`ci_local.py`, `docs_map.py`, `new_lifecycle_task.py`, `self_improve.py`, `instinct_manager.py`, `workspace_audit.py`, `sonar_audit.py`, `security_audit.py`, `audit_plugin_parity.py`, `map_docs.py`, `archive_todo.py`, `sync_ideas_todo.py`, `format_commit.py`, `validate_branch.py`, `generate_postmortem.py`, `aecb_config.py`, `aecb_private.py`, `hook_manifest_guard.py`, `aecb_llm_locate.py`, `aecb_llm_private_guard.py`) y pruebas en `scripts/py/tests/`. El conector LLM vive en el addon opcional [`llm/`](llm/) con pruebas en `llm/scripts/py/tests/`.
+  - **Madurez Harness Engineering (Bloques A–D, [`REQ_aecb_harness_engineering_maturity.md`](doc/06-backlog/plans/REQ_aecb_harness_engineering_maturity.md))**:
+    - *Bloque A (Ciclo de sesión cerrado)*: [`feature_list.py`](scripts/py/feature_list.py), [`session_init.py`](scripts/py/session_init.py), [`session_gate.py`](scripts/py/session_gate.py) (`.agents/feature_list.json` + `.agents/progress.md` en `SessionStart`/`Stop`).
+    - *Bloque B (Behaviour & Architecture Fitness)*: [`mutation_gate.py`](scripts/py/mutation_gate.py), [`arch_fitness.py`](scripts/py/arch_fitness.py), pasos `arch`/`e2e`/`mutation` en `ci_local.py` y guarda de *approved fixtures*.
+    - *Bloque C (Guides, Runtime & GC)*: [`codemod_gate.py`](scripts/py/codemod_gate.py), [`runtime_probe.py`](scripts/py/runtime_probe.py) (`ENV_ONLY_KEYS` `runtime.*`, redacción y tope `<= 4 KB`) y [`drift_gc.py`](scripts/py/drift_gc.py) (`.agents/gc-report.json` vía `execute_sweep.py --gc`).
+    - *Bloque D (Loops autónomos y DAG)*: [`autonomous_loop.py`](scripts/py/autonomous_loop.py) (runner acotado con *circuit breaker*) y [`task_graph.py`](scripts/py/task_graph.py) (DAG multi-agente con *fan-out* en worktrees y *fan-in* verificado).
 - **[`scripts/ps1/`](scripts/ps1/)**: Wrappers nativos para Windows PowerShell 7 (`aecb complete-task-pr`, `aecb new-lifecycle-task`, `aecb workspace-audit`, `aecb self-improve`, `aecb-sync.ps1`, `lint-markdown.ps1`, `aecb map-docs`, etc.) y pruebas en `scripts/ps1/tests/`.
 - **[`scripts/sh/`](scripts/sh/)**: Wrappers POSIX con finales de línea `LF (\n)` estrictos para Linux/WSL y pruebas en `scripts/sh/tests/`.
 
 ### Comandos Frecuentes de Verificación y Ciclo de Vida
 
-```powershell
-# Ejecutar suite completa de tests multi-runtime (Python, PowerShell y Shell)
-python -m pytest scripts/py/tests scripts/ps1/tests scripts/sh/tests -q
+```bash
+# Ejecutar suite completa de tests multi-runtime (Python, addon llm y Shell)
+pytest scripts/py/tests llm/scripts/py/tests scripts/sh/tests -q
 
-# Auditoría integral de higiene, presupuesto de tokens, SonarQube Rating A y AgentShield
+# Verificación local integral (lint, pytest, arquitectura, E2E, mutación, SonarQube A, paridad)
+python3 scripts/py/ci_local.py run
+```
+
+```powershell
+# Auditoría integral de higiene, presupuesto de tokens, SonarQube Rating A y seguridad
 pwsh -NoProfile -File scripts/ps1/aecb.ps1 workspace-audit --clean
 
 # Auditoría de paridad multi-harness (antigravity <-> claude)
@@ -243,4 +253,4 @@ La documentación sigue el estándar **`/doc` v2** gobernado por [`.governance/d
 - 🔄 **[`doc/03-domain-and-flows/`](doc/03-domain-and-flows/)**: Flujos de dominio y diagramas PlantUML / BPMN2.
 - ⚙️ **[`doc/04-operations/`](doc/04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Runbooks operativos (incluyendo [`MANUAL_aecb_llm.md`](doc/04-operations/runbooks/MANUAL_aecb_llm.md)) y guías de configuración.
 - 🩺 **[`doc/05-post-mortems/`](doc/05-post-mortems/PM_fix_aecb_sync_repo_default_install_20261203_215415.md)**: Autopsias SRE 5-Whys (*blameless*).
-- 📋 **[`doc/06-backlog/TODO.md`](doc/06-backlog/TODO.md)**: Backlog activo, [`IDEAS.md`](doc/06-backlog/IDEAS.md), planes `REQ_*.md` y archivo histórico `doc/06-backlog/done/`.
+- 📋 **[`doc/06-backlog/TODO.md`](doc/06-backlog/TODO.md)**: Backlog activo, [`IDEAS.md`](doc/06-backlog/IDEAS.md), planes [`REQ_aecb_harness_engineering_maturity.md`](doc/06-backlog/plans/REQ_aecb_harness_engineering_maturity.md) y archivo histórico `doc/06-backlog/done/`.
