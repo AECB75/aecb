@@ -195,3 +195,36 @@ def test_audit_parity_counts_agents(mock_repo_structure: Path):
     result = audit_parity(mock_repo_structure)
     assert result.agents_count == 1
     assert result.claude_agents_count == 1
+
+
+def test_audit_parity_counts_packs_skills_and_agents(mock_repo_structure: Path):
+    pack = mock_repo_structure / "aecb-cc" / "packs" / "go"
+    (pack / "skills" / "golang-patterns").mkdir(parents=True)
+    (pack / "skills" / "golang-patterns" / "SKILL.md").write_text("# Go\n" + SKELETON, encoding="utf-8")
+    (pack / "agents").mkdir(parents=True)
+    (pack / "agents" / "go-reviewer.md").write_text("# Go\n" + SKELETON, encoding="utf-8")
+    result = audit_parity(mock_repo_structure)
+    assert result.claude_skills_count == 2
+    assert result.claude_agents_count == 2
+
+
+def test_audit_parity_detects_addon_mirror_drift(mock_repo_structure: Path):
+    (mock_repo_structure / "scripts" / "py").mkdir(parents=True, exist_ok=True)
+    (mock_repo_structure / "scripts" / "py" / "aecb_config.py").write_text("# v2\n", encoding="utf-8")
+    (mock_repo_structure / "scripts" / "py" / "aecb_private.py").write_text("# p1\n", encoding="utf-8")
+    addon_py = mock_repo_structure / "aecb-llm" / "scripts" / "py"
+    addon_py.mkdir(parents=True)
+    (addon_py / "aecb_config.py").write_text("# v1\n", encoding="utf-8")
+    (addon_py / "aecb_private.py").write_text("# p1\n", encoding="utf-8")
+    result = audit_parity(mock_repo_structure)
+    assert result.is_valid is False
+    assert any("addons" in d.lower() and "desincronizado" in d.lower() for d in result.discrepancies)
+
+
+def test_audit_parity_detects_legacy_root_dir_and_manifest_name(mock_repo_structure: Path):
+    (mock_repo_structure / "claude").mkdir()
+    (mock_repo_structure / "aecb-cc" / "package.json").write_text(json.dumps({"name": "claude"}), encoding="utf-8")
+    result = audit_parity(mock_repo_structure)
+    assert result.is_valid is False
+    assert any("Directorio heredado 'claude/'" in d for d in result.discrepancies)
+    assert any("aecb-cc/package.json" in d and "nombre heredado" in d for d in result.discrepancies)

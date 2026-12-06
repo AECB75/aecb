@@ -8,19 +8,19 @@ para Post-Mortems 5W con zero-overhead de tokens en reposo.
 from __future__ import annotations
 
 import argparse
-import json
+import importlib.util
 import logging
 import os
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 logger: logging.Logger = logging.getLogger("gemini-deep-ops")
 
 API_KEY_ENV_VAR: str = "GEMINI_API_KEY"
-DEFAULT_MODEL: str = "gemini-1.5-flash"
+DEFAULT_MODEL: str = "gemini-2.5-flash"
 KEY_API_CONFIGURED: str = "api_key_configured"
 
 
@@ -33,12 +33,19 @@ class DeepOpsReport:
     raw_details: str = ""
 
 
+def _sdk_available() -> bool:
+    try:
+        return importlib.util.find_spec("google.genai") is not None
+    except ModuleNotFoundError:
+        return False
+
+
 def get_ops_status() -> Dict[str, Any]:
     """Retorna el estado de disponibilidad del motor de Gemini Deep Ops."""
     api_key = os.environ.get(API_KEY_ENV_VAR, "").strip()
     return {
         KEY_API_CONFIGURED: bool(api_key),
-        "sdk_available": True,
+        "sdk_available": _sdk_available(),
         "default_model": DEFAULT_MODEL,
     }
 
@@ -81,7 +88,6 @@ def _heuristic_log_analysis(content: str) -> DeepOpsReport:
 
 def analyze_log(
     log_path: Path,
-    prompt: Optional[str] = None,
     mock: bool = False,
 ) -> DeepOpsReport:
     """Analiza un volcado de log generando un diagnóstico estructurado."""
@@ -156,7 +162,6 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     # analyze-log
     p_log = subparsers.add_parser("analyze-log", help="Analiza un volcado de logs.")
     p_log.add_argument("--file", type=Path, required=True, help="Ruta al archivo de log.")
-    p_log.add_argument("--prompt", type=str, default=None, help="Prompt o directriz específica.")
     p_log.add_argument("--mock", action="store_true", help="Fuerza análisis heurístico offline.")
 
     # postmortem
@@ -182,7 +187,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     if args.subcommand == "analyze-log":
-        report = analyze_log(args.file, args.prompt, args.mock)
+        report = analyze_log(args.file, args.mock)
         logger.info("\n=== REPORTE DE ANÁLISIS DE LOGS ===")
         logger.info("Estado:        %s", "ÉXITO" if report.is_success else "FALLIDO")
         logger.info("Severidad:     %s", report.severity)

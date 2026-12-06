@@ -142,18 +142,18 @@ def sanitize_text(text: str, forbidden_terms: Iterable[str]) -> str:
 
 
 def render_catalog_block(snap: LiveSnapshot) -> str:
-    """Bloque vivo del catálogo antigravity <-> claude calculado desde disco."""
+    """Bloque vivo del catálogo aecb-agy <-> aecb-cc calculado desde disco."""
     cat = snap.catalog
     packs_label = ", ".join(f"`{p}`" for p in cat.ecc_packs) if cat.ecc_packs else NONE_LABEL
     agy_hooks = ", ".join(f"`{e}`" for e in cat.agy_hook_events) or NONE_LABEL
     ecc_hooks = ", ".join(f"`{e}`" for e in cat.ecc_hook_events) or NONE_LABEL
     lines = [
         MARKER_CATALOG_START,
-        f"> Última sincronización de catálogo: `{snap.generated_at}` | `aecb` `{snap.version}` ↔ `claude` `{snap.ecc_version}`",
+        f"> Última sincronización de catálogo: `{snap.generated_at}` | `aecb-agy` `{snap.version}` ↔ `aecb-cc` `{snap.ecc_version}` (+ addons `aecb-llm`, `aecb-secdev`)",
         "",
-        "| Pieza | `aecb` (Antigravity) | `claude` (Claude Code) |",
+        "| Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |",
         "| :--- | :--- | :--- |",
-        f"| Skills | {cat.agy_skills} en `skills/` | {cat.ecc_skills} en núcleo (`generic`); packs opcionales: {packs_label} |",
+        f"| Skills | {cat.agy_skills} en `skills/` | {cat.ecc_skills} en núcleo (`generic`); packs opcionales `aecb-<perfil>`: {packs_label} |",
         f"| Subagentes | {cat.agy_agents} en `agents/` | {cat.ecc_agents} en núcleo (`generic`); resto distribuido en `packs/` |",
         "| Comandos slash | Equivalentes por skill (sin `commands/`) | " + f"{cat.ecc_commands} en `aecb-cc/commands/` |",
         f"| Reglas Tier 1 | `rules/AGENTS.md` ({cat.rules_bytes:,} bytes, ~{cat.rules_tokens:,} tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |",
@@ -164,7 +164,7 @@ def render_catalog_block(snap: LiveSnapshot) -> str:
 
 
 def render_traceability_block() -> str:
-    """Tabla de trazabilidad arquitectónica desde Two-Tier (ADR-0001) hasta ADR-0007 y v6.0.0."""
+    """Tabla de trazabilidad arquitectónica desde Two-Tier (ADR-0001) hasta ADR-0009 y v6.0.0."""
     lines = [
         MARKER_TRACE_START,
         f"Origen documentado ({ORIGIN_DATE}: {ORIGIN_LINEAGE}):",
@@ -177,9 +177,12 @@ def render_traceability_block() -> str:
         "| [**ADR-0004**](02-adr/ADR_aecb_0004_stack_profiles_declared_by_consumer_repo.md) | 2026-11-21 | **Supera Nivel 2 de ADR-0001**: perfiles de stack declarados por el repo consumidor; plugin 100 % agnóstico. |",
         "| [**ADR-0005**](02-adr/ADR_aecb_0005_shared_backlog_multi_harness.md) | 2026-11-21 | **Backlog compartido**: `TODO.md` + estado en `.git/aecb-backlog/` y relevo entre agentes. |",
         "| [**ADR-0006**](02-adr/ADR_aecb_0006_agent_worktrees.md) | 2026-11-22 | **Worktrees fijos**: `<repo>-antigravity` y `<repo>-claude` con guarda PreToolUse y reciclado post-merge. |",
-        "| `v5.0.0`–`v5.2.0` | 2026-11-25 | Motor único de hooks, LLM local (hoy addon `llm`), telemetría [`session_token_monitor`](04-operations/runbooks/MANUAL_session_token_telemetry.md) y [`aecb_ui`](04-operations/runbooks/MANUAL_ui.md). |",
+        "| `v5.0.0`–`v5.2.0` | 2026-11-25 | Motor único de hooks, LLM local (hoy addon `aecb-llm`), telemetría [`session_token_monitor`](04-operations/runbooks/MANUAL_session_token_telemetry.md) y [`aecb_ui`](04-operations/runbooks/MANUAL_ui.md). |",
         "| [**ADR-0007**](02-adr/ADR_aecb_0007_rename_and_harness_registry.md) · `v6.0.0` | 2026-12-03 | **Rename a `aecb`**: raíz genérica, `aecb-<harness>` por harness, registro `harnesses.json`, `/aecb-doctor --harness` y migración `aecb_migrate.py`. |",
-        "| [**ADR-0008**](02-adr/ADR_aecb_0008_aecb_llm_connector.md) | 2026-12-04 | **Conector LLM `llm`**: addon opcional con endpoint `/v1`, conector local y remoto y proxy MCP apagado por defecto. |",
+        "| [**ADR-0008**](02-adr/ADR_aecb_0008_aecb_llm_connector.md) | 2026-12-04 | **Conector LLM `aecb-llm`**: addon opcional con endpoint `/v1`, conector local y remoto y proxy MCP apagado por defecto. |",
+        "| `v6.0.0` (`#198`–`#200`) | 2026-12-04 | **Autonomía y coste**: auto-escaneo de stack (`stack_detect.py`), automejora orientada a coste/rendimiento y modos de operación `auto`/`manual`. |",
+        "| `v6.0.0` (`#205`–`#207` + Bloque D) | 2026-12-06 | **Madurez Harness Engineering (12/12)** ([`PLAN_aecb_harness_engineering_maturity.md`](06-backlog/plans/PLAN_aecb_harness_engineering_maturity.md)): Bloques A (`feature_list`, `session_init`, `session_gate`), B (`mutation_gate`, `arch_fitness`, E2E y fixtures), C (`codemod_gate`, `runtime_probe`, `drift_gc`) y D (`autonomous_loop`, `task_graph`). |",
+        "| [**ADR-0009**](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md) · `v6.0.0` | 2026-12-06 | **Renombrado canónico `aecb-*` + `aecb-secdev`** ([`PLAN_aecb_req_secure_dev_plugin.md`](06-backlog/plans/PLAN_aecb_req_secure_dev_plugin.md)): `aecb-agy`, `aecb-cc` (+ 7 packs `aecb-<perfil>`), `aecb-llm` (MCP `aecb-llm`), nuevo addon autónomo `aecb-secdev/` (6 skills, 3 agentes RO, 6 módulos stdlib `$0`, 5 plantillas), `DOC-20`, OWASP 2025 y cierre de Idea 4. |",
         MARKER_TRACE_END,
     ]
     return "\n".join(lines)
@@ -252,9 +255,9 @@ def render_live_telemetry_page(snap: LiveSnapshot, forbidden_terms: Sequence[str
     lines = [
         "# Telemetría Viva y Memoria de Sesiones | `aecb`",
         "",
-        f"> **Versión**: `{snap.version}` (`claude` `{snap.ecc_version}`) | **Backlog activo**: {snap.backlog.open_tasks} abiertas, {snap.backlog.active_claims} reclamadas",
+        f"> **Versión**: `{snap.version}` (`aecb-cc` `{snap.ecc_version}`) | **Backlog activo**: {snap.backlog.open_tasks} abiertas, {snap.backlog.active_claims} reclamadas",
         "",
-        "## 1. Catálogo en vivo (`aecb` ↔ `claude`)",
+        "## 1. Catálogo en vivo (`aecb-agy` ↔ `aecb-cc`)",
         "",
         render_catalog_block(snap),
         "",

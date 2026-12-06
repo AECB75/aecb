@@ -46,7 +46,7 @@ MCP_CONFIG_NAMES = ("mcp_config.json", ".mcp.json", "/mcp.json")
 EXCLUDED_DIRS = {
     ".git", ".gemini", ".antigravity", ".vscode", "node_modules",
     "target", "dist", ".angular", "bin", "obj", "__pycache__",
-    ".pytest_cache", ".venv", "venv", "scratch", "brain", "claude", "aecb",
+    ".pytest_cache", ".venv", "venv", "scratch", "brain", "packs",
 }
 
 SECRET_PATTERNS = [

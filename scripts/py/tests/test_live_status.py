@@ -150,7 +150,8 @@ def test_sync_updates_status_md_and_live_page_idempotently(sample_repo: Path, sa
 
     assert ls.MARKER_CATALOG_START in status_text and ls.MARKER_CATALOG_END in status_text
     assert ls.MARKER_TELEMETRY_START in status_text and ls.MARKER_TELEMETRY_END in status_text
-    assert "ADR-0001" in status_text and "ADR-0004" in status_text
+    assert "ADR-0001" in status_text and "ADR-0004" in status_text and "ADR-0009" in status_text
+    assert "`aecb-agy`" in status_text and "`aecb-cc`" in status_text
     # DOC-17: doc/STATUS.md (versionado) no publica IDs locales de sesión; LIVE_TELEMETRY.md sí
     assert "sess-agy-2" not in status_text and "claude-sess-1" not in status_text
     assert "| #1 |" in status_text
@@ -163,8 +164,9 @@ def test_sync_updates_status_md_and_live_page_idempotently(sample_repo: Path, sa
     assert "secret-client" not in live_text.lower()
     assert "c:\\workspace" not in live_text.lower()
 
-    # Check pasa en verde tras sync
+    # Check pasa en verde tras sync (tanto `check` como `sync --check`)
     assert ls.check_status_doc(sample_repo) == []
+    assert ls.main(["sync", "--check", "--repo", str(sample_repo)]) == 0
 
     # Idempotencia al volver a sincronizar
     ls.sync_live_pages(sample_repo, home=sample_home, write_status=True)

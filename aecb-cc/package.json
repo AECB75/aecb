@@ -1,16 +1,15 @@
 {
-  "name": "claude",
-  "displayName": "Anything Everything Can Believe for Claude Code (claude)",
+  "name": "aecb-cc",
+  "displayName": "Anything Everything Can Believe for Claude Code (aecb-cc)",
   "version": "6.0.0",
-  "description": "Anything Everything Can Believe (claude) distribution tailored for Claude Code, hooks, slash commands, and multi-agent parity with aecb.",
+  "description": "Anything Everything Can Believe (aecb-cc) distribution tailored for Claude Code, hooks, slash commands, and multi-agent parity with aecb-agy.",
   "license": "MIT",
   "scripts": {
-    "test": "echo \"claude (Claude Code) distribution ready.\""
+    "test": "echo \"aecb-cc (Claude Code) distribution ready.\""
   },
   "keywords": [
     "aecb",
-    "claude",
-    "claude",
+    "aecb-cc",
     "claude-code",
     "agent-harness",
     "ai-coding"
