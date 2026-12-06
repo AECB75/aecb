@@ -159,3 +159,22 @@ def test_feature_list_guard_asks_in_manual_and_denies_in_auto(tmp_path: Path, mo
     claude_ok = {"cwd": str(root), "tool_name": "Write", "tool_input": {"file_path": str(target), "content": added}}
     assert _hook(claude_ok, "--format", "claude", "--agent", "claude") == {}
 
+
+def test_approved_fixtures_guard(tmp_path: Path, monkeypatch) -> None:
+    root = _repo(tmp_path)
+    fix = root / "tests" / "approved_fixtures" / "api.json"
+    fix.parent.mkdir(parents=True)
+    payload = {"cwd": str(root), "tool_name": "Write", "tool_input": {"file_path": str(fix), "content": "{}"}}
+
+    monkeypatch.delenv("AECB_WORKFLOW_MODE", raising=False)
+    monkeypatch.delenv("AECB_EPIC_ACTIVE", raising=False)
+    monkeypatch.delenv("AECB_APPROVE_FIXTURES", raising=False)
+    assert _hook(payload, "--format", "claude", "--agent", "claude")["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+    monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
+    assert _hook(payload, "--format", "claude", "--agent", "claude")["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+    monkeypatch.setenv("AECB_APPROVE_FIXTURES", "1")
+    assert _hook(payload, "--format", "claude", "--agent", "claude") == {}
+
+

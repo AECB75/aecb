@@ -30,6 +30,7 @@ Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -57,7 +58,10 @@ _COMPOSE = re.compile(r"(docker-)?compose.*\.ya?ml$")
 K_DOCKERFILE = "dockerfile"
 K_COMPOSE = "compose"
 K_FEATURE_LIST = "feature_list"
+K_APPROVED_FIXTURE = "approved_fixture"
 FILE_FEATURE_LIST = "feature_list.json"
+ENV_APPROVE_FIXTURES = "AECB_APPROVE_FIXTURES"
+CONFIG_APPROVED_FIXTURES = "quality_gates.approved_fixtures"
 ASK_AGY = "force_ask"
 ONE_LINE_MAX = 160
 _SECRET_RULES = ("SEC-AGENTSHIELD-MCP-SECRET", "SEC-AGENTSHIELD-BASE-URL")
@@ -184,18 +188,56 @@ def _guard_feature_list(payload: Dict[str, Any], path: str, text: str, root: Pat
     return verdict, reason
 
 
+def _is_approved_fixture(path: str, root: Path) -> bool:
+    norm = "/" + path.replace("\\", "/").lower()
+    leaf = norm.rsplit("/", 1)[-1]
+    if "/approved_fixtures/" in norm or "/approved-fixtures/" in norm or ".approved." in leaf:
+        return True
+    try:
+        import aecb_config  # noqa: PLC0415
+        import aecb_private  # noqa: PLC0415
+
+        raw = aecb_config.load(root).get(CONFIG_APPROVED_FIXTURES)
+        if isinstance(raw, list) and raw:
+            globs = tuple(str(g) for g in raw if str(g).strip())
+            return aecb_private.is_private(path, globs, root.resolve())
+    except (OSError, ValueError):
+        return False
+    return False
+
+
+def _guard_approved_fixture(path: str, root: Path, policy: sp.SecurityPolicy, fmt: str) -> Optional[Tuple[str, str]]:
+    import session_gate  # noqa: PLC0415
+    import workflow_mode  # noqa: PLC0415
+
+    if os.environ.get(ENV_APPROVE_FIXTURES, "").strip().lower() in ("1", "true", "yes", "si"):
+        return None
+    strict = policy.enforcing or workflow_mode.is_auto(root) or session_gate.has_active_epic(root)
+    verdict = DENY if strict else (ASK_AGY if fmt == FMT_AGY else ASK)
+    reason = f"{PREFIX} Fixture aprobado protegido ({Path(path).name}); usa {ENV_APPROVE_FIXTURES}=1 tras revisar."
+    if len(reason) > ONE_LINE_MAX:
+        reason = reason[: ONE_LINE_MAX - 3].rstrip() + "..."
+    return verdict, reason
+
+
 def guard(payload: Dict[str, Any], fmt: str, agent: str) -> Optional[Tuple[str, str]]:
     """Punto de entrada del despachador (sin cargar nada si el fichero no está vigilado)."""
     path, text = extract(payload, fmt)
-    kind = kind_of(path) if path and text else ""
-    if not kind:
+    if not path:
         return None
     import security_policy as sp  # noqa: PLC0415,F811 - carga perezosa
     import hook_supply_guard  # noqa: PLC0415 - comparte la raíz del proyecto
 
     root = hook_supply_guard.project_root(payload)
+    kind = kind_of(path) if text else ""
+    is_fixture = not kind and _is_approved_fixture(path, root)
+    if not kind and not is_fixture:
+        return None
     if kind == K_FEATURE_LIST:
         decision = _guard_feature_list(payload, path, text, root, fmt)
+    elif is_fixture:
+        policy = sp.load_policy(root).policy
+        decision = _guard_approved_fixture(path, root, policy, fmt)
     else:
         policy = sp.load_policy(root).policy
         decision = decide(findings_for(path, text, policy), policy)
