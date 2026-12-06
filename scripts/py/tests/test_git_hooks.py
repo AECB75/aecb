@@ -8,6 +8,12 @@ import sys
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+_SCRIPTS_PY_DIR = REPO_ROOT / "scripts" / "py"
+if str(_SCRIPTS_PY_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_PY_DIR))
+
+import doctor_core  # noqa: E402
+
 HOOKS_DIR = REPO_ROOT / "scripts" / "py" / "hooks"
 SCRIPTS_PS1_DIR = REPO_ROOT / "scripts" / "ps1"
 SCRIPTS_SH_DIR = REPO_ROOT / "scripts" / "sh"
@@ -91,7 +97,8 @@ def test_sh_installer_works_from_worktree(tmp_path):
     """#210: desde un worktree (.git es un fichero) instala en el common dir del checkout principal."""
     import shutil
     import pytest
-    if shutil.which("git") is None or shutil.which("sh") is None:
+    sh = doctor_core.posix_shell("sh")
+    if shutil.which("git") is None or sh is None:
         pytest.skip("necesita git y sh")
     main = tmp_path / "aecb"
     (main / "scripts" / "sh").mkdir(parents=True)
@@ -103,7 +110,7 @@ def test_sh_installer_works_from_worktree(tmp_path):
     subprocess.run([*git, "-C", str(main), "commit", "-q", "--no-verify", "-m", "init"], check=True, timeout=30)
     worktree = tmp_path / "aecb-claude"
     subprocess.run([*git, "-C", str(main), "worktree", "add", "-q", "--detach", str(worktree)], check=True, timeout=30)
-    proc = subprocess.run(["sh", str(worktree / "scripts" / "sh" / "install-git-hooks.sh")],
+    proc = subprocess.run([sh, str(worktree / "scripts" / "sh" / "install-git-hooks.sh")],
                           capture_output=True, text=True, timeout=30)
     assert proc.returncode == 0, proc.stderr
     for name in ("pre-commit", "commit-msg", "pre-push"):

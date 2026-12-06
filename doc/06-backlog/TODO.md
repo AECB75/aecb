@@ -15,13 +15,6 @@
 
 > Remediación integral P0–P3 derivada de la auditoría solo lectura sobre `origin/main @ 4380896` (post-PR #212): desbloqueo de `ci_local.py`, cierre de bypasses en guardas y wrappers multi-OS, paridad real `aecb-agy` ↔ `aecb-cc` ↔ `aecb-llm` ↔ `aecb-secdev`, eliminación de código muerto/duplicado, optimización de tests/endpoints y sincronización documental.
 
-- [ ] **[P1/P3] Eliminar bloqueo DNS `127.0.0.2` (~50 s) en `test_aecb_llm_http.py` y dar fidelidad real a `ci_local.py`**
-  <!-- aecb-task: id=audit-p1-http-dns-ci-accuracy deps=audit-p0-consumer-refs-context epic=auditoria-integral-2026-12-06 issue=219 -->
-  - **Motivación**: `test_aecb_llm_http.py` usa `HTTPServer(("127.0.0.2", 0))` y provoca `socket.getfqdn('127.0.0.2')` (~4.95 s x 10 tests = ~50 s en `pytest`); `test_doctor_agy.py` y `test_git_hooks.py` saltan en Windows pese a existir Git Bash; `skills/skill-comply/tests` (87 tests) queda fuera de `ci_local.py`; y `ci_local.py` reporta `OK` cuando pasos como `sast`/`arch`/`mutation` devuelven `SKIP` además de omitir fallback `npx` para `markdownlint`.
-  - **Criterios de aceptación**: Rama sugerida `perf/tests/http-dns-and-ci-accuracy`; tiempo de `pytest` reducido en >=45 s sin relajar aserciones de redirección cross-origin, tests POSIX ejecutándose con `posix_shell` en Windows, `skill-comply/tests` integrado y `ci_local.py` diferenciando `SKIP` real y validando `markdownlint`.
-  - **Paridad**: Ejecución fiel y homogénea en Windows 11 y Linux/macOS.
-  - **Artefactos**: `aecb-llm/scripts/py/tests/test_aecb_llm_http.py`, `scripts/py/tests/test_doctor_agy.py`, `scripts/py/tests/test_git_hooks.py`, `scripts/py/ci_local.py`, `scripts/py/tests/test_ci_local.py`.
-
 - [ ] **[P2] Actualizar exclusiones y paridad (`sonar`/`security`/`audit_plugin_parity`), eliminar código muerto y reparar `live_status_render.py`**
   <!-- aecb-task: id=audit-p2-parity-exclusions-dead-code deps=audit-p0-pretool-ask-bypasses,audit-p1-wrappers-install-wsl-tests,audit-p1-doctor-llm-latency epic=auditoria-integral-2026-12-06 issue=220 -->
   - **Motivación**: `sonar_audit.py` y `security_audit.py` excluyen carpetas antiguas (`claude`, `aecb`) en vez de `aecb-cc`; `audit_plugin_parity.py` no invoca `addon_compare()`, ignora `scripts/hooks/`, omite packs en conteos y solo vigila los nombres heredados del proyecto y del conector LLM anteriores en legado; `format_commit.py:32,278`, `backlog_issue_body.py:41`, `toggle_gemini_mcp.py:107`, `self_improve.py:816`, `gemini_deep_ops.py` y `workspace_audit.py:550` tienen bugs/código muerto; `aecb-cc/package.json` conserva `"name": "claude"` y `live_status_render.py` genera etiquetas antiguas en `STATUS.md`.

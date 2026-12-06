@@ -35,6 +35,7 @@ import argparse
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -59,6 +60,8 @@ STATUS_FAIL = "FAIL"
 STATUS_SKIP = "SKIP"
 STATUS_DEGRADED = "DEGRADED"
 EXIT_DEGRADED = 75
+EXIT_SKIP = 77
+_SKIP_LINE_RE = re.compile(r"^\[[^\]]+\]\s+SKIP(?:\b|:)")
 
 
 @dataclass(frozen=True)
@@ -93,10 +96,15 @@ MD_TARGETS = ("doc/**/*.md", "README.md")
 
 
 def _markdownlint() -> Tuple[str, ...]:
-    if shutil.which(f"{MD_LINT}-cli2"):
-        return (f"{MD_LINT}-cli2", *MD_TARGETS)
-    if shutil.which(MD_LINT):
-        return (MD_LINT, "--config", MD_CONFIG, *MD_TARGETS)
+    cli2 = shutil.which(f"{MD_LINT}-cli2")
+    if cli2:
+        return (cli2, *MD_TARGETS)
+    cli = shutil.which(MD_LINT)
+    if cli:
+        return (cli, "--config", MD_CONFIG, *MD_TARGETS)
+    npx = shutil.which("npx")
+    if npx:
+        return (npx, "--yes", f"{MD_LINT}-cli", "--config", MD_CONFIG, *MD_TARGETS)
     return ()
 
 
@@ -119,7 +127,7 @@ def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
 
 def default_steps(root: Path) -> List[Step]:
     tests = [d for d in ("scripts/py/tests", "aecb-llm/scripts/py/tests", "aecb-secdev/scripts/py/tests",
-                        "scripts/ps1/tests", "scripts/sh/tests") if (root / d).is_dir()]
+                         "skills/skill-comply/tests", "scripts/ps1/tests", "scripts/sh/tests") if (root / d).is_dir()]
     steps = [
         Step(MD_LINT, _markdownlint(), needs=(MD_CONFIG,)),
         Step("pytest", (PY, "-m", "pytest", "-q", "-rs", *tests), fast=False, needs=tuple(tests[:1])),
@@ -169,8 +177,24 @@ def _skip_reason(step: Step, root: Path) -> str:
 Runner = Callable[[Sequence[str], Path], int]
 
 
+def _is_skip_output(output: str) -> bool:
+    lines = [line.strip() for line in (output or "").splitlines() if line.strip()]
+    return bool(lines) and all(_SKIP_LINE_RE.match(line) for line in lines)
+
+
 def _default_runner(argv: Sequence[str], cwd: Path) -> int:
-    return subprocess.call(list(argv), cwd=str(cwd))  # noqa: S603 - comandos del propio repo
+    env = {**os.environ, "PYTHONIOENCODING": ENCODING}
+    proc = subprocess.run(  # noqa: S603 - comandos del propio repo
+        list(argv), cwd=str(cwd), capture_output=True, text=True,
+        encoding=ENCODING, errors="replace", env=env, check=False,
+    )
+    if proc.stdout:
+        sys.stdout.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    if proc.returncode == 0 and _is_skip_output(proc.stdout):
+        return EXIT_SKIP
+    return proc.returncode
 
 
 def _required_tools(root: Path) -> frozenset:
@@ -192,6 +216,8 @@ def _missing_status(step: Step, reason: str, required: frozenset) -> str:
 def _status(code: int) -> str:
     if code == 0:
         return STATUS_OK
+    if code == EXIT_SKIP:
+        return STATUS_SKIP
     return STATUS_DEGRADED if code == EXIT_DEGRADED else STATUS_FAIL
 
 

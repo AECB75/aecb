@@ -6,6 +6,7 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
+import socketserver
 import sys
 import threading
 from typing import Any, Dict, Iterator, List, Tuple
@@ -64,9 +65,19 @@ class _Recorder(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps({"echo": json.loads(body)}).encode())
 
 
+class _FastHTTPServer(HTTPServer):
+    """Evita socket.getfqdn() en server_bind() (bloqueo DNS ~5 s en Windows con 127.0.0.2)."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
+
 def _serve(host: str) -> Tuple[HTTPServer, type]:
     handler = type("Handler", (_Recorder,), {"seen": [], "redirect_to": ""})
-    server = HTTPServer((host, 0), handler)
+    server = _FastHTTPServer((host, 0), handler)
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
     return server, handler
 
@@ -78,7 +89,9 @@ def servers() -> Iterator[Tuple[str, type, str, type]]:
     yield (f"http://127.0.0.1:{first.server_port}", first_handler,
            f"http://127.0.0.2:{second.server_port}", second_handler)
     first.shutdown()
+    first.server_close()
     second.shutdown()
+    second.server_close()
 
 
 def test_url_problem_accepts_http_and_https_with_host() -> None:

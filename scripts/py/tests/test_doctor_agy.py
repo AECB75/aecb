@@ -281,14 +281,18 @@ def test_read_only_without_fix(tmp_path: Path, repo: Path, plugin: Path, capsys)
     assert before == {p: p.stat().st_mtime_ns for p in plugin.rglob("*")}
 
 
-@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="necesita bash POSIX")
+_BASH = core.posix_shell("bash")
+
+
+@pytest.mark.skipif(_BASH is None, reason="necesita bash POSIX")
 def test_real_generic_install_from_this_repo(tmp_path: Path):
     """Integración: aecb-sync.sh instala la fase generic del repo real y el doctor la valida."""
     dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb"
-    subprocess.run(["bash", str(_REPO_ROOT / "scripts" / "sh" / "aecb-sync.sh"), "generic", str(dest)],
+    subprocess.run([_BASH, str(_REPO_ROOT / "scripts" / "sh" / "aecb-sync.sh"), "generic", str(dest)],
                    check=True, capture_output=True, timeout=120)
     manifest = im.read_manifest(dest)
-    assert manifest is not None and manifest.profile == "generic" and manifest.source_repo == str(_REPO_ROOT)
+    assert manifest is not None and manifest.profile == "generic"
+    assert Path(manifest.source_repo).resolve() == _REPO_ROOT.resolve()
     ctx = _ctx(tmp_path, dest)
     for cid in ("DOC-02", "DOC-03", "DOC-05", "DOC-06", "DOC-07", "DOC-08"):
         result = doc.REGISTRY[cid](ctx)
