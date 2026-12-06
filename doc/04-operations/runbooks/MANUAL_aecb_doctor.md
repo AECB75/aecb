@@ -1,18 +1,18 @@
 # Manual del Doctor: `/aecb-doctor`
 
-> **Versión**: `6.0.0` | **Fecha**: 2026-12-03
+> **Versión**: `6.0.0` | **Fecha**: 2026-12-06
 
 ---
 
 ## 1. Qué Es
 
-Un solo comando de diagnóstico para todos los harnesses, con el **mismo catálogo de 19 checks** (`DOC-01` a `DOC-19`).
+Un solo comando de diagnóstico para todos los harnesses, con el **mismo catálogo de 20 checks** (`DOC-01` a `DOC-20`).
 El punto de entrada [`aecb_doctor.py`](../../../scripts/py/aecb_doctor.py) elige la implementación de cada harness:
 
 | Harness | Punto de entrada | Implementación |
 | :--- | :--- | :--- |
-| Antigravity / Gemini (`agy`) | Skill [`aecb-doctor`](../../../antigravity/skills/aecb-doctor/SKILL.md) | [`scripts/py/doctor_agy.py`](../../../scripts/py/doctor_agy.py) |
-| Claude Code (`claude`) | Comando [`/aecb-doctor`](../../../claude/commands/aecb-doctor.md) | [`claude/scripts/py/doctor_claude.py`](../../../claude/scripts/py/doctor_claude.py) |
+| Antigravity / Gemini (`agy`) | Skill [`aecb-doctor`](../../../aecb-agy/skills/aecb-doctor/SKILL.md) | [`scripts/py/doctor_agy.py`](../../../scripts/py/doctor_agy.py) |
+| Claude Code (`claude`) | Comando [`/aecb-doctor`](../../../aecb-cc/commands/aecb-doctor.md) | [`aecb-cc/scripts/py/doctor_claude.py`](../../../aecb-cc/scripts/py/doctor_claude.py) |
 
 Sin `--harness`, revisa el harness en el que se ejecuta (Claude Code si hay `CLAUDE_PLUGIN_ROOT` o `CLAUDECODE`;
 si no, Antigravity). `--harness <id>` revisa ese harness y `--harness all` todos los de
@@ -61,12 +61,12 @@ Dentro de Claude Code basta con `/aecb-doctor` (o `/aecb-doctor --fix`).
 | ID | Check | `--harness agy` | `--harness claude` |
 | :- | :--- | :--- | :--- |
 | `DOC-01` | Runtime del harness | `antigravity` en el PATH (`SKIP` si no está) | `claude --version` |
-| `DOC-02` | Plugin instalado | Existe `~/.gemini/config/plugins/antigravity` | Marketplace registrado, plugin instalado y habilitado |
-| `DOC-03` | Manifiestos | `plugin.json` con `name: antigravity` | `plugin.json` y `marketplace.json` coherentes |
+| `DOC-02` | Plugin instalado | Existe `~/.gemini/config/plugins/aecb-agy` | Marketplace registrado, plugin `aecb-cc` instalado y habilitado |
+| `DOC-03` | Manifiestos | `plugin.json` con `name: aecb-agy` | `plugin.json` y `marketplace.json` coherentes (`aecb-cc`) |
 | `DOC-04` | Versión y manifiesto | `.aecb-install.json`, versión igual al repo y ficheros sin editar, borrar ni huérfanos | Lo mismo sobre la copia en caché |
 | `DOC-05` | Reglas Tier 1 | `rules/AGENTS.md` ≤ 24 KB / ≤ 16.000 tokens e igual al repo | Las reglas que inyecta `SessionStart` |
-| `DOC-06` | Skills y agentes | Frontmatter y recuento frente a la fase instalada | Frontmatter y recuento frente a `claude/` |
-| `DOC-07` | Deriva frente al repo | Contenido instalado frente al repo | Copia en caché frente a `claude/` |
+| `DOC-06` | Skills y agentes | Frontmatter y recuento frente a la fase instalada | Frontmatter y recuento frente a `aecb-cc/` |
+| `DOC-07` | Deriva frente al repo | Contenido instalado frente al repo | Copia en caché frente a `aecb-cc/` |
 | `DOC-08` | Puntos de entrada | Skill `aecb-doctor` instalada | Comandos con `description`, sin colisiones con otros plugins |
 | `DOC-09` | Destinos de los hooks | Intérpretes y scripts de `hooks.json` | Destinos `${CLAUDE_PLUGIN_ROOT}/...` |
 | `DOC-10` | Intérpretes | Python ≥ 3.10 y `pwsh` ≥ 7 | `bash` y un Python real ≥ 3.10 (no el alias de la Store) |
@@ -79,6 +79,7 @@ Dentro de Claude Code basta con `/aecb-doctor` (o `/aecb-doctor --fix`).
 | `DOC-17` | Configuración externa | Capas `AECB_*` / `.governance/aecb.json` / `env.json` válidas | Igual |
 | `DOC-18` | Política de seguridad | `.governance/aecb-security.json` válido | Igual |
 | `DOC-19` | Restos de la instalación anterior | Plan de [`aecb_migrate.py`](../../../scripts/py/aecb_migrate.py) vacío en el home y el proyecto; `--fix` lo aplica tras confirmar | Igual |
+| `DOC-20` | Addons opcionales (`aecb-*`) | Manifiestos, versión, `README.md`, `icon.png` y contenido de `aecb-llm` / `aecb-secdev` (`SKIP` si ausentes) | Igual |
 
 Los smoke tests usan una cadena que coincide con el patrón bloqueado; nunca se ejecuta un comando destructivo.
 

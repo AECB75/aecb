@@ -1,5 +1,5 @@
 {
-  "projects": ["aecb", "antigravity", "claude", "scripts", "doc", "docs", "infra", "all"],
+  "projects": ["aecb", "aecb-agy", "aecb-cc", "aecb-llm", "aecb-secdev", "scripts", "doc", "docs", "infra", "all"],
   "session": {
     "orchestrated": true,
     "default_model": "pro"

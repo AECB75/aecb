@@ -1,6 +1,0 @@
-{
-  "name": "llm",
-  "displayName": "llm: conector LLM opcional",
-  "version": "0.1.0",
-  "description": "Optional aecb addon: one MCP server (llm_status, llm_run) for an OpenAI-compatible endpoint, local or remote, with an optional MCP proxy that is off by default."
-}

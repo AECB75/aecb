@@ -14,13 +14,15 @@ activas: el presupuesto es 0 $ ([`MANUAL_ci_local.md`](04-operations/runbooks/MA
 | Paso de `ci_local.py` | Qué comprueba | Estado |
 | :--- | :--- | :---: |
 | `markdownlint` | `.markdownlint.json` en todo el repo | ✅ |
-| `pytest` | 602 tests de `scripts/py/tests/` | ✅ |
+| `pytest` | Suites unitarias (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/`) | ✅ |
 | `workspace_audit` | Presupuesto de reglas, `docs-map.json`, descripciones ≤ 200 caracteres, esqueleto de workflows, `consumer_refs` | ✅ |
 | `sonar` | Reglas locales tipo SonarQube (`S1192`, `S3776`, `S108`...) | ✅ |
 | `security` | Secretos e inyecciones de comandos | ✅ |
+| `sast` | Reglas locales vía `sast_adapters.py` | ✅ |
+| `security_governance` | Política `DOC-18` (`.governance/aecb-security.json`, `EXCEPTIONS.md`) | ✅ |
 | `templates` | Documentos generados desde la plantilla base | ✅ |
-| `mirror` | `claude` sin deriva respecto a la raíz (`sync_harness.py --check`) | ✅ |
-| `parity` | Paridad `aecb` ↔ `claude`: skills, agentes, hooks y esqueleto común (`audit_plugin_parity.py`) | ✅ |
+| `mirror` | `aecb-cc` sin deriva respecto a la raíz (`sync_harness.py --check`) | ✅ |
+| `parity` | Paridad `aecb-agy` ↔ `aecb-cc` y addons (`audit_plugin_parity.py`) | ✅ |
 
 ---
 
@@ -40,14 +42,14 @@ Detalle en [`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/M
 ## 3. Catálogo
 
 <!-- aecb-live-catalog:start -->
-> Última sincronización de catálogo: `2026-12-04T01:59:06Z` | `aecb` `6.0.0` ↔ `claude` `6.0.0`
+> Última sincronización de catálogo: `2026-12-06` | `aecb-agy` `6.0.0` ↔ `aecb-cc` `6.0.0` (+ addons `aecb-llm`, `aecb-secdev`)
 
-| Pieza | `aecb` (Antigravity) | `claude` (Claude Code) |
+| Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
-| Skills | 164 en `skills/` | 15 en núcleo (`generic`); packs opcionales: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
+| Skills | 164 en `skills/` | 15 en núcleo (`generic`); packs opcionales `aecb-<perfil>`: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
 | Subagentes | 47 en `agents/` | 12 en núcleo (`generic`); resto distribuido en `packs/` |
-| Comandos slash | Equivalentes por skill (sin `commands/`) | 27 en `claude/commands/` |
-| Reglas Tier 1 | `rules/AGENTS.md` (8,214 bytes, ~2,162 tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |
+| Comandos slash | Equivalentes por skill (sin `commands/`) | 27 en `aecb-cc/commands/` |
+| Reglas Tier 1 | `rules/AGENTS.md` (8,427 bytes, ~2,218 tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |
 | Hooks activos | `PostToolUse`, `PreToolUse`, `SessionStart`, `Stop` | `Notification`, `PostToolUse`, `PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop` |
 <!-- aecb-live-catalog:end -->
 
@@ -71,6 +73,7 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 | [**ADR-0008**](02-adr/ADR_aecb_0008_aecb_llm_connector.md) | 2026-12-04 | **Conector LLM `llm`**: addon opcional con endpoint `/v1`, conector local y remoto y proxy MCP apagado por defecto. |
 | `v6.0.0` (`#198`–`#200`) | 2026-12-04 | **Autonomía y coste**: auto-escaneo de stack (`stack_detect.py`), automejora orientada a coste/rendimiento y modos de operación `auto`/`manual`. |
 | `v6.0.0` (`#205`–`#207` + Bloque D) | 2026-12-06 | **Madurez Harness Engineering (12/12)** ([`PLAN_aecb_harness_engineering_maturity.md`](06-backlog/plans/PLAN_aecb_harness_engineering_maturity.md)): Bloques A (`feature_list`, `session_init`, `session_gate`), B (`mutation_gate`, `arch_fitness`, E2E y fixtures), C (`codemod_gate`, `runtime_probe`, `drift_gc`) y D (`autonomous_loop`, `task_graph`). |
+| [**ADR-0009**](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md) · `v6.0.0` | 2026-12-06 | **Renombrado canónico `aecb-*` + `aecb-secdev`** ([`PLAN_aecb_req_secure_dev_plugin.md`](06-backlog/plans/PLAN_aecb_req_secure_dev_plugin.md)): `aecb-agy`, `aecb-cc` (+ 7 packs `aecb-<perfil>`), `aecb-llm` (MCP `aecb-llm`), nuevo addon autónomo `aecb-secdev/` (6 skills, 3 agentes RO, 6 módulos stdlib `$0`, 5 plantillas), `DOC-20`, OWASP 2025 y cierre de Idea 4. |
 <!-- aecb-live-traceability:end -->
 
 ---

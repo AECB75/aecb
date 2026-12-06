@@ -1,7 +1,7 @@
 # Gobernanza y Uso del Conector LLM (`LLM_GOVERNANCE.md`)
 
 > **Versión**: `2.0.0` | **Ámbito**: addon opcional `llm`, registrado por `antigravity` (Antigravity) y `claude` (Claude Code)
-> **Motores**: [`aecb_llm.py`](../../llm/scripts/py/aecb_llm.py), [`aecb_llm_mcp.py`](../../llm/scripts/py/aecb_llm_mcp.py), [`aecb_llm_telemetry.py`](../../llm/scripts/py/aecb_llm_telemetry.py), [`aecb_llm_private_guard.py`](../../scripts/py/aecb_llm_private_guard.py)
+> **Motores**: [`aecb_llm.py`](../../aecb-llm/scripts/py/aecb_llm.py), [`aecb_llm_mcp.py`](../../aecb-llm/scripts/py/aecb_llm_mcp.py), [`aecb_llm_telemetry.py`](../../aecb-llm/scripts/py/aecb_llm_telemetry.py), [`aecb_llm_private_guard.py`](../../scripts/py/aecb_llm_private_guard.py)
 > **Decisión**: [ADR-0008](../02-adr/ADR_aecb_0008_aecb_llm_connector.md) | **Manual**: [`MANUAL_aecb_llm.md`](../04-operations/runbooks/MANUAL_aecb_llm.md)
 > **Diagrama**: [`DGRM_aecb_local_llm_telemetry_flow.mmd`](../01-architecture/dgrms/DGRM_aecb_local_llm_telemetry_flow.mmd)
 

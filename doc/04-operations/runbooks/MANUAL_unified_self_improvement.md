@@ -1,7 +1,7 @@
 # Runbook Operativo: Motor Unificado de Autodescubrimiento y Automejora (`self_improve.py`)
 
 > **Alcance**: `aecb` (*Anything Everything Can Believe*) y paridad `aecb` (*Claude Code*)  
-> **Módulos Canónicos**: [`scripts/py/self_improve.py`](../../../scripts/py/self_improve.py), [`scripts/py/instinct_manager.py`](../../../scripts/py/instinct_manager.py), [`antigravity/hooks.json`](../../../antigravity/hooks.json), [`skills/agent-self-evaluation/SKILL.md`](../../../skills/agent-self-evaluation/SKILL.md)
+> **Módulos Canónicos**: [`scripts/py/self_improve.py`](../../../scripts/py/self_improve.py), [`scripts/py/instinct_manager.py`](../../../scripts/py/instinct_manager.py), [`antigravity/hooks.json`](../../../aecb-agy/hooks.json), [`skills/agent-self-evaluation/SKILL.md`](../../../skills/agent-self-evaluation/SKILL.md)
 
 ---
 

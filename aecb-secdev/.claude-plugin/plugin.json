@@ -1,0 +1,21 @@
+{
+  "name": "aecb-secdev",
+  "version": "0.1.0",
+  "description": "Addon opcional agnóstico de desarrollo seguro SDLC para aecb: modelado de riesgo 3x3, OWASP 2025, triaje SAST/SCA/VEX, privacidad RGPD, logs de auditoría, HTTP pasivo y acta de salida con presupuesto 0 $.",
+  "author": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "homepage": "https://github.com/ACB75/aecb",
+  "repository": "https://github.com/ACB75/aecb",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "aecb",
+    "secdev",
+    "appsec",
+    "devsecops",
+    "privacy",
+    "owasp"
+  ]
+}

@@ -145,7 +145,7 @@ MIRRORED_FILES: Tuple[Tuple[str, str], ...] = tuple(
 # Addons con código propio que necesitan módulos genéricos de la raíz (sin depender de
 # los plugins de harness): se copian a <addon>/scripts/py/ y --check vigila la deriva.
 ADDON_MIRRORS: Dict[str, Tuple[str, ...]] = {
-    "llm": ("aecb_config.py", "aecb_private.py"),
+    "aecb-llm": ("aecb_config.py", "aecb_private.py"),
 }
 
 CORE_PROFILE = "generic"
@@ -154,13 +154,15 @@ PACK_SHARED = "shared"
 DIR_PACKS = "packs"
 DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
-PACK_PREFIX = "claude-"  # por defecto; cada harness declara el suyo en harnesses.json
+PACK_PREFIX = "aecb-"  # por defecto; cada harness declara el suyo en harnesses.json
 FILE_PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
 FILE_MARKETPLACE = ".claude-plugin/marketplace.json"
+FILE_ICON = ".claude-plugin/icon.png"
+FILE_README = "README.md"
 PY_DIR = Path("scripts", "py")
 PROFILES_SCRIPT = Path("scripts", "sh", "aecb-sync.sh")
 _PROFILE_BLOCK = re.compile(r"^\s*([a-z0-9-]+)\)\s*\n\s*SKILLS=\(([^)]*)\)\s*\n\s*AGENTS=\(([^)]*)\)", re.MULTILINE)
-MANIFEST_SHARED_KEYS = ("author", "homepage", "repository", "license")
+MANIFEST_SHARED_KEYS = ("author", "homepage", "repository", "license", "icon")
 
 Source = Union[Path, bytes]
 Catalog = Tuple[Set[str], Set[str]]
@@ -280,13 +282,17 @@ def _json_bytes(data: object) -> bytes:
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
+K_VERSION = "version"
+K_DESCRIPTION = "description"
+
+
 def pack_manifest(core: Dict[str, object], pack: str, prefix: str = PACK_PREFIX) -> Dict[str, object]:
     """plugin.json de un paquete: nombre propio, misma versión y autoría que el núcleo."""
     owner = str(core.get("name") or prefix.rstrip("-"))
     manifest: Dict[str, object] = {
         "name": f"{prefix}{pack}",
-        "version": core.get("version", "0.0.0"),
-        "description": f"Paquete opcional de {owner} con las skills y subagentes del perfil '{pack}'. Requiere {owner}.",
+        K_VERSION: core.get(K_VERSION, "0.0.0"),
+        K_DESCRIPTION: f"Paquete opcional de {owner} con las skills y subagentes del perfil '{pack}'. Requiere {owner}.",
     }
     manifest.update({k: core[k] for k in MANIFEST_SHARED_KEYS if k in core})
     return manifest
@@ -294,11 +300,21 @@ def pack_manifest(core: Dict[str, object], pack: str, prefix: str = PACK_PREFIX)
 
 def marketplace_with_packs(market: Dict[str, object], core: Dict[str, object], packs: Sequence[str],
                            prefix: str = PACK_PREFIX) -> Dict[str, object]:
-    """Conserva las entradas escritas a mano (núcleo) y regenera las de los paquetes."""
+    """Conserva (o reconstruye) la entrada del núcleo (source './') y regenera los packs sin campos inválidos."""
     entries = market.get("plugins", [])
-    plugins = [p for p in entries if isinstance(p, dict) and not str(p.get("name", "")).startswith(prefix)]
+    plugins = [p for p in entries if isinstance(p, dict) and str(p.get("source", "")) == "./"]
+    if not plugins and core.get("name"):
+        root_entry: Dict[str, object] = {
+            "name": core["name"],
+            K_VERSION: core.get(K_VERSION, "0.0.0"),
+            K_DESCRIPTION: core.get(K_DESCRIPTION, ""),
+        }
+        root_entry.update({k: core[k] for k in MANIFEST_SHARED_KEYS if k in core and k != "icon"})
+        root_entry.update({"source": "./", "category": "workflow", "strict": False})
+        plugins.append(root_entry)
     for pack in packs:
         entry = pack_manifest(core, pack, prefix)
+        entry.pop("icon", None)
         entry.update({"source": f"./{DIR_PACKS}/{pack}", "category": "workflow", "strict": False})
         plugins.append(entry)
     return {**market, "plugins": plugins}
@@ -331,14 +347,33 @@ def build_mapping(repo_root: Path, harness_id: str = DEFAULT_HARNESS) -> Tuple[D
     return mapping, managed_dirs
 
 
+def _pack_readme_bytes(core: Dict[str, object], pack: str, prefix: str) -> bytes:
+    """README autónomo mínimo (>= 40 palabras + comando de instalación) para validar el pack."""
+    owner = str(core.get("name") or prefix.rstrip("-"))
+    name = f"{prefix}{pack}"
+    text = (
+        f"# `{name}`\n\n"
+        f"Paquete opcional del ecosistema agnóstico **Anything Everything Can Believe (`aecb`)** "
+        f"con las habilidades especializadas, subagentes y flujos de trabajo del perfil `{pack}` para Claude Code. "
+        f"Requiere el núcleo `{owner}` instalado y mantiene la misma versión y licencia MIT que el plugin principal.\n\n"
+        f"```text\n/plugin install {name} --marketplace aecb\n```\n"
+    )
+    return text.encode("utf-8")
+
+
 def _add_pack_manifests(repo_root: Path, harness: harness_registry.Harness, stacks: Sequence[str],
                         mapping: Dict[str, Source]) -> None:
     if not stacks or not harness.pack_prefix:
         return
     target = harness.root(repo_root)
     core = _load_json(target / harness.manifest)
+    icon_src = target / FILE_ICON
     for pack in stacks:
-        mapping[f"{pack_root(pack)}{harness.manifest}"] = _json_bytes(pack_manifest(core, pack, harness.pack_prefix))
+        root_rel = pack_root(pack)
+        mapping[f"{root_rel}{harness.manifest}"] = _json_bytes(pack_manifest(core, pack, harness.pack_prefix))
+        mapping[f"{root_rel}{FILE_README}"] = _pack_readme_bytes(core, pack, harness.pack_prefix)
+        if icon_src.is_file():
+            mapping[f"{root_rel}{FILE_ICON}"] = icon_src
     market = _load_json(target / FILE_MARKETPLACE)
     if market:
         mapping[FILE_MARKETPLACE] = _json_bytes(marketplace_with_packs(market, core, stacks, harness.pack_prefix))

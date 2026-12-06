@@ -31,7 +31,7 @@ if [ "$PHASE" = "--repo" ]; then
   }
   exec "$py" "$SCRIPT_DIR/../py/repo_profiles.py" install ${PROFILE_FLAGS[@]+"${PROFILE_FLAGS[@]}"} --repo "$2"
 fi
-DEST_DIR="${2:-$HOME/.gemini/config/plugins/antigravity}"
+DEST_DIR="${2:-$HOME/.gemini/config/plugins/aecb-agy}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
@@ -132,13 +132,13 @@ for a in ${AGENTS[@]+"${AGENTS[@]}"}; do
   fi
 done
 
-# Skills propias del adaptador de Antigravity (antigravity/skills): van siempre, sea cual sea el perfil.
-if [ -d "$REPO_ROOT/antigravity/skills" ]; then
-  for d in "$REPO_ROOT/antigravity/skills/"*/; do
+# Skills propias del adaptador de Antigravity (aecb-agy/skills): van siempre, sea cual sea el perfil.
+if [ -d "$REPO_ROOT/aecb-agy/skills" ]; then
+  for d in "$REPO_ROOT/aecb-agy/skills/"*/; do
     s="$(basename "$d")"
     rm -rf "$TARGET_DIR/skills/$s"
     cp -R "$d" "$TARGET_DIR/skills/$s"
-    echo "[+] Skill del adaptador antigravity: $s"
+    echo "[+] Skill del adaptador aecb-agy: $s"
   done
 fi
 
@@ -146,12 +146,16 @@ if [ -d "$REPO_ROOT/rules" ]; then
   cp "$REPO_ROOT/rules/"*.md "$TARGET_DIR/rules/"
   echo "[+] Reglas sincronizadas -> $TARGET_DIR/rules/"
 fi
-if [ -f "$REPO_ROOT/antigravity/plugin.json" ]; then
-  cp "$REPO_ROOT/antigravity/plugin.json" "$TARGET_DIR/plugin.json"
+if [ -f "$REPO_ROOT/aecb-agy/plugin.json" ]; then
+  cp "$REPO_ROOT/aecb-agy/plugin.json" "$TARGET_DIR/plugin.json"
 fi
-if [ -f "$REPO_ROOT/antigravity/hooks.json" ]; then
-  # Los hooks llaman a los .py del plugin con ruta absoluta (como ${CLAUDE_PLUGIN_ROOT} en claude).
-  sed "s|\${AECB_PLUGIN_ROOT}|$DEST_DIR|g" "$REPO_ROOT/antigravity/hooks.json" > "$TARGET_DIR/hooks.json"
+if [ -d "$REPO_ROOT/aecb-agy/.claude-plugin" ]; then
+  mkdir -p "$TARGET_DIR/.claude-plugin"
+  cp -R "$REPO_ROOT/aecb-agy/.claude-plugin/"* "$TARGET_DIR/.claude-plugin/"
+fi
+if [ -f "$REPO_ROOT/aecb-agy/hooks.json" ]; then
+  # Los hooks llaman a los .py del plugin con ruta absoluta (como ${CLAUDE_PLUGIN_ROOT} en aecb-cc).
+  sed "s|\${AECB_PLUGIN_ROOT}|$DEST_DIR|g" "$REPO_ROOT/aecb-agy/hooks.json" > "$TARGET_DIR/hooks.json"
 fi
 
 mkdir -p "$TARGET_DIR/scripts/ps1" "$TARGET_DIR/scripts/sh" "$TARGET_DIR/scripts/py"

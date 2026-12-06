@@ -36,8 +36,11 @@ ENCODING = "utf-8"
 OLD_KEY = "local_model"
 NEW_KEY = "llm"
 OLD_SERVER = "aecb-local"
-NEW_SERVER = "llm"
+OLD_V1_SERVER = "llm"
+NEW_SERVER = "aecb-llm"
 OLD_SEGMENT = "local"
+OLD_V1_DIR = "llm"
+NEW_PLUGIN_DIR = "aecb-llm"
 DROPPED_KEYS = ("num_ctx",)
 KEY_MCP = "mcpServers"
 BACKUP_ROOT = Path(".aecb") / "migrate"
@@ -296,35 +299,75 @@ def claude_settings_steps(ctx: Context) -> List[Any]:
     return [ctx.make_step("L-4", "Ajustes de Claude Code", f"{path}: {', '.join(old)}.", apply)]
 
 
+def _migrate_mcp_entry(servers: Dict[str, Any]) -> bool:
+    changed = False
+    if OLD_SERVER in servers:
+        servers.pop(OLD_SERVER, None)
+        changed = True
+    legacy = servers.pop(OLD_V1_SERVER, None)
+    if isinstance(legacy, dict):
+        args = legacy.get("args")
+        if isinstance(args, list):
+            legacy["args"] = [
+                str(a).replace(f"/{OLD_V1_DIR}/", f"/{NEW_PLUGIN_DIR}/").replace(f"\\{OLD_V1_DIR}\\", f"\\{NEW_PLUGIN_DIR}\\")
+                for a in args
+            ]
+        servers.setdefault(NEW_SERVER, legacy)
+        changed = True
+    return changed
+
+
 def mcp_steps(ctx: Context) -> List[Any]:
     steps = []
     for path, label in ((ctx.home / ".gemini" / "antigravity" / "mcp_config.json", "Antigravity"),
                         (ctx.home / ".claude.json", "Claude Code")):
         servers = (_read_json(path) or {}).get(KEY_MCP)
-        if not isinstance(servers, dict) or OLD_SERVER not in servers:
+        if not isinstance(servers, dict) or (OLD_SERVER not in servers and OLD_V1_SERVER not in servers):
             continue
 
         def apply(path: Path = path) -> str:
             ctx.keep().file(path)
             fresh = _read_json(path) or {}
-            fresh.get(KEY_MCP, {}).pop(OLD_SERVER, None)
+            mcp_map = fresh.setdefault(KEY_MCP, {})
+            _migrate_mcp_entry(mcp_map)
             _write_json(path, fresh)
-            return f"'{OLD_SERVER}' dado de baja en {path}; el instalador de llm registra '{NEW_SERVER}'."
+            return f"Servidor MCP migrado a '{NEW_SERVER}' en {path}."
 
         steps.append(ctx.make_step("L-5", f"Servidor MCP anterior del conector ({label})",
-                                   f"{path}: se quita '{OLD_SERVER}'.", apply))
+                                   f"{path}: migra a '{NEW_SERVER}'.", apply))
     return steps
 
 
-def state_steps(ctx: Context, common_dir: Optional[Path], merge: Callable[[Path, Path], List[str]]) -> List[Any]:
-    if common_dir is None or not (common_dir / OLD_SERVER).is_dir():
+def plugin_dir_steps(ctx: Context, merge: Callable[[Path, Path], List[str]]) -> List[Any]:
+    plugins = ctx.home / ".gemini" / "config" / "plugins"
+    src, dst = plugins / OLD_V1_DIR, plugins / NEW_PLUGIN_DIR
+    if not src.is_dir():
         return []
-    src, dst = common_dir / OLD_SERVER, common_dir / NEW_SERVER
 
     def apply() -> str:
         moved_whole = not dst.exists()
         conflicts = merge(src, dst)
         if moved_whole:
+            ctx.keep().moved(src, dst)
+        return f"{src} → {dst}" + (f"; {len(conflicts)} ficheros distintos sin mover." if conflicts else ".")
+
+    return [ctx.make_step("L-7", f"Carpeta addon {OLD_V1_DIR} → {NEW_PLUGIN_DIR}", f"{src} → {dst}.", apply)]
+
+
+def state_steps(ctx: Context, common_dir: Optional[Path], merge: Callable[[Path, Path], List[str]]) -> List[Any]:
+    if common_dir is None:
+        return []
+    old_dirs = [common_dir / name for name in (OLD_SERVER, OLD_V1_SERVER) if (common_dir / name).is_dir()]
+    if not old_dirs:
+        return []
+    src, dst = old_dirs[0], common_dir / NEW_SERVER
+
+    def apply() -> str:
+        moved_whole = not dst.exists()
+        conflicts: List[str] = []
+        for candidate in old_dirs:
+            conflicts.extend(merge(candidate, dst))
+        if moved_whole and len(old_dirs) == 1:
             ctx.keep().moved(src, dst)
         return f"{src} → {dst}" + (f"; {len(conflicts)} ficheros distintos sin mover." if conflicts else ".")
 
@@ -334,5 +377,5 @@ def state_steps(ctx: Context, common_dir: Optional[Path], merge: Callable[[Path,
 def install_step(ctx: Context, found_old: bool, addon_found: bool) -> List[Any]:
     if not found_old or addon_found:
         return []
-    return [ctx.make_step("L-0", "Addon llm", "Había configuración del modelo local y llm no está "
-                          "instalado: instálalo con install.ps1 -Target llm (o install.sh llm).")]
+    return [ctx.make_step("L-0", f"Addon {NEW_PLUGIN_DIR}", f"Había configuración anterior del conector y {NEW_PLUGIN_DIR} no está "
+                          f"instalado: instálalo con install.ps1 -Target {NEW_PLUGIN_DIR} (o install.sh {NEW_PLUGIN_DIR}).")]

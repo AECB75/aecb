@@ -1,17 +1,19 @@
 {
   "name": "aecb",
   "version": "6.0.0",
-  "description": "Anything Everything Can Believe (aecb) Master Ecosystem: Multi-distribution architecture hosting antigravity and claude",
+  "description": "Anything Everything Can Believe (aecb) Master Ecosystem: Agnostic multi-distribution engine hosting aecb-agy, aecb-cc, aecb-llm and aecb-secdev",
   "private": true,
   "license": "MIT",
   "scripts": {
-    "install:claude": "pwsh -NoProfile -File ./install.ps1 -Target claude",
-    "install:claude": "pwsh -NoProfile -File ./install.ps1 -Target claude",
-    "install:agy": "pwsh -NoProfile -File ./install.ps1 -Target agy",
+    "install:agy": "pwsh -NoProfile -File ./install.ps1 -Target aecb-agy",
+    "install:cc": "pwsh -NoProfile -File ./install.ps1 -Target aecb-cc",
+    "install:llm": "pwsh -NoProfile -File ./install.ps1 -Target aecb-llm",
+    "install:secdev": "pwsh -NoProfile -File ./install.ps1 -Target aecb-secdev",
+    "install:claude": "pwsh -NoProfile -File ./install.ps1 -Target aecb-cc",
     "audit": "python3 scripts/py/workspace_audit.py"
   },
   "workspaces": [
-    "claude"
+    "aecb-cc"
   ],
   "engines": {
     "node": ">=18"

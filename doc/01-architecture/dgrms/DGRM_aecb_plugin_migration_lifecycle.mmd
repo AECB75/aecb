@@ -1,0 +1,31 @@
+flowchart LR
+    subgraph Old["Estado previo (old paths)"]
+        O1["antigravity/ y ~/.gemini/config/plugins/antigravity"]
+        O2["claude/ y 7 packs claude-* (bloqueados 2.1.332)"]
+        O3["llm/ y servidor MCP 'llm'"]
+    end
+
+    subgraph Pre["Pre-vuelo y Migración Reversible"]
+        INS["install.ps1 / install.sh"]
+        MIG["aecb_migrate.py + aecb_migrate_llm.py<br/>Muestra plan · pide confirmación · guarda backup"]
+    end
+
+    subgraph Target["Estado objetivo (4 plugins aecb-* autocontenidos)"]
+        N1["aecb-agy/ -> ~/.gemini/config/plugins/aecb-agy"]
+        N2["aecb-cc/ -> marketplace aecb + 7 packs aecb-perfil"]
+        N3["aecb-llm/ -> ~/.gemini/config/plugins/aecb-llm + MCP aecb-llm"]
+        N4["aecb-secdev/ -> ~/.gemini/config/plugins/aecb-secdev"]
+    end
+
+    subgraph Verify["Verificación y Rollback (< 2 min)"]
+        DOC["DOC-19 (0 restos antiguos) + DOC-20 (addons activos)"]
+        VAL["claude plugin validate --profile directory (rc=0, 0 avisos)"]
+        REV["Reversión: aecb_migrate*.py --restore o git revert"]
+    end
+
+    Old --> INS --> MIG
+    MIG -- "Confirmado" --> Target
+    Target --> DOC
+    Target --> VAL
+    MIG -. "--restore" .-> Old
+    Target -. "Rollback < 2 min" .-> REV

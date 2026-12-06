@@ -1,5 +1,5 @@
 {
-  "$comment": "Registro de harnesses de aecb. La raíz es genérica; cada harness vive en aecb-<id>/ y implementa las mismas capacidades que sus hermanos. Añadir un harness = una entrada aquí y su carpeta. Los addons (plugins opcionales, p. ej. llm) traen una variante por harness y los harness funcionan sin ellos.",
+  "$comment": "Registro de harnesses de aecb. La raíz es genérica; cada harness vive en aecb-<id>/ e implementa las mismas capacidades que sus hermanos. Añadir un harness = una entrada aquí y su carpeta. Los addons (plugins opcionales, p. ej. aecb-llm o aecb-secdev) traen variantes duales y funcionan de forma autocontenida.",
   "version": 1,
   "capabilities": [
     "session_start_rules",
@@ -12,11 +12,11 @@
   "harnesses": {
     "agy": {
       "name": "Google Antigravity",
-      "dir": "antigravity",
-      "plugin_id": "antigravity",
+      "dir": "aecb-agy",
+      "plugin_id": "aecb-agy",
       "manifest": "plugin.json",
       "hooks": "hooks.json",
-      "install_dir": "~/.gemini/config/plugins/antigravity",
+      "install_dir": "~/.gemini/config/plugins/aecb-agy",
       "plugin_root_var": "AECB_PLUGIN_ROOT",
       "mirror": false,
       "implements": {
@@ -30,14 +30,14 @@
     },
     "claude": {
       "name": "Claude Code",
-      "dir": "claude",
-      "plugin_id": "claude",
+      "dir": "aecb-cc",
+      "plugin_id": "aecb-cc",
       "marketplace": "aecb",
       "manifest": ".claude-plugin/plugin.json",
       "hooks": "hooks/hooks.json",
       "plugin_root_var": "CLAUDE_PLUGIN_ROOT",
       "mirror": true,
-      "pack_prefix": "claude-",
+      "pack_prefix": "aecb-",
       "implements": {
         "session_start_rules": ["hook:SessionStart"],
         "pre_tool_safety": ["hook:PreToolUse"],
@@ -49,18 +49,27 @@
     }
   },
   "addons": {
-    "llm": {
-      "name": "Conector LLM opcional (llm)",
-      "dir": "llm",
-      "plugin_id": "llm",
+    "aecb-llm": {
+      "name": "Conector LLM opcional (aecb-llm)",
+      "dir": "aecb-llm",
+      "plugin_id": "aecb-llm",
       "manifests": {"agy": "plugin.json", "claude": ".claude-plugin/plugin.json"},
       "hooks": {"agy": "hooks.json", "claude": "hooks/hooks.json"},
       "capabilities": ["llm", "mcp_proxy", "remote_http"],
       "adr": "doc/02-adr/ADR_aecb_0008_aecb_llm_connector.md",
-      "mcp_server": "llm",
+      "mcp_server": "aecb-llm",
       "server_script": "scripts/py/aecb_llm_mcp.py",
       "mcp_configs": {"claude": ".mcp.json"},
-      "install_dirs": {"agy": "~/.gemini/config/plugins/llm"}
+      "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-llm"}
+    },
+    "aecb-secdev": {
+      "name": "Desarrollo Seguro opcional (aecb-secdev)",
+      "dir": "aecb-secdev",
+      "plugin_id": "aecb-secdev",
+      "manifests": {"agy": "plugin.json", "claude": ".claude-plugin/plugin.json"},
+      "capabilities": ["secdev", "privacy_audit", "passive_http_audit", "log_schema_check"],
+      "adr": "doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md",
+      "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-secdev"}
     }
   },
   "asymmetries": {}

@@ -1,0 +1,22 @@
+{
+  "name": "aecb-agy",
+  "version": "6.0.0",
+  "description": "Anything Everything Can Believe (aecb) distribution for Google Antigravity & Gemini CLI: progressive skill activation, SRE baseline, DOC-18 security guardrails and parity with aecb-cc.",
+  "author": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "homepage": "https://github.com/ACB75/aecb",
+  "repository": "https://github.com/ACB75/aecb",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "aecb",
+    "antigravity",
+    "gemini",
+    "agents",
+    "skills",
+    "security",
+    "workflow"
+  ]
+}

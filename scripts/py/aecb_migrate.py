@@ -70,15 +70,15 @@ WIN_ENV_KEY = "Environment"
 # Reglas de texto para ficheros de configuración pequeños (de más específica a más general).
 TEXT_RULES: Tuple[Tuple["re.Pattern[str]", str], ...] = (
     (re.compile(r"Anything Antigravity"), "Anything Everything Can Believe"),
-    (re.compile(r"(\.gemini[/\\]+config[/\\]+plugins[/\\]+)aagy\b(?!-)"), r"\1antigravity"),
-    (re.compile(r"aagy-ecc@aagy-ecc"), "claude@aecb"),
+    (re.compile(r"(\.gemini[/\\]+config[/\\]+plugins[/\\]+)aagy\b(?!-)"), r"\1aecb-agy"),
+    (re.compile(r"aagy-ecc@aagy-ecc"), "aecb-cc@aecb"),
     (re.compile(r"aagy_ecc_doctor"), "doctor_claude"),
     (re.compile(r"aagy-ecc-doctor"), "aecb-doctor"),
     (re.compile(r"\baagy_doctor\.py"), "aecb_doctor.py"),
     (re.compile(r"sync_aagy_ecc"), "sync_harness"),
     (re.compile(r"aagy_ecc"), "aecb_claude"),
     (re.compile(r"AAGY_ECC"), "AECB_CLAUDE"),
-    (re.compile(r"aagy-ecc"), "claude"),
+    (re.compile(r"aagy-ecc"), "aecb-cc"),
     (re.compile(r"aagy"), "aecb"),
     (re.compile(r"AAGY"), "AECB"),
     (re.compile(r"Aagy"), "Aecb"),
@@ -213,27 +213,39 @@ def _hand_edited(old_dir: Path) -> List[str]:
     return edited
 
 
+_OLD_AGY_DIR = "antigravity"
+
+
 def _agy_plugin_steps(env: Env) -> List[Step]:
     plugins = env.home / ".gemini" / "config" / KEY_PLUGINS
-    old_dir, new_dir = plugins / OLD, plugins / "antigravity"
-    if not old_dir.is_dir():
-        return []
-    keep = _hand_edited(old_dir)
+    new_dir = plugins / "aecb-agy"
+    steps: List[Step] = []
+    for old_name in (OLD, _OLD_AGY_DIR):
+        old_dir = plugins / old_name
+        if not old_dir.is_dir():
+            continue
+        keep = _hand_edited(old_dir)
 
-    def apply() -> str:
-        new_dir.mkdir(parents=True, exist_ok=True)
-        for rel in keep:
-            target = new_dir / rel
-            if not target.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(old_dir / rel, target)
-        shutil.rmtree(old_dir)
-        return f"{old_dir} retirada; {len(keep)} ficheros propios conservados en {new_dir}."
+        def apply(old_dir: Path = old_dir, keep: List[str] = keep, old_name: str = old_name) -> str:
+            if not new_dir.exists() and old_name == _OLD_AGY_DIR:
+                backup = aecb_migrate_llm.Backup.new(env.home)
+                shutil.move(str(old_dir), str(new_dir))
+                backup.moved(old_dir, new_dir)
+                return f"{old_dir} movida a {new_dir} (reversible con --restore)."
+            new_dir.mkdir(parents=True, exist_ok=True)
+            for rel in keep:
+                target = new_dir / rel
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(old_dir / rel, target)
+            shutil.rmtree(old_dir)
+            return f"{old_dir} retirada; {len(keep)} ficheros propios conservados en {new_dir}."
 
-    detail = f"{old_dir} → se retira; la instalación nueva va en {new_dir}."
-    if keep:
-        detail += f" Se conservan {len(keep)} ficheros propios o editados a mano (p. ej. {', '.join(keep[:3])})."
-    return [Step("M-2", "Plugin anterior de Antigravity", detail, apply)]
+        detail = f"{old_dir} → {new_dir}."
+        if keep:
+            detail += f" Se conservan {len(keep)} ficheros propios o editados (p. ej. {', '.join(keep[:3])})."
+        steps.append(Step("M-2", f"Plugin anterior de Antigravity ({old_name})", detail, apply))
+    return steps
 
 
 def _agy_mcp_steps(env: Env) -> List[Step]:
@@ -247,7 +259,7 @@ def _agy_mcp_steps(env: Env) -> List[Step]:
         fresh = _read_json(config) or {}
         fresh.get(KEY_MCP, {}).pop(OLD_MCP, None)
         _write_json(config, fresh)
-        return f"'{OLD_MCP}' dado de baja en {config}; el instalador de llm registra 'llm'."
+        return f"'{OLD_MCP}' dado de baja en {config}; el instalador de aecb-llm registra 'aecb-llm'."
 
     return [Step("M-3", "Servidor MCP anterior (Antigravity)", f"{config}: se quita '{OLD_MCP}'.", apply)]
 
@@ -268,22 +280,30 @@ def _claude_json_mcp_steps(env: Env) -> List[Step]:
     return [Step("M-3", "Servidor MCP anterior (Claude Code)", f"{config}: se quita '{OLD_MCP}'.", apply)]
 
 
-def _claude_old_plugins(env: Env) -> Tuple[List[str], bool]:
+def _claude_old_plugins(env: Env) -> Tuple[List[str], List[str]]:
     plugins_dir = env.home / ".claude" / KEY_PLUGINS
     installed = _read_json(plugins_dir / "installed_plugins.json") or {}
     entries = installed.get(KEY_PLUGINS) if isinstance(installed.get(KEY_PLUGINS), dict) else installed
-    keys = sorted(k for k in entries if isinstance(k, str) and k.startswith(OLD_ECC))
+    keys = sorted(
+        k for k in entries
+        if isinstance(k, str) and (
+            k.startswith(OLD_ECC)
+            or k in ("claude@aecb", "llm@llm")
+            or k.startswith("claude-")
+        )
+    )
     markets = _read_json(plugins_dir / "known_marketplaces.json") or {}
-    return keys, OLD_MARKETPLACE in markets
+    old_markets = [m for m in (OLD_MARKETPLACE, "llm") if m in markets]
+    return keys, old_markets
 
 
 def _claude_plugin_steps(env: Env) -> List[Step]:
-    keys, has_market = _claude_old_plugins(env)
-    if not keys and not has_market:
+    keys, old_markets = _claude_old_plugins(env)
+    if not keys and not old_markets:
         return []
     commands = [["plugin", "uninstall", key] for key in keys]
-    if has_market:
-        commands.append(["plugin", "marketplace", "remove", OLD_MARKETPLACE])
+    for mkt in old_markets:
+        commands.append(["plugin", "marketplace", "remove", mkt])
     shown = "; ".join("claude " + " ".join(c) for c in commands)
     if not env.claude_cli:
         return [Step("M-1", "Plugins anteriores de Claude Code", f"Sin 'claude' en el PATH. Ejecuta: {shown}")]
@@ -293,7 +313,7 @@ def _claude_plugin_steps(env: Env) -> List[Step]:
         failed = [" ".join(c) for c in commands if env.run([cli, *c]) != 0]
         if failed:
             raise RuntimeError(f"falló: {'; '.join(failed)}")
-        return f"{len(keys)} plugins y el marketplace '{OLD_MARKETPLACE}' retirados de Claude Code."
+        return f"{len(keys)} plugins y {len(old_markets)} marketplaces anteriores retirados de Claude Code."
 
     return [Step("M-1", "Plugins anteriores de Claude Code", shown, apply)]
 
@@ -522,7 +542,7 @@ def _llm_steps(env: Env) -> List[Step]:
     if env.is_windows:
         steps += aecb_migrate_llm.windows_env_steps(ctx, lambda: _windows_user_env("AECB_"), _windows_apply)
     steps += aecb_migrate_llm.claude_settings_steps(ctx) + aecb_migrate_llm.mcp_steps(ctx)
-    steps += aecb_migrate_llm.state_steps(ctx, common, merge_move)
+    steps += aecb_migrate_llm.plugin_dir_steps(ctx, merge_move) + aecb_migrate_llm.state_steps(ctx, common, merge_move)
     if steps:
         import aecb_llm_locate  # noqa: PLC0415 - solo si hay algo que migrar
 

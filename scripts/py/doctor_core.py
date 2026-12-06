@@ -97,10 +97,11 @@ DOC_CATALOG: Tuple[CheckSpec, ...] = (
     CheckSpec("DOC-13", "Proyecto", SCOPE_PROJECT),
     CheckSpec("DOC-14", "Repo", SCOPE_REPO, min_timeout_s=REPO_CHECK_TIMEOUT_S),
     CheckSpec("DOC-15", "Worktrees de agente", SCOPE_REPO),
-    CheckSpec("DOC-16", "Conector LLM (llm)", SCOPE_PROJECT),
+    CheckSpec("DOC-16", "Conector LLM (aecb-llm)", SCOPE_PROJECT),
     CheckSpec("DOC-17", "Configuración externa", SCOPE_PROJECT),
     CheckSpec("DOC-18", "Política de seguridad", SCOPE_PROJECT),
     CheckSpec("DOC-19", "Restos de la instalación anterior", SCOPE_PROJECT),
+    CheckSpec("DOC-20", "Addons opcionales (aecb-*)", SCOPE_PROJECT),
 )
 CATALOG_IDS: Tuple[str, ...] = tuple(spec.check_id for spec in DOC_CATALOG)
 _CATALOG_BY_ID: Dict[str, CheckSpec] = {spec.check_id: spec for spec in DOC_CATALOG}
@@ -584,10 +585,10 @@ def writable_dir(path: Path) -> bool:
 
 
 def find_repo_root(start: Path) -> Optional[Path]:
-    """Sube desde start hasta encontrar el repo aecb (harnesses.json raíz + antigravity/ y claude/)."""
+    """Sube desde start hasta encontrar el repo aecb (harnesses.json raíz + aecb-agy/ y aecb-cc/)."""
     for directory in (start, *start.parents):
         registry = load_json_dict(directory / "harnesses.json")
-        if registry and (directory / "antigravity").is_dir() and (directory / "claude").is_dir():
+        if registry and (directory / "aecb-agy").is_dir() and (directory / "aecb-cc").is_dir():
             return directory
     return None
 
@@ -687,3 +688,86 @@ def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], ha
         status = STATUS_WARN
         message = f"llm necesita los plugins de harness >= {'.'.join(map(str, needed))} (instalado {harness_version})."
     return result(check_id, status, message, *evidence)
+
+
+_DEFAULT_ADDONS: Tuple[str, ...] = ("aecb-llm", "aecb-secdev")
+_DIR_PLUGINS = "plugins"
+_KEY_INSTALL_PATH = "installPath"
+
+
+def _addon_ids(repo_root: Optional[Path]) -> Tuple[str, ...]:
+    if repo_root is not None:
+        reg = load_json_dict(repo_root / "harnesses.json")
+        addons = reg.get("addons") if reg else None
+        if isinstance(addons, dict) and addons:
+            return tuple(str(k) for k in addons)
+    return _DEFAULT_ADDONS
+
+
+def _find_claude_addon(addon_id: str, claude_home: Path) -> Optional[Path]:
+    plugins_dir = claude_home / _DIR_PLUGINS
+    reg = load_json_dict(plugins_dir / "installed_plugins.json") or {}
+    plugins = reg.get(_DIR_PLUGINS)
+    if isinstance(plugins, dict):
+        for key, val in plugins.items():
+            if key != addon_id and not str(key).startswith(f"{addon_id}@"):
+                continue
+            for entry in (val if isinstance(val, list) else [val]):
+                raw_path = entry.get(_KEY_INSTALL_PATH) if isinstance(entry, dict) else None
+                if raw_path and Path(str(raw_path)).is_dir():
+                    return Path(str(raw_path))
+    cache = plugins_dir / "cache"
+    matches = sorted((p for p in cache.glob(f"*/{addon_id}/*") if p.is_dir()), reverse=True) if cache.is_dir() else []
+    return matches[0] if matches else None
+
+
+def _find_installed_addon(addon_id: str, harness_id: str, home: Optional[Path],
+                          claude_home: Optional[Path]) -> Optional[Path]:
+    base_home = home or Path.home()
+    if harness_id == "claude":
+        return _find_claude_addon(addon_id, claude_home or (base_home / ".claude"))
+    candidate = base_home / ".gemini" / "config" / _DIR_PLUGINS / addon_id
+    return candidate if candidate.is_dir() else None
+
+
+def _inspect_addon(addon_id: str, path: Path, manifest_rel: str) -> Tuple[str, Optional[str], Tuple[str, ...]]:
+    manifest = load_json_dict(path / manifest_rel)
+    if not manifest:
+        return "", f"{addon_id}: falta o es inválido '{manifest_rel}'.", ()
+    if manifest.get("name") != addon_id:
+        return "", f"{addon_id}: name='{manifest.get('name')}', esperado '{addon_id}'.", ()
+    if not any((path / sub).is_dir() for sub in ("skills", "agents", "scripts", "commands")):
+        return "", f"{addon_id}: sin carpetas de contenido en {path}", ()
+    warnings = []
+    if not (path / "README.md").is_file():
+        warnings.append(f"{addon_id}: falta README.md")
+    if not (path / ".claude-plugin" / "icon.png").is_file():
+        warnings.append(f"{addon_id}: falta .claude-plugin/icon.png")
+    return f"{addon_id} v{manifest.get('version', '?')} ({path})", None, tuple(warnings)
+
+
+def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optional[Path] = None,
+                 claude_home: Optional[Path] = None, check_id: str = "DOC-20") -> CheckResult:
+    """DOC-20: addons opcionales instalados (aecb-llm, aecb-secdev...). Sin ellos, SKIP."""
+    addon_ids = _addon_ids(repo_root)
+    manifest_rel = ".claude-plugin/plugin.json" if harness_id == "claude" else "plugin.json"
+    installed = {aid: p for aid in addon_ids
+                 if (p := _find_installed_addon(aid, harness_id, home, claude_home)) is not None}
+    if not installed:
+        return result(check_id, STATUS_SKIP, f"Sin addons opcionales instalados ({', '.join(addon_ids)}).")
+    problems: List[str] = []
+    warnings: List[str] = []
+    evidence: List[str] = []
+    for addon_id, path in sorted(installed.items()):
+        ev, err, warns = _inspect_addon(addon_id, path, manifest_rel)
+        if ev:
+            evidence.append(ev)
+        if err:
+            problems.append(err)
+        warnings.extend(warns)
+    all_ev = evidence + problems + warnings
+    if problems:
+        return result(check_id, STATUS_FAIL, f"Addons con errores ({len(problems)}): {'; '.join(problems)}", *all_ev)
+    if warnings:
+        return result(check_id, STATUS_WARN, f"{len(installed)} addon(s) con avisos de distribución.", *all_ev)
+    return result(check_id, STATUS_PASS, f"{len(installed)} addon(s) opcional(es) coherente(s): {', '.join(sorted(installed))}.", *evidence)

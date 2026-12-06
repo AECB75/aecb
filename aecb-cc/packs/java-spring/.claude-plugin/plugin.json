@@ -1,0 +1,13 @@
+{
+  "name": "aecb-java-spring",
+  "version": "6.0.0",
+  "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'java-spring'. Requiere aecb-cc.",
+  "author": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "homepage": "https://github.com/ACB75/aecb",
+  "repository": "https://github.com/ACB75/aecb",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png"
+}

@@ -77,6 +77,7 @@ KEY_TIMEOUT = "tool_timeout_s"
 KEY_REGISTRIES = "allowed_registries"
 KEY_TOOLS = "required_tools"
 KEY_SOD = "require_separation_of_duties"
+KEY_VEX_WAIVER = "require_vex_or_reachability_for_waiver"
 
 
 @dataclass(frozen=True)
@@ -86,6 +87,7 @@ class SecurityPolicy:
     fail_closed_on_missing: bool = False
     require_pinned_installs: bool = False
     require_separation_of_duties: bool = True
+    require_vex_or_reachability_for_waiver: bool = False
     required_tools: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
     allowed_registries: Tuple[str, ...] = DEFAULT_REGISTRIES
     block_on: Tuple[str, ...] = ("CRITICAL", "HIGH")
@@ -186,9 +188,14 @@ def _apply_trusted(policy: SecurityPolicy, data: Mapping[str, Any], errors: List
         flag = _as_bool(data.get(key))
         if flag is not None:
             changes[key] = flag
-    sod = _as_bool(_governance(data).get(KEY_SOD))
+    gov_data = _governance(data)
+    sod = _as_bool(gov_data.get(KEY_SOD))
     if sod is not None:
         changes[KEY_SOD] = sod
+    vex_raw = gov_data.get(KEY_VEX_WAIVER)
+    vex = _as_bool(vex_raw if vex_raw is not None else data.get(KEY_VEX_WAIVER))
+    if vex is not None:
+        changes[KEY_VEX_WAIVER] = vex
     tools = _as_tools(data.get(KEY_TOOLS))
     if tools is not None:
         changes[KEY_TOOLS] = tools
@@ -258,6 +265,9 @@ def _apply_repo(policy: SecurityPolicy, data: Mapping[str, Any], root: Path,
     gov = _governance(data)
     changes.update(_tighten_flag(policy.require_separation_of_duties, KEY_SOD,
                                  gov.get(KEY_SOD), ignored))
+    vex_val = gov.get(KEY_VEX_WAIVER)
+    changes.update(_tighten_flag(policy.require_vex_or_reachability_for_waiver, KEY_VEX_WAIVER,
+                                 vex_val if vex_val is not None else data.get(KEY_VEX_WAIVER), ignored))
     tools = _as_tools(data.get(KEY_TOOLS))
     if tools:
         changes[KEY_TOOLS] = _merge_tools(policy.required_tools, tools)

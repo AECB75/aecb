@@ -49,18 +49,21 @@ npx eslint . --plugin security
 - Run `npm audit`, `eslint-plugin-security`, search for hardcoded secrets
 - Review high-risk areas: auth, API endpoints, DB queries, file uploads, payments, webhooks
 
-### 2. OWASP Top 10 Check
+### 2. OWASP Top 10:2025 & API Security:2023 Check
 
-1. **Injection** — Queries parameterized? User input sanitized? ORMs used safely?
-2. **Broken Auth** — Passwords hashed (bcrypt/argon2)? JWT validated? Sessions secure?
-3. **Sensitive Data** — HTTPS enforced? Secrets in env vars? PII encrypted? Logs sanitized?
-4. **XXE** — XML parsers configured securely? External entities disabled?
-5. **Broken Access** — Auth checked on every route? CORS properly configured?
-6. **Misconfiguration** — Default creds changed? Debug mode off in prod? Security headers set?
-7. **XSS** — Output escaped? CSP set? Framework auto-escaping?
-8. **Insecure Deserialization** — User input deserialized safely?
-9. **Known Vulnerabilities** — Dependencies up to date? npm audit clean?
-10. **Insufficient Logging** — Security events logged? Alerts configured?
+1. **A01 Broken Access Control** — Server-side AuthZ on every route, SSRF validation, strict CORS, anti-IDOR/BOLA.
+2. **A02 Security Misconfiguration** — Safe defaults, debug off in prod, CSP/HSTS/`nosniff`, hardened headers/cookies.
+3. **A03 Software Supply Chain Failures** — Pinned deps/Actions SHAs, trusted registries, VEX/reachability on waivers.
+4. **A04 Cryptographic Failures** — TLS enforced, Argon2id/bcrypt for passwords, AES-GCM/AEAD, KMS/secret rotation.
+5. **A05 Injection** — Parameterized queries, safe subprocess APIs without shell, strict schema validation.
+6. **A06 Insecure Design** — Threat modeling, trust boundaries, fail-closed checks, rate limiting, business invariants.
+7. **A07 Authentication Failures** — Verified JWT `alg`/`aud`/`iss`/`exp`, short-lived sessions, MFA, brute-force caps.
+8. **A08 Software or Data Integrity Failures** — Signed artifacts, safe deserialization, webhook HMAC verification.
+9. **A09 Logging & Alerting Failures** — Immutable structured security logs (`UTC Z`, `correlation_id`), zero PII/secrets.
+10. **A10 Mishandling of Exceptional Conditions** — Fail-closed error handling, zero stack-trace/SQL leaks, transaction rollback.
+11. **OWASP API Security:2023** — Check BOLA, Broken Authentication, BOPLA, Unrestricted Resource Consumption, BFLA, SSRF.
+
+For deep SDLC, privacy, or passive HTTP verification, pair with `aecb-secdev` (`secdev-appsec-controls` / `secdev-appsec-reviewer`).
 
 ### 3. Code Pattern Review
 
@@ -130,4 +133,4 @@ For detailed vulnerability patterns, code examples, report templates, and PR rev
 
 ## Paridad
 
-Claude Code: el mismo subagente `security-reviewer` en el núcleo de `claude`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo subagente `security-reviewer` en el núcleo de `aecb-cc`, espejado desde la raíz por `sync_harness.py`.

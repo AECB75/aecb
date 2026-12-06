@@ -7,10 +7,10 @@ Esta sección centraliza los contratos estructurales y de interfaz CLI del arné
 | Contrato | Archivo Fuente | Validador / Consumidor |
 | :--- | :--- | :--- |
 | **Mapa Documental v2 y Fallback** | [`.governance/docs-map.json`](../../../.governance/docs-map.json) | [`scripts/py/docs_map.py`](../../../scripts/py/docs_map.py) y [`map_docs.py`](../../../scripts/py/map_docs.py) |
-| **Manifiesto del Plugin AGY** | [`antigravity/plugin.json`](../../../antigravity/plugin.json) | [`audit_plugin_parity.py`](../../../scripts/py/audit_plugin_parity.py) |
-| **Hooks Nativos de Sesión** | [`antigravity/hooks.json`](../../../antigravity/hooks.json) | [`security_audit.py`](../../../scripts/py/security_audit.py) |
+| **Manifiesto del Plugin AGY** | [`antigravity/plugin.json`](../../../aecb-agy/plugin.json) | [`audit_plugin_parity.py`](../../../scripts/py/audit_plugin_parity.py) |
+| **Hooks Nativos de Sesión** | [`antigravity/hooks.json`](../../../aecb-agy/hooks.json) | [`security_audit.py`](../../../scripts/py/security_audit.py) |
 | **Reglas Markdown (DavidAnson)** | [`.markdownlint.json`](../../../.markdownlint.json) | [`lint-markdown.ps1`](../../../scripts/ps1/lint-markdown.ps1) / `.sh` |
-| **Conector LLM `llm` (contrato `/v1`, telemetría)** | [`LLM_GOVERNANCE.md`](../../00-governance/LLM_GOVERNANCE.md) | [`aecb_llm.py`](../../../llm/scripts/py/aecb_llm.py) y [`aecb_llm_telemetry.py`](../../../llm/scripts/py/aecb_llm_telemetry.py) |
+| **Conector LLM `llm` (contrato `/v1`, telemetría)** | [`LLM_GOVERNANCE.md`](../../00-governance/LLM_GOVERNANCE.md) | [`aecb_llm.py`](../../../aecb-llm/scripts/py/aecb_llm.py) y [`aecb_llm_telemetry.py`](../../../aecb-llm/scripts/py/aecb_llm_telemetry.py) |
 
 ## Salidas `--json` Estandarizadas
 
@@ -18,4 +18,4 @@ Esta sección centraliza los contratos estructurales y de interfaz CLI del arné
 - `python scripts/py/audit_plugin_parity.py --repo-root . --json`: emite contrato `ParityAuditResult` verificando simetría `aecb` $\leftrightarrow$ `aecb`.
 - `python scripts/py/format_commit.py --validate "<msg>" --strict --json`: emite `CommitValidationResult`.
 - `.git/llm/sessions/<session_id>.json`: registro de sesión (`schema_version`, `session_id`, `title`, `source`, `updated_at`, `prompts[]` con `prompt`/`response`/`private_redacted`/`analytics`, y resumen `analytics`).
-- *Session Sink* HTTP (`POST`): payload `SessionImportRequest` (`{"sessionId": str, "title": str, "source": str, "rawJson": str}`) emitido por [`aecb_llm_telemetry.py`](../../../llm/scripts/py/aecb_llm_telemetry.py) en modo fail-open.
+- *Session Sink* HTTP (`POST`): payload `SessionImportRequest` (`{"sessionId": str, "title": str, "source": str, "rawJson": str}`) emitido por [`aecb_llm_telemetry.py`](../../../aecb-llm/scripts/py/aecb_llm_telemetry.py) en modo fail-open.

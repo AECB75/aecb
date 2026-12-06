@@ -1,0 +1,32 @@
+flowchart TB
+    subgraph Core["Núcleo AECB / DOC-18 (No duplicado en aecb-secdev)"]
+        POL["security_policy.py<br/>Capas solo-endurecer (.governance + env.json)"]
+        SCA["supply_chain_audit.py<br/>Lockfiles · Actions SHA · SCA · DEGRADED"]
+        SAST["sast_adapters.py<br/>Semgrep · Bandit · Gosec · Gitleaks · Trivy"]
+        GOV["security_governance.py<br/>EXCEPTIONS.md SoD · release-gate VERIFICATION_MATRIX"]
+        HOOKS["safety-guard + security_events.py<br/>Guardas PreToolUse y log interno .git/"]
+    end
+
+    subgraph SecDev["Addon opcional autocontenido aecb-secdev/ (0 $ · ~303 tokens eager)"]
+        SK1["secdev-requirements-risk<br/>Req. verificables · 5 negativas · 3x3 · CIDT · Zero Trust · STRIDE"]
+        SK2["secdev-appsec-controls<br/>OWASP 2025 · API Top 10 · OAuth2/JWT · Parsers · TOCTOU · Memoria"]
+        SK3["secdev-code-dast-triage<br/>Taint 5 pasos · Hotspots · Semgrep YAML · VEX · Light DAST pasivo"]
+        SK4["secdev-supply-chain-ops<br/>Vetting · Confusion · SBOM/Cosign/SLSA · Runners CI · Fugas 8 pasos"]
+        SK5["secdev-privacy-logging<br/>RGPD/LOPDGDD · Claves NIST 800-57 · Schema Audit Log app · Alertas"]
+        SK6["secdev-qa-release-gate<br/>Alcance · RACI · Canary/Purga/Restore · Custodia SHA-256 · Rollback seguro"]
+        AG["3 Subagentes de solo lectura<br/>secdev-appsec-reviewer · secdev-privacy-architect · secdev-qa-evaluator"]
+        PY["5 Scripts Python stdlib $0 + 5 Plantillas<br/>privacy_audit · log_schema_check · http_audit · supply_hygiene · report_scaffold"]
+    end
+
+    DET["secdev_core_bridge.py<br/>Detecta núcleo DOC-18 disponible"]
+    MODE_INT["Integrado con núcleo:<br/>Alimenta VC-04 / VC-05, custodia y release-gate"]
+    MODE_SOLO["Autónomo sin núcleo:<br/>100 % operativo en local con aviso informativo no bloqueante"]
+
+    SK3 -. "Complementa sin repetir" .-> SAST
+    SK4 -. "Complementa sin repetir" .-> SCA
+    SK6 -. "Orquesta evidencias sobre" .-> GOV
+    SK5 -. "Aplica a apps consumidoras" .-> HOOKS
+    Core -. "Lee política si existe" .-> DET
+    SecDev --> DET
+    DET -- "Core detectado" --> MODE_INT
+    DET -- "Sin core instalado" --> MODE_SOLO

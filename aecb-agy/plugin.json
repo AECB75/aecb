@@ -1,0 +1,17 @@
+{
+  "name": "aecb-agy",
+  "displayName": "Anything Everything Can Believe for Google Antigravity (aecb-agy)",
+  "version": "6.0.0",
+  "description": "aecb implementation for Google Antigravity & Gemini CLI: progressive skill activation, SRE baseline and parity with its sibling harnesses.",
+  "author": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "suggestedPrompts": [
+    "Plan a new feature using search-first and tdd-workflow",
+    "Run a fresh-context code review and silent-failure audit on my changes",
+    "Audit security boundaries and context budget for this repository"
+  ]
+}

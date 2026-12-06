@@ -51,9 +51,16 @@ SKILL_GLOB = "*/SKILL.md"
 
 # Workflows propios de aecb: deben cumplir el esqueleto exacto (en español y en orden).
 OWN_WORKFLOWS = frozenset({
-    "antigravity/skills/aecb-doctor", "llm/skills/aecb-llm", "skills/agent-worktrees", "skills/shared-backlog",
+    "aecb-agy/skills/aecb-doctor", "aecb-llm/skills/aecb-llm",
+    "aecb-secdev/skills/secdev-requirements-risk", "aecb-secdev/skills/secdev-appsec-controls",
+    "aecb-secdev/skills/secdev-code-dast-triage", "aecb-secdev/skills/secdev-supply-chain-ops",
+    "aecb-secdev/skills/secdev-privacy-logging", "aecb-secdev/skills/secdev-qa-release-gate",
+    "aecb-secdev/agents/secdev-appsec-reviewer", "aecb-secdev/agents/secdev-privacy-architect",
+    "aecb-secdev/agents/secdev-qa-evaluator",
+    "aecb-secdev/commands/secdev-check", "aecb-secdev/commands/secdev-triage", "aecb-secdev/commands/secdev-gate",
+    "skills/agent-worktrees", "skills/shared-backlog",
     "skills/engineering-lifecycle", "skills/todo-lifecycle", "skills/gemini-deep-ops",
-    "commands/aecb-doctor", "llm/commands/aecb-llm", "commands/aecb-todo", "commands/aecb-worktree",
+    "commands/aecb-doctor", "aecb-llm/commands/aecb-llm", "commands/aecb-todo", "commands/aecb-worktree",
     "commands/epic-claim", "commands/epic-close", "commands/epic-decompose", "commands/epic-sync",
     "agents/lifecycle-coordinator", "agents/todo-archiver",
 })
@@ -106,20 +113,37 @@ def check_text(text: str, own: bool) -> List[str]:
     return problems
 
 
+def _addon_dirs(repo_root: Path) -> Tuple[str, ...]:
+    if not (repo_root / "harnesses.json").is_file():
+        return ("aecb-llm", "aecb-secdev")
+    try:
+        here = str(Path(__file__).resolve().parent)
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import harness_registry  # noqa: PLC0415
+        return tuple(a.dir for a in harness_registry.load(repo_root).addons.values())
+    except (ImportError, ValueError):
+        return ("aecb-llm", "aecb-secdev")
+
+
 def workflow_files(repo_root: Path) -> Iterator[Tuple[str, Path]]:
-    """(clave, ruta) de las skills, agentes y comandos fuente (no los espejos de claude)."""
+    """(clave, ruta) de las skills, agentes y comandos fuente (incluidos addons, sin espejos)."""
     for path in sorted((repo_root / "skills").glob(SKILL_GLOB)):
         yield f"skills/{path.parent.name}", path
-    for path in sorted((repo_root / "antigravity" / "skills").glob(SKILL_GLOB)):
-        yield f"antigravity/skills/{path.parent.name}", path
+    for path in sorted((repo_root / "aecb-agy" / "skills").glob(SKILL_GLOB)):
+        yield f"aecb-agy/skills/{path.parent.name}", path
     for path in sorted((repo_root / "agents").glob("*.md")):
         yield f"agents/{path.stem}", path
-    for path in sorted((repo_root / "claude" / "commands").glob("*.md")):
+    for path in sorted((repo_root / "aecb-cc" / "commands").glob("*.md")):
         yield f"commands/{path.stem}", path
-    for path in sorted((repo_root / "llm" / "skills").glob(SKILL_GLOB)):
-        yield f"llm/skills/{path.parent.name}", path
-    for path in sorted((repo_root / "llm" / "commands").glob("*.md")):
-        yield f"llm/commands/{path.stem}", path
+    for addon_dir in _addon_dirs(repo_root):
+        base = repo_root / addon_dir
+        for path in sorted((base / "skills").glob(SKILL_GLOB)):
+            yield f"{addon_dir}/skills/{path.parent.name}", path
+        for path in sorted((base / "agents").glob("*.md")):
+            yield f"{addon_dir}/agents/{path.stem}", path
+        for path in sorted((base / "commands").glob("*.md")):
+            yield f"{addon_dir}/commands/{path.stem}", path
 
 
 def audit(repo_root: Path) -> List[Finding]:

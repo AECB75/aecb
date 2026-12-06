@@ -112,8 +112,9 @@ assets/images/security/badrudi-exploit.mp4
 
 .aider*
 
-# Manifiesto de instalación local de claude (lo genera install.ps1 / install.sh)
+# Manifiesto de instalación local de claude / aecb-cc (lo genera install.ps1 / install.sh)
 claude/.aecb-install.json
+aecb-cc/.aecb-install.json
 
 # Local runtime observations / project-level instincts
 .agents/
@@ -122,6 +123,7 @@ claude/.aecb-install.json
 .aecb-backlog/
 .governance/active-issue.json
 .governance/local-model-bench.json
+.governance/llm-bench.json
 
 # Datos de coverage.py
 .coverage

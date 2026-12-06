@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-06: Renombrado Canónico `aecb-*`, Contrato Multi-Addon (`DOC-20`) y Addon `aecb-secdev` ([ADR-0009](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md))
+
+1. **Renombrado unificado y distribución propia (`Etapa 1`)**: directorios y manifiestos migrados a [`aecb-agy/`](../aecb-agy/), [`aecb-cc/`](../aecb-cc/) (con 7 packs `aecb-<perfil>` en verde ante `claude plugin validate`), [`aecb-llm/`](../aecb-llm/) (servidor MCP `aecb-llm`, estado `.git/aecb-llm/`) y [`aecb-secdev/`](../aecb-secdev/), con iconos `512x512`, `README.md`, licencia `MIT` compartida (AECB Contributors + ECC Affaan Mustafa) y migración reversible (`aecb_migrate*.py --restore` + `DOC-19`). Cierre de Idea 4.
+2. **Remediaciones `P-02` y contrato multi-addon (`Etapa 2`)**: [`agents/security-reviewer.md`](../agents/security-reviewer.md) actualizado a OWASP Top 10:2025 + API Security:2023; [`production-audit`](../skills/production-audit/SKILL.md) armonizado con la puerta no promediada `release-gate`; `require_vex_or_reachability_for_waiver` implementado en [`security_policy.py`](../scripts/py/security_policy.py) + [`security_governance.py`](../scripts/py/security_governance.py); `security_governance` conectado en [`ci_local.py`](../scripts/py/ci_local.py); [`workflow_skeleton.py`](../scripts/py/workflow_skeleton.py), [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py) y [`workspace_audit.py`](../scripts/py/workspace_audit.py) generalizados para `agents/` en addons; check `DOC-20` añadido en `doctor_core.py`, `doctor_agy.py` y `doctor_claude.py`.
+3. **Addon autónomo `aecb-secdev` (`Etapa 3`)**: `6` skills lazy (`<= 140c`) + `references/`, `3` subagentes de solo lectura (`<= 120c`), `3` comandos (`/secdev-check`, `/secdev-triage`, `/secdev-gate`), `5` plantillas y `6` módulos Python stdlib `$0` (`secdev_core_bridge.py`, `secdev_privacy_audit.py`, `secdev_log_schema_check.py`, `secdev_http_audit.py`, `secdev_supply_hygiene.py`, `secdev_report_scaffold.py`) con SonarQube Rating A y operación autónoma sin core.
+
+---
+
 ## 2026-12-06: Madurez Harness Engineering 12/12 — Bloques A–D (#205, #206, #207 y Bloque D)
 
 1. **Bloque A — Ciclo de sesión cerrado (`#205`)**: [`feature_list.py`](../scripts/py/feature_list.py) (verificación determinista y redacción de secretos), [`session_init.py`](../scripts/py/session_init.py) (`SessionStart`), [`session_gate.py`](../scripts/py/session_gate.py) (`Stop` estricto en `auto`/épica y `warn` en `manual`, escritura atómica de `.agents/progress.md`) y guarda de integridad en [`hook_manifest_guard.py`](../scripts/py/hook_manifest_guard.py).
@@ -243,10 +251,10 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 
 ### Hitos y Decisiones Materiales
 
-1. **Dos doctors con paridad 1:1**: [`aecb_doctor.py`](../scripts/py/aecb_doctor.py) (Antigravity) y [`doctor_claude.py`](../claude/scripts/py/doctor_claude.py) (Claude Code) implementan el catálogo común `DOC-01..14` de [`doctor_core.py`](../scripts/py/doctor_core.py). [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py) falla si sus IDs divergen.
+1. **Dos doctors con paridad 1:1**: [`aecb_doctor.py`](../scripts/py/aecb_doctor.py) (Antigravity) y [`doctor_claude.py`](../aecb-cc/scripts/py/doctor_claude.py) (Claude Code) implementan el catálogo común `DOC-01..14` de [`doctor_core.py`](../scripts/py/doctor_core.py). [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py) falla si sus IDs divergen.
 2. **Solo lectura por defecto**: `--fix` muestra el plan y aplica cada arreglo tras confirmarlo (`--yes` para no preguntar). Salida humana o `--json`; exit `0`/`1`/`2`.
 3. **Manifiesto de instalación**: los instaladores escriben `.aecb-install.json` (harness, fase, versión, commit, repo de origen) con [`install_manifest.py`](../scripts/py/install_manifest.py).
-4. **Puntos de entrada**: skill [`aecb-doctor`](../antigravity/skills/aecb-doctor/SKILL.md) (añadida a la fase `generic` y excluida del espejo de claude) y comando [`/aecb-doctor`](../claude/commands/aecb-doctor.md). Wrappers en `scripts/ps1/` y `scripts/sh/`. Requisitos y plan en `doc/06-backlog/plans/`; manual en [`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md).
+4. **Puntos de entrada**: skill [`aecb-doctor`](../aecb-agy/skills/aecb-doctor/SKILL.md) (añadida a la fase `generic` y excluida del espejo de claude) y comando [`/aecb-doctor`](../aecb-cc/commands/aecb-doctor.md). Wrappers en `scripts/ps1/` y `scripts/sh/`. Requisitos y plan en `doc/06-backlog/plans/`; manual en [`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md).
 
 ---
 
@@ -256,7 +264,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 
 1. **Espejo generado dentro del plugin**: Claude Code solo carga archivos de la carpeta del plugin, así que [`sync_harness.py`](../scripts/py/sync_harness.py) copia `skills/` (169), `agents/` (49), `rules/AGENTS.md` y los motores Python de self-improve en `claude/`. Wrappers `scripts/ps1/sync-harness.ps1` y `scripts/sh/sync-harness.sh`.
 2. **Hooks reescritos**: el `hooks.json` heredado llamaba a ~25 scripts Node inexistentes. Sustituido por hooks Python stdlib equivalentes a los de `aecb`: `SessionStart` (inyecta `rules/AGENTS.md`), `PreToolUse` safety gate, `PostToolUse` markdownlint y `Stop` self-improve.
-3. **Limpieza**: retirados restos de otros harnesses (`hermes`, `codex`, `qoder`, `cursor`, `memory-persistence`, `agent.yaml`, `SOUL.md`, `.claude/` generado) y 50 comandos que dependían de scripts, skills o subagentes inexistentes. `CLAUDE.md` pasa a [`project-template/`](../claude/project-template/CLAUDE.md).
+3. **Limpieza**: retirados restos de otros harnesses (`hermes`, `codex`, `qoder`, `cursor`, `memory-persistence`, `agent.yaml`, `SOUL.md`, `.claude/` generado) y 50 comandos que dependían de scripts, skills o subagentes inexistentes. `CLAUDE.md` pasa a [`project-template/`](../aecb-cc/project-template/CLAUDE.md).
 4. **Auditoría de paridad estricta**: [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py) ya no cuenta las skills de la raíz cuando falta `claude/skills/`; ahora detecta deriva de contenido, scripts de hooks ausentes, versión y marketplace.
 5. **Frontmatter**: corregidas 5 skills con `description` YAML inválido (`module-regression`, `change-impact`, `context-and-decisions`, `prompt-caching-strategy`, `recursive-decision-ledger`). Versión `4.1.0` alineada en `plugin.json` raíz y `claude`.
 
@@ -268,7 +276,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 
 1. **Nuevo `README.md` Raíz y Sincronización `claude/`**:
    - Regenerado [`README.md`](../README.md) de raíz reflejando la arquitectura definitiva (`aecb` + `claude/`, `/doc` v2 con `.governance/docs-map.json`, `scripts/{py,ps1,sh}/tests/`, motor `self_improve.py`, instalación manual `install.ps1` / `install.sh` y paridad CLI 1-a-1).
-   - Sincronizados [`claude/README.md`](../claude/README.md) y [`claude/project-template/CLAUDE.md`](../claude/project-template/CLAUDE.md) con paridad verificada al 100% mediante [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
+   - Sincronizados [`claude/README.md`](../aecb-cc/README.md) y [`claude/project-template/CLAUDE.md`](../aecb-cc/project-template/CLAUDE.md) con paridad verificada al 100% mediante [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
 2. **Cutover a `<padre>\aecb` Conservando Historial Git y Reinstalación Limpia del Plugin**:
    - Construido y sincronizado `<padre>\aecb` conservando el historial Git íntegro y el remoto renombrado `https://github.com/ACB75/aecb.git`.
    - Reinstalado limpiamente el plugin global en `~/.gemini/config/plugins/antigravity` mediante `install.ps1 -Target agy -Profile minimal` y superadas todas las compuertas (`pytest` 154/154, `audit-workspace.ps1 -Clean`, `audit-plugin-parity.ps1`, `map-docs.ps1`, `audit-docs.py`, `lint-markdown.ps1 -CheckOnly`, SonarQube Rating A).
@@ -287,7 +295,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
    - Fusionada `rules/pr-automerge-lifecycle.md` dentro de [`rules/AGENTS.md`](../rules/AGENTS.md) y compactado el archivo único a `< 12 KB` (~7.8 KB / ~2.050 tokens) delegando tutoriales a skills *lazy-loaded*.
    - Reducido [`AGENTS.md`](../AGENTS.md) de raíz a 14 líneas (~1 KB) preservando el marcador de Prompt Caching y retirada la copia duplicada `~/.gemini/config/plugins/antigravity` dejando únicamente `~/.gemini/config/plugins/antigravity`.
 3. **Renombrado y Paridad Total `claude/`**:
-   - Renombrado `aecb/` a `claude/`, actualizados [`package.json`](../package.json) (`workspaces: ["claude"]`), [`claude/package.json`](../claude/package.json), [`claude/.claude-plugin/plugin.json`](../claude/.claude-plugin/plugin.json) y [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
+   - Renombrado `aecb/` a `claude/`, actualizados [`package.json`](../package.json) (`workspaces: ["claude"]`), `claude/package.json`, [`claude/.claude-plugin/plugin.json`](../aecb-cc/.claude-plugin/plugin.json) y [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
 
 ---
 
@@ -297,7 +305,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 
 1. **Motor Unificado y Agnóstico (`scripts/py/self_improve.py` + `instinct_manager.py`)**:
    - Unificación de `auto-evolve.ps1`/`.sh`, `instinct_manager.py` y `agent-self-evaluation` en [`scripts/py/self_improve.py`](../scripts/py/self_improve.py) eliminando todo acoplamiento hardcodeado a `app` (`RF-05`).
-   - Captura híbrida zero-overhead (`RF-01`): hook pasivo `Stop` en [`antigravity/hooks.json`](../antigravity/hooks.json) (`< 500 ms`, timeout `5s`, `0` tokens en prompt, retorno `{}` con aislamiento de fallos) y CLI manual (`--discover`, `--review`, `--promote`, `--capture-stop`, `--evaluate`).
+   - Captura híbrida zero-overhead (`RF-01`): hook pasivo `Stop` en [`antigravity/hooks.json`](../aecb-agy/hooks.json) (`< 500 ms`, timeout `5s`, `0` tokens en prompt, retorno `{}` con aislamiento de fallos) y CLI manual (`--discover`, `--review`, `--promote`, `--capture-stop`, `--evaluate`).
    - Persistencia a doble nivel (`RF-02`): `<repo>/.agents/instincts/` (nivel proyecto) y `$PLUGIN_DATA/instincts/` (resuelto vía `AGY_PLUGIN_DATA`, `CLAUDE_PLUGIN_DATA` o `~/.gemini/config/plugins/antigravity/.data`).
 2. **Sanitización AgentShield, Redacción de Secretos y Promoción por 4 Compuertas (`RF-03` & `RF-04`)**:
    - Redacción automática de credenciales (`Bearer`, `API_KEY`, `password`, GitHub/AWS/Google keys $\rightarrow$ `[REDACTED]`) y bloqueo de vectores de *prompt injection* antes de persistir o promover.
@@ -520,7 +528,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 ### Hitos y Decisiones Materiales
 
 1. **Hooks Nativos Deterministas (`hooks.json`)**:
-   - Incorporado [`antigravity/hooks.json`](../antigravity/hooks.json) para intercepción de seguridad en `PreToolUse` (safety guard de comandos de riesgo vía `safety-check.ps1` / `.sh`) y formateo automático de Markdown en `PostToolUse` (`hook-post-write.ps1` / `.sh`).
+   - Incorporado [`antigravity/hooks.json`](../aecb-agy/hooks.json) para intercepción de seguridad en `PreToolUse` (safety guard de comandos de riesgo vía `safety-check.ps1` / `.sh`) y formateo automático de Markdown en `PostToolUse` (`hook-post-write.ps1` / `.sh`).
 2. **Suite de Seguridad AgentShield (`security_audit.py`)**:
    - Auditoría estática de sintaxis, timeouts ($\le 30\text{ s}$) y comandos de riesgo en `hooks.json`.
    - Detección de secretos en texto plano en `mcp_config.json` exigiendo `${ENV_VAR}`.

@@ -105,7 +105,7 @@ def test_migration_applies_is_idempotent_and_restores(machine, capsys) -> None:
     assert "AECB_LLM_URL=http://h:1" in bashrc and "AECB_LLM_MODE=tool" in bashrc and "AECB_BUDGET=0" in bashrc
     assert "aecb-local" not in _read(home / ".gemini" / "antigravity" / "mcp_config.json")["mcpServers"]
     assert _read(home / ".claude" / "settings.json")["env"] == {"OTRA": "1", "AECB_LLM_TOOL": "m"}
-    assert (repo / ".git" / "llm" / "sessions" / "a.json").is_file()
+    assert (repo / ".git" / "aecb-llm" / "sessions" / "a.json").is_file()
     assert not (repo / ".git" / "aecb-local").exists()
     assert [s.id for s in mig.plan(env) if s.id.startswith("L-")] == []
     capsys.readouterr()
@@ -120,7 +120,7 @@ def test_migration_applies_is_idempotent_and_restores(machine, capsys) -> None:
 
 def test_state_merge_keeps_conflicts_and_addon_skips_install_step(machine, monkeypatch) -> None:
     env, _cfg = machine
-    _write(env.repo / ".git" / "llm" / "sessions" / "a.json", "distinto")
+    _write(env.repo / ".git" / "aecb-llm" / "sessions" / "a.json", "distinto")
     monkeypatch.setattr(aecb_llm_locate, "find", lambda *_a, **_k: Path("/addon"))
     steps = mig.plan(env)
     assert "L-0" not in [s.id for s in steps]
@@ -152,3 +152,25 @@ def test_guard_flags_old_names(tmp_path: Path) -> None:
     _write(tmp_path / "doc" / "06-backlog" / "done" / "x.md", "aecb-local\n")
     _write(tmp_path / "local_model.py", "")
     assert sorted(parity.llm_legacy_hits(tmp_path)) == ["README.md", "local_model.py"]
+
+
+def test_migrates_old_llm_plugin_dir_and_mcp_server_with_restore(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    plugins = home / ".gemini" / "config" / "plugins"
+    _write(plugins / "llm" / "scripts" / "py" / "aecb_llm_mcp.py", "# srv")
+    _write(home / ".gemini" / "antigravity" / "mcp_config.json", json.dumps({
+        "mcpServers": {"llm": {"command": "python", "args": [str(plugins / "llm" / "scripts" / "py" / "aecb_llm_mcp.py")]}}
+    }))
+    _write(home / ".claude.json", json.dumps({"mcpServers": {"llm": {"type": "http", "url": "http://127.0.0.1:9/mcp"}}}))
+    monkeypatch.setattr(aecb_llm_locate, "find", lambda *_a, **_k: plugins / "aecb-llm")
+    env = mig.Env(home=home, repo=None, environ={}, claude_cli=None, is_windows=False)
+    assert mig.main(["--yes"], env=env) == mig.EXIT_OK
+    assert not (plugins / "llm").exists()
+    assert (plugins / "aecb-llm" / "scripts" / "py" / "aecb_llm_mcp.py").is_file()
+    agy_servers = _read(home / ".gemini" / "antigravity" / "mcp_config.json")["mcpServers"]
+    assert "llm" not in agy_servers and "aecb-llm" in agy_servers
+    assert "/aecb-llm/" in agy_servers["aecb-llm"]["args"][0].replace("\\", "/")
+    assert "aecb-llm" in _read(home / ".claude.json")["mcpServers"]
+    assert mig.main(["--restore"], env=env) == mig.EXIT_OK
+    assert (plugins / "llm" / "scripts" / "py" / "aecb_llm_mcp.py").is_file()
+    assert "llm" in _read(home / ".gemini" / "antigravity" / "mcp_config.json")["mcpServers"]

@@ -60,7 +60,7 @@ CHARS_PER_TOKEN: float = 3.8
 
 SKILL_FILE_NAME: str = "SKILL.md"
 README_FILE: str = "README.md"
-PLUGIN_NAME_AECB: str = "antigravity"
+PLUGIN_NAME_AECB: str = "aecb-agy"
 DESC_KEY: str = "description"
 MODEL_KEY: str = "model"
 
@@ -579,6 +579,18 @@ def _audit_postmortems(root: Path) -> int:
     return len(unfilled)
 
 
+def _append_addon_targets(root: Path, targets: List[AgentTarget]) -> None:
+    if not (root / "harnesses.json").is_file():
+        return
+    try:
+        import harness_registry  # noqa: PLC0415
+        for addon in harness_registry.load(root).addons.values():
+            if addon.root(root).is_dir():
+                targets.append(AgentTarget(f"Addon ({addon.id})", addon.root(root), include_rules=False, is_plugin=False))
+    except (ImportError, ValueError) as exc:
+        logger.debug("Addon targets skipped: %s", exc)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent.parent
@@ -606,6 +618,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         targets.append(AgentTarget(f"Global Plugin ({PLUGIN_NAME_AECB})", global_plugin, include_rules=True, is_plugin=True))
     elif (root / PLUGIN_NAME_AECB).is_dir():
         targets.append(AgentTarget(f"{PLUGIN_NAME_AECB} distribution", root / PLUGIN_NAME_AECB, include_rules=True, is_plugin=True))
+    _append_addon_targets(root, targets)
 
     total_violations = _audit_targets_budget(targets)
 

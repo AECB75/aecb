@@ -42,20 +42,20 @@ def _write(path: Path, text: str) -> None:
 def sample_repo(tmp_path: Path) -> Path:
     root = tmp_path / "aecb"
     _write(root / "harnesses.json", (Path(__file__).resolve().parents[3] / "harnesses.json").read_text(encoding="utf-8"))
-    _write(root / "antigravity" / "plugin.json", json.dumps({"name": "antigravity", "version": "5.2.0"}))
+    _write(root / "aecb-agy" / "plugin.json", json.dumps({"name": "aecb-agy", "version": "5.2.0"}))
     _write(root / "rules" / "AGENTS.md", "# Rules\n\n- Regla base\n")
-    _write(root / "antigravity" / "hooks.json", json.dumps({"g": {"SessionStart": [], "Stop": []}}))
+    _write(root / "aecb-agy" / "hooks.json", json.dumps({"g": {"SessionStart": [], "Stop": []}}))
     for name in ("tdd-workflow", "aecb-doctor"):
         _write(root / "skills" / name / "SKILL.md", SKILL_TMPL.format(name=name))
     _write(root / "agents" / "planner.md", AGENT_TMPL.format(name="planner"))
 
-    ecc = root / "claude"
-    _write(ecc / ".claude-plugin" / "plugin.json", json.dumps({"name": "claude", "version": "5.2.0"}))
+    ecc = root / "aecb-cc"
+    _write(ecc / ".claude-plugin" / "plugin.json", json.dumps({"name": "aecb-cc", "version": "5.2.0"}))
     _write(ecc / "hooks" / "hooks.json", json.dumps({"hooks": {"SessionStart": [], "Stop": []}}))
     _write(ecc / "skills" / "tdd-workflow" / "SKILL.md", SKILL_TMPL.format(name="tdd-workflow"))
     _write(ecc / "agents" / "planner.md", AGENT_TMPL.format(name="planner"))
     _write(ecc / "commands" / "aecb-ui.md", "---\ndescription: UI\n---\n")
-    _write(ecc / "packs" / "go" / ".claude-plugin" / "plugin.json", json.dumps({"name": "claude-go"}))
+    _write(ecc / "packs" / "go" / ".claude-plugin" / "plugin.json", json.dumps({"name": "aecb-go"}))
 
     _write(root / ".governance" / "docs-map.json", json.dumps({"schema_version": 2}))
     _write(root / ".governance" / "aecb.json", json.dumps({"consumer_refs": ["secret-client", "C:\\Workspace"]}))

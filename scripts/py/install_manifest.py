@@ -80,11 +80,11 @@ def default_repo_root() -> Path:
 
 
 def read_version(repo_root: Path, harness: str) -> str:
-    """Versión del plugin según el harness (antigravity/plugin.json o el de claude)."""
+    """Versión del plugin según el harness (aecb-agy/plugin.json o aecb-cc/.claude-plugin/plugin.json)."""
     if harness == HARNESS_CLAUDE:
-        manifest = repo_root / "claude" / ".claude-plugin" / "plugin.json"
+        manifest = repo_root / "aecb-cc" / ".claude-plugin" / "plugin.json"
     else:
-        manifest = repo_root / "antigravity" / "plugin.json"
+        manifest = repo_root / "aecb-agy" / "plugin.json"
     try:
         data = json.loads(manifest.read_text(encoding=ENCODING))
     except (OSError, ValueError):

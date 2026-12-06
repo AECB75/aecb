@@ -26,7 +26,7 @@ logger: logging.Logger = logging.getLogger("skill-promotion")
 REGISTRY_FILE = ".active_promotions.json"
 SKILL_DOC = "SKILL.md"
 MAX_SKILL_DESC_CHARS = 140
-PLUGIN_NAME_AECB = "antigravity"
+PLUGIN_NAME_AECB = "aecb-agy"
 
 
 def _default_repo_skills_dir() -> Path:

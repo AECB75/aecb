@@ -1,0 +1,27 @@
+{
+  "name": "aecb-secdev",
+  "owner": {
+    "name": "ACB75",
+    "url": "https://github.com/ACB75"
+  },
+  "metadata": {
+    "description": "Marketplace local del addon opcional aecb-secdev para Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "aecb-secdev",
+      "source": "./",
+      "description": "Addon opcional agnóstico de desarrollo seguro SDLC para aecb: análisis de riesgo, AppSec OWASP 2025, privacidad, audit logs, HTTP pasivo y actas con coste 0 $.",
+      "version": "0.1.0",
+      "author": {
+        "name": "ACB75",
+        "url": "https://github.com/ACB75"
+      },
+      "homepage": "https://github.com/ACB75/aecb",
+      "repository": "https://github.com/ACB75/aecb",
+      "license": "MIT",
+      "category": "workflow",
+      "strict": false
+    }
+  ]
+}

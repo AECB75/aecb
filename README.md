@@ -1,63 +1,73 @@
 # Anything Everything Can Believe (`aecb`)
 
-> **Arnés multi-harness: una raíz genérica y una implementación por harness (`antigravity`, `claude`), con paridad entre hermanos**  
-> Repositorio Canónico: [`ACB75/aecb`](https://github.com/ACB75/aecb) | Versión: `6.0.0`
+> **Motor agnóstico multi-harness que gestiona 4 plugins autocontenidos (`aecb-agy`, `aecb-cc`, `aecb-llm`, `aecb-secdev`) con paridad entre hermanos**  
+> Repositorio Canónico: [`ACB75/aecb`](https://github.com/ACB75/aecb) | Versión: `6.0.0` | Licencia: [`MIT`](LICENSE)
 
 ---
 
 ## 1. Visión y Arquitectura
 
-**Anything Everything Can Believe (`aecb`)** es el arnés de ingeniería de software, gobernanza autónoma y optimización de presupuesto de contexto para agentes de código. La **raíz** del repositorio es **genérica** (reglas, skills, agentes, motores Python, plantillas y documentación) y **no se instala**. Cada harness tiene su **implementación** en `aecb-<harness>/`, con paridad con sus hermanos:
+**Anything Everything Can Believe (`aecb`)** es un motor completamente agnóstico (`DOC-17`) de ingeniería de software, gobernanza autónoma y optimización de presupuesto de contexto. La **raíz** del repositorio es **genérica** (reglas, skills, agentes, motores Python `$0`, plantillas y documentación `/doc` v2) y **no se instala** por sí sola. Sobre ella se ensamblan **4 plugins autocontenidos listos para distribución propia** bajo la nomenclatura canónica `<aecb>-<plugin-name>` ([`ADR-0009`](doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)):
 
-| Harness | Carpeta | Plugin | Destino |
-| :--- | :--- | :--- | :--- |
-| Google Antigravity & Gemini | [`antigravity/`](antigravity/) | `antigravity` | `~/.gemini/config/plugins/antigravity` |
-| Anthropic Claude Code | [`claude/`](claude/README.md) | `claude@aecb` | marketplace local `aecb` |
+| Plugin | Nombre canónico (`ADR-0009`) | Ruta en disco | Rol | Destino / Distribución |
+| :--- | :--- | :--- | :--- | :--- |
+| **Core Antigravity** | `aecb-agy` | [`aecb-agy/`](aecb-agy/) | Harness Google Antigravity & Gemini | `~/.gemini/config/plugins/aecb-agy` + distribución propia |
+| **Core Claude Code** | `aecb-cc` (+ 7 packs `aecb-<perfil>`) | [`aecb-cc/`](aecb-cc/README.md) | Harness Claude Code CLI | Marketplace `aecb` (`aecb-cc` + packs `aecb-*`) |
+| **Addon LLM** | `aecb-llm` (MCP `aecb-llm`) | [`aecb-llm/`](aecb-llm/) | Conector `/v1` + proxy MCP opcional | `~/.gemini/config/plugins/aecb-llm` + `aecb-llm@aecb-llm` |
+| **Addon SecDev** | `aecb-secdev` | [`aecb-secdev/`](aecb-secdev/README.md) | Desarrollo seguro E2E, privacidad RGPD y QA | `~/.gemini/config/plugins/aecb-secdev` + autónomo sin core |
 
-Los harnesses se declaran en [`harnesses.json`](harnesses.json) (carpeta, manifiesto, hooks y qué implementa cada capacidad común). Añadir uno nuevo (`aecb-chatgpt`, `aecb-grok`…) es añadir una entrada y su carpeta, sin tocar el núcleo; [`audit_plugin_parity.py`](scripts/py/audit_plugin_parity.py) exige que todos implementen las mismas capacidades o declaren la asimetría.
+*(Nota de migración: las máquinas instaladas previamente con `antigravity`, `claude`, `claude-*`, `llm` o MCP `llm` migran de forma guiada y reversible vía `aecb_migrate*.py --restore` y `DOC-19`.)*
+
+Los harnesses y addons se declaran en [`harnesses.json`](harnesses.json) (carpeta, manifiestos duales, hooks y capacidades comunes). [`audit_plugin_parity.py`](scripts/py/audit_plugin_parity.py) exige paridad entre hermanos o declaración explícita de asimetrías. Diagrama estructural ampliado en [`DGRM_aecb_multi_plugin_architecture.mmd`](doc/01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd).
 
 ```mermaid
 flowchart TD
-    subgraph Core["Raíz genérica (no instalable)"]
+    subgraph Core["Motor agnóstico aecb (raíz genérica, no instalable)"]
         Root["rules/AGENTS.md, skills/, agents/, templates/"]
-        Scripts["scripts/{py,ps1,sh}/ (motores, sync_harness.py, paridad)"]
-        Registry["harnesses.json (registro de harnesses)"]
+        Scripts["scripts/{py,ps1,sh}/ (motores $0, sync_harness.py, DOC-18)"]
+        Registry["harnesses.json (registro de harnesses y addons)"]
         Docs["doc/ v2 + .governance/"]
     end
 
-    subgraph Impl["Implementaciones aecb-&lt;harness&gt;"]
-        Agy["antigravity/<br/>(plugin.json, hooks.json, skills del adaptador)"]
-        Claude["claude/<br/>(.claude-plugin, hooks, commands + espejo generado)"]
+    subgraph Impl["4 Plugins autocontenidos (nomenclatura aecb-*)"]
+        Agy["aecb-agy/<br/>plugin.json · hooks.json · skills del adaptador"]
+        Claude["aecb-cc/<br/>.claude-plugin · 7 packs aecb-perfil · espejo"]
+        Llm["aecb-llm/<br/>Addon conector /v1 + MCP aecb-llm (DOC-16)"]
+        SecDev["aecb-secdev/<br/>6 skills · 3 agentes RO · 6 módulos $0 · DOC-20"]
     end
 
     subgraph Targets["Entornos de Despliegue"]
-        AGY["Google Antigravity & Gemini<br/>(~/.gemini/config/plugins/antigravity)"]
-        CC["Anthropic Claude Code CLI"]
+        AGY["Google Antigravity & Gemini<br/>(~/.gemini/config/plugins/aecb-*)"]
+        CC["Anthropic Claude Code CLI<br/>(claude plugin validate limpio)"]
         Projects["Repos consumidores<br/>(.agents/ + Lifecycle 4 Fases)"]
     end
 
-    Registry --> Agy
-    Registry --> Claude
+    Registry --> Impl
     Root --> Agy
     Root --> Claude
-    Scripts --> Claude
+    Scripts --> Impl
     Agy --> AGY
+    Llm --> AGY
+    SecDev --> AGY
     Claude --> CC
+    Llm --> CC
+    SecDev --> CC
     Docs --> Projects
 ```
 
 ---
 
-## 2. Raíz genérica e implementaciones
+## 2. Raíz genérica y los 4 plugins
 
-| Pieza | Qué contiene | Cómo llega al harness |
+| Pieza | Qué contiene | Cómo llega al harness / distribución |
 | :--- | :--- | :--- |
-| **Raíz** | [`rules/AGENTS.md`](rules/AGENTS.md), perfil `generic` (15 skills y 12 subagentes) y, en Tier 2, todo el catálogo de skills y subagentes por perfil de stack; motores Python en `scripts/py/`. | No se instala por sí sola. |
-| **[`antigravity`](antigravity/)** | Adaptador de Antigravity: [`plugin.json`](antigravity/plugin.json), [`hooks.json`](antigravity/hooks.json) (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`) y sus skills propias (`aecb-doctor`, `aecb-ui`). | `aecb-sync` compone adaptador + raíz en la carpeta de Antigravity. |
-| **[`claude`](claude/README.md)** | Adaptador de Claude Code (`.claude-plugin/`, `hooks/`, `commands/`, [`project-template/`](claude/project-template/CLAUDE.md)) y el espejo generado de skills, agentes, reglas y motores ([`sync_harness.py`](scripts/py/sync_harness.py)). | Marketplace local `aecb`; paquetes opcionales `claude-<perfil>`. |
-| **[`llm`](llm/)** | Addon opcional de conector LLM y proxy MCP: servidor único [`aecb_llm_mcp.py`](llm/scripts/py/aecb_llm_mcp.py), conector HTTP remoto y telemetría. | Se instala aparte (`install.sh llm` / `install.ps1 -Target llm`); los harness funcionan sin él. |
+| **Raíz** | [`rules/AGENTS.md`](rules/AGENTS.md), perfil `generic` (15 skills y 12 subagentes), catálogo Tier 2 y motores Python `$0` en `scripts/py/` (`DOC-18` incluido). | No se instala por sí sola; gobierna la construcción y auditoría. |
+| **[`aecb-agy`](aecb-agy/)** | Adaptador de Antigravity: [`plugin.json`](aecb-agy/plugin.json), [`hooks.json`](aecb-agy/hooks.json) (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`) y skills propias (`aecb-doctor`, `aecb-ui`). | `aecb-sync` compone adaptador + raíz en `~/.gemini/config/plugins/aecb-agy`. |
+| **[`aecb-cc`](aecb-cc/README.md)** | Adaptador de Claude Code (`.claude-plugin/`, `hooks/`, `commands/`, [`project-template/`](aecb-cc/project-template/CLAUDE.md)) y espejo generado ([`sync_harness.py`](scripts/py/sync_harness.py)). | Marketplace `aecb`; 7 packs de stack `aecb-<perfil>` (`ADR-0009`). |
+| **[`aecb-llm`](aecb-llm/)** | Addon opcional de conector LLM y proxy MCP: servidor único [`aecb_llm_mcp.py`](aecb-llm/scripts/py/aecb_llm_mcp.py) (`aecb-llm`), conector HTTP remoto y telemetría. | Opcional (`install.sh aecb-llm` / `install.ps1 -Target aecb-llm`); los cores funcionan sin él. |
+| **[`aecb-secdev`](aecb-secdev/)** *([manual](doc/04-operations/runbooks/MANUAL_aecb_secdev.md))* | Addon opcional de desarrollo seguro E2E (`6` skills, `3` subagentes de solo lectura, `3` comandos `/secdev-*`, `6` módulos stdlib `$0`, `5` plantillas). | Opcional y autónomo incluso sin core instalado; integra `DOC-18` cuando el núcleo está presente. |
 
-Descripciones ≤ 200 caracteres; topes comprobados en CI ([`MANUAL_scripts_and_token_optimization.md`](doc/04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)).
+Descripciones de skills (`<= 140c`) y agentes (`<= 120c`) comprobadas en CI ([`MANUAL_scripts_and_token_optimization.md`](doc/04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)).
 
 ---
 
@@ -134,25 +144,43 @@ sequenceDiagram
     MCP-->>Agente: "{result, untrusted: true, analytics}"
 ```
 
-### Comandos Rápidos de `llm`
+### Comandos Rápidos de `aecb-llm`
 
 ```bash
 # Instalar addon y registrar MCP en Antigravity (+ Claude Code si está disponible)
-./install.sh llm                  # Linux/macOS (Windows: .\install.ps1 -Target llm)
+./install.sh aecb-llm                  # Linux/macOS (Windows: .\install.ps1 -Target aecb-llm)
 
 # Configurar endpoint /v1 y modelos de rol en <AECB_ENV_DIR>/aecb/env.json
-python3 ~/.gemini/config/plugins/llm/scripts/py/aecb_llm.py setup --url http://localhost:11434/v1 --tool <modelo>
+python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py setup --url http://localhost:11434/v1 --tool <modelo>
 
 # Comprobar estado, diagnóstico DOC-16 y ejecutar una tarea o benchmark
-python3 ~/.gemini/config/plugins/llm/scripts/py/aecb_llm.py status
-python3 ~/.gemini/config/plugins/llm/scripts/py/aecb_llm.py doctor
-python3 ~/.gemini/config/plugins/llm/scripts/py/aecb_llm.py run summarize --path README.md
-python3 ~/.gemini/config/plugins/llm/scripts/py/aecb_llm.py bench
+python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py status
+python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py doctor
+python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py run summarize --path README.md
+python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py bench
 ```
 
 ---
 
-## 4. Instalación y Sincronización (`install.ps1` / `install.sh`)
+## 4. Addon de Desarrollo Seguro (`aecb-secdev`)
+
+`aecb-secdev` ([`MANUAL_aecb_secdev.md`](doc/04-operations/runbooks/MANUAL_aecb_secdev.md), [`ADR-0009`](doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md), [`REQ`](doc/06-backlog/plans/REQ_aecb_req_secure_dev_plugin.md)) encapsula el ciclo completo de desarrollo seguro de aplicaciones sin duplicar el núcleo `DOC-18` (`security_policy.py`, `supply_chain_audit.py`, `sast_adapters.py`, `security_governance.py`, `safety-guard`, `security_events.py`), con coste `0 $` y `0` tokens cuando no está instalado:
+
+- **Frontera y autonomía**: con el núcleo instalado enlaza `VERIFICATION_MATRIX.md` (`VC-04`, `VC-05`), `EXCEPTIONS.md` y `release-gate`; en solitario opera al 100 % emitiendo un aviso no bloqueante ante la ausencia de `security_governance.py`.
+- **Catálogo (`~264` tokens eager; `+0` bytes en `rules/AGENTS.md`)**: `6` skills lazy (`secdev-requirements-risk`, `secdev-appsec-controls`, `secdev-code-dast-triage`, `secdev-supply-chain-ops`, `secdev-privacy-logging`, `secdev-qa-release-gate`), `3` subagentes de solo lectura (`secdev-appsec-reviewer`, `secdev-privacy-architect`, `secdev-qa-evaluator`), `3` comandos `/secdev-*`, `5` plantillas y `6` módulos Python stdlib `$0` (`secdev_core_bridge.py`, `secdev_privacy_audit.py`, `secdev_log_schema_check.py`, `secdev_http_audit.py` 100 % pasivo, `secdev_supply_hygiene.py`, `secdev_report_scaffold.py`).
+- **Diagramas de arquitectura y verificación**: [`DGRM_aecb_secdev_frontier_and_flow.mmd`](doc/01-architecture/dgrms/DGRM_aecb_secdev_frontier_and_flow.mmd), [`DGRM_aecb_secdev_verification_gate_sequence.mmd`](doc/01-architecture/dgrms/DGRM_aecb_secdev_verification_gate_sequence.mmd) y [`DGRM_aecb_plugin_migration_lifecycle.mmd`](doc/01-architecture/dgrms/DGRM_aecb_plugin_migration_lifecycle.mmd).
+
+```mermaid
+flowchart LR
+    Core["Núcleo DOC-18<br/>(supply_chain · sast · release-gate)"] -. "Integración opcional" .-> Bridge["secdev_core_bridge.py"]
+    SecDev["aecb-secdev/<br/>6 skills · 3 agentes RO · 6 módulos $0"] --> Bridge
+    Bridge -- "Con core" --> Gate["VERIFICATION_MATRIX + VC-04/VC-05"]
+    Bridge -- "Sin core" --> Solo["100 % autónomo con aviso informativo"]
+```
+
+---
+
+## 5. Instalación y Sincronización (`install.ps1` / `install.sh`)
 
 ### Windows 11 (PowerShell 7+)
 
@@ -163,9 +191,9 @@ pwsh -NoProfile -File install.ps1 -Target agy -Profile minimal
 # 2. Instalar el catálogo completo de skills en Antigravity
 pwsh -NoProfile -File install.ps1 -Target agy -Profile full
 
-# 3. Sincronizar e instalar la distribución hermana claude como plugin de Claude Code
+# 3. Sincronizar e instalar la distribución hermana aecb-cc como plugin de Claude Code
 #    (-Destination opcional: copia además la plantilla CLAUDE.md + .claude/ al proyecto)
-pwsh -NoProfile -File install.ps1 -Target claude -Destination C:\Ruta\A\MiProyecto
+pwsh -NoProfile -File install.ps1 -Target aecb-cc -Destination C:\Ruta\A\MiProyecto
 
 # 4. Instalar en un repo consumidor los perfiles de stack que declara en .governance/aecb-profiles.json
 #    (network-infra, java-spring, angular, go, python; ADR-0004)
@@ -180,8 +208,8 @@ pwsh -NoProfile -File scripts/ps1/aecb-sync.ps1 -Repo C:\Ruta\A\MiRepo -Auto
 # 1. Instalar plugin global aecb (Tier 1)
 ./install.sh agy
 
-# 2. Sincronizar e instalar claude (Claude Code); el destino opcional recibe la plantilla de proyecto
-./install.sh claude /ruta/a/mi-proyecto
+# 2. Sincronizar e instalar aecb-cc (Claude Code); el destino opcional recibe la plantilla de proyecto
+./install.sh aecb-cc /ruta/a/mi-proyecto
 
 # 3. Instalar en un repo consumidor sus perfiles de stack (ADR-0004)
 bash scripts/sh/aecb-sync.sh --repo /ruta/a/mi-repo
@@ -190,11 +218,11 @@ bash scripts/sh/aecb-sync.sh --repo /ruta/a/mi-repo --auto   # sin declaración:
 
 ---
 
-## 5. Estructura Consolidada de Scripts (`scripts/{py,ps1,sh}/tests/`)
+## 6. Estructura Consolidada de Scripts (`scripts/{py,ps1,sh}/tests/`)
 
-Toda la automatización del ecosistema reside en tres motores multi-runtime con suites `pytest` dedicadas (`1,110` tests pasando en `scripts/py/tests/`, `llm/scripts/py/tests/` y `scripts/sh/tests/`) y **paridad manual 1-a-1** (cualquier flujo es ejecutable desde terminal sin depender del plugin):
+Toda la automatización del ecosistema reside en tres motores multi-runtime con suites `pytest` dedicadas (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/` y `scripts/sh/tests/`) y **paridad manual 1-a-1** (cualquier flujo es ejecutable desde terminal sin depender del plugin):
 
-- **[`scripts/py/`](scripts/py/)**: Motores Python 3 stdlib pura (`ci_local.py`, `docs_map.py`, `new_lifecycle_task.py`, `self_improve.py`, `instinct_manager.py`, `workspace_audit.py`, `sonar_audit.py`, `security_audit.py`, `audit_plugin_parity.py`, `map_docs.py`, `archive_todo.py`, `sync_ideas_todo.py`, `format_commit.py`, `validate_branch.py`, `generate_postmortem.py`, `aecb_config.py`, `aecb_private.py`, `hook_manifest_guard.py`, `aecb_llm_locate.py`, `aecb_llm_private_guard.py`) y pruebas en `scripts/py/tests/`. El conector LLM vive en el addon opcional [`llm/`](llm/) con pruebas en `llm/scripts/py/tests/`.
+- **[`scripts/py/`](scripts/py/)**: Motores Python 3 stdlib pura (`ci_local.py`, `docs_map.py`, `new_lifecycle_task.py`, `self_improve.py`, `instinct_manager.py`, `workspace_audit.py`, `sonar_audit.py`, `security_audit.py`, `audit_plugin_parity.py`, `map_docs.py`, `archive_todo.py`, `sync_ideas_todo.py`, `format_commit.py`, `validate_branch.py`, `generate_postmortem.py`, `aecb_config.py`, `aecb_private.py`, `hook_manifest_guard.py`, `aecb_llm_locate.py`, `aecb_llm_private_guard.py`) y pruebas en `scripts/py/tests/`. Los addons opcionales viven en [`aecb-llm/`](aecb-llm/) (`aecb-llm/scripts/py/tests/`) y [`aecb-secdev/`](aecb-secdev/) (`aecb-secdev/scripts/py/tests/`).
   - **Madurez Harness Engineering (Bloques A–D, [`REQ_aecb_harness_engineering_maturity.md`](doc/06-backlog/plans/REQ_aecb_harness_engineering_maturity.md))**:
     - *Bloque A (Ciclo de sesión cerrado)*: [`feature_list.py`](scripts/py/feature_list.py), [`session_init.py`](scripts/py/session_init.py), [`session_gate.py`](scripts/py/session_gate.py) (`.agents/feature_list.json` + `.agents/progress.md` en `SessionStart`/`Stop`).
     - *Bloque B (Behaviour & Architecture Fitness)*: [`mutation_gate.py`](scripts/py/mutation_gate.py), [`arch_fitness.py`](scripts/py/arch_fitness.py), pasos `arch`/`e2e`/`mutation` en `ci_local.py` y guarda de *approved fixtures*.
@@ -206,8 +234,8 @@ Toda la automatización del ecosistema reside en tres motores multi-runtime con 
 ### Comandos Frecuentes de Verificación y Ciclo de Vida
 
 ```bash
-# Ejecutar suite completa de tests multi-runtime (Python, addon llm y Shell)
-pytest scripts/py/tests llm/scripts/py/tests scripts/sh/tests -q
+# Ejecutar suite completa de tests multi-runtime (Python, addons aecb-llm/aecb-secdev y Shell)
+python -m pytest scripts/py/tests aecb-llm/scripts/py/tests aecb-secdev/scripts/py/tests scripts/sh/tests -q
 
 # Verificación local integral (lint, pytest, arquitectura, E2E, mutación, SonarQube A, paridad)
 python3 scripts/py/ci_local.py run
@@ -217,10 +245,10 @@ python3 scripts/py/ci_local.py run
 # Auditoría integral de higiene, presupuesto de tokens, SonarQube Rating A y seguridad
 pwsh -NoProfile -File scripts/ps1/aecb.ps1 workspace-audit --clean
 
-# Auditoría de paridad multi-harness (antigravity <-> claude)
+# Auditoría de paridad multi-harness (aecb-agy <-> aecb-cc + addons)
 pwsh -NoProfile -File scripts/ps1/aecb.ps1 audit-plugin-parity
 
-# Diagnóstico de la instalación (mismos checks DOC-01..19 en todos los harnesses; --harness agy|claude|all; -Fix con confirmación)
+# Diagnóstico de la instalación (mismos checks DOC-01..20 en todos los harnesses; --harness agy|claude|all; -Fix con confirmación)
 pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness agy     # Antigravity / Gemini
 pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness claude  # Claude Code (o /aecb-doctor en la sesión)
 pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness all     # todos los harnesses
@@ -237,20 +265,29 @@ pwsh -NoProfile -File scripts/ps1/aecb.ps1 self-improve --discover --scope all
 
 ---
 
-## 6. Arquitectura Documental `/doc` v2 y Gobernanza
+## 7. Arquitectura Documental `/doc` v2 y Gobernanza
 
 La documentación sigue el estándar **`/doc` v2** gobernado por [`.governance/docs-map.json`](.governance/docs-map.json) (con *fallback* retrocompatible automático para proyectos con la estructura clásica v1):
 
 - 📑 **[`doc/INDEX.md`](doc/INDEX.md)**: Índice maestro navegable de toda la documentación.
-- 🧭 **[`doc/CONTEXT.md`](doc/CONTEXT.md)**: Vocabulario canónico y fronteras del ecosistema `aecb` / `claude`.
+- 🧭 **[`doc/CONTEXT.md`](doc/CONTEXT.md)**: Vocabulario canónico y fronteras del ecosistema `aecb`.
 - 🚦 **[`doc/STATUS.md`](doc/STATUS.md)**: Estado operativo actual, métricas de presupuesto de tokens y SonarQube Quality Gate `A`.
 - 📜 **[`doc/LOG.md`](doc/LOG.md)**: Registro histórico *append-only* de hitos y decisiones arquitectónicas.
 - 📏 **[`doc/00-governance/DOC_STANDARDS.md`](doc/00-governance/DOC_STANDARDS.md)**: Norma `/doc` v2, convención `<folder>/dgrms/` (`.mmd`, `.puml`, `.bpmn`) y reglas `markdownlint`.
-- 🦙 **[`doc/00-governance/LLM_GOVERNANCE.md`](doc/00-governance/LLM_GOVERNANCE.md)**: Gobernanza del conector LLM (endpoint compatible con OpenAI, addon opcional [`llm`](llm/) con MCP `llm`, privacidad `private_globs`, sesiones `.json` y *session sink* HTTP fail-open).
+- 🦙 **[`doc/00-governance/LLM_GOVERNANCE.md`](doc/00-governance/LLM_GOVERNANCE.md)**: Gobernanza del conector LLM (endpoint compatible con OpenAI, addon opcional [`aecb-llm`](aecb-llm/), privacidad `private_globs`, sesiones `.json` y *session sink* HTTP fail-open).
 - 🛠️ **[`doc/00-governance/MANUAL_WORKFLOW.md`](doc/00-governance/MANUAL_WORKFLOW.md)**: Guía de paridad manual 1-a-1 CLI $\leftrightarrow$ Plugin y puntos de entrada flexibles (`IDEAS` $\rightarrow$ `REQ` $\rightarrow$ `PLAN` $\rightarrow$ `TODO`).
-- 🏗️ **[`doc/01-architecture/`](doc/01-architecture/GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md)**: Arquitectura del harness Antigravity y manual de paridad [`MANUAL_aecb_claude_parity_and_migration.md`](doc/01-architecture/MANUAL_aecb_claude_parity_and_migration.md).
-- 🏛️ **[`doc/02-adr/README.md`](doc/02-adr/README.md)**: Índice de Architecture Decision Records (`ADR-0001`..`ADR-0008`).
+- 🏗️ **[`doc/01-architecture/`](doc/01-architecture/GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md)**: Arquitectura del harness Antigravity, manual de paridad [`MANUAL_aecb_claude_parity_and_migration.md`](doc/01-architecture/MANUAL_aecb_claude_parity_and_migration.md) y diagramas [`DGRM_aecb_multi_plugin_architecture.mmd`](doc/01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd).
+- 🏛️ **[`doc/02-adr/README.md`](doc/02-adr/README.md)**: Índice de Architecture Decision Records (`ADR-0001`..[`ADR-0009`](doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)).
 - 🔄 **[`doc/03-domain-and-flows/`](doc/03-domain-and-flows/)**: Flujos de dominio y diagramas PlantUML / BPMN2.
-- ⚙️ **[`doc/04-operations/`](doc/04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Runbooks operativos (incluyendo [`MANUAL_aecb_llm.md`](doc/04-operations/runbooks/MANUAL_aecb_llm.md)) y guías de configuración.
+- ⚙️ **[`doc/04-operations/`](doc/04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Runbooks operativos (incluyendo [`MANUAL_aecb_llm.md`](doc/04-operations/runbooks/MANUAL_aecb_llm.md) y [`MANUAL_aecb_secdev.md`](doc/04-operations/runbooks/MANUAL_aecb_secdev.md)) y guías de configuración.
 - 🩺 **[`doc/05-post-mortems/`](doc/05-post-mortems/PM_fix_aecb_sync_repo_default_install_20261203_215415.md)**: Autopsias SRE 5-Whys (*blameless*).
-- 📋 **[`doc/06-backlog/TODO.md`](doc/06-backlog/TODO.md)**: Backlog activo, [`IDEAS.md`](doc/06-backlog/IDEAS.md), planes [`REQ_aecb_harness_engineering_maturity.md`](doc/06-backlog/plans/REQ_aecb_harness_engineering_maturity.md) y archivo histórico `doc/06-backlog/done/`.
+- 📋 **[`doc/06-backlog/TODO.md`](doc/06-backlog/TODO.md)**: Backlog activo, [`IDEAS.md`](doc/06-backlog/IDEAS.md), planes ([`PLAN_aecb_req_secure_dev_plugin.md`](doc/06-backlog/plans/PLAN_aecb_req_secure_dev_plugin.md)) y archivo histórico `doc/06-backlog/done/`.
+
+---
+
+## 8. Licencia y Autoría
+
+Distribuido bajo licencia **[MIT](LICENSE)**:
+
+- **Autoría principal del ecosistema evolucionado**: `Copyright (c) 2026 AECB (Anything Everything Can Believe) Contributors`.
+- **Autoría compartida / atribución original**: `Portions derived from Everything Claude Code (ECC), Copyright (c) 2026 Affaan Mustafa`.

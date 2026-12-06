@@ -13,7 +13,7 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "py"
-_HOOKS_DIR = _REPO_ROOT / "claude" / "scripts" / "hooks"
+_HOOKS_DIR = _REPO_ROOT / "aecb-cc" / "scripts" / "hooks"
 for _p in (_SCRIPTS_DIR, _HOOKS_DIR):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
@@ -33,7 +33,7 @@ def repo(tmp_path: Path) -> Path:
     (tmp_path / "rules" / "AGENTS.md").write_text("# rules\n", encoding="utf-8")
     (tmp_path / "scripts" / "py").mkdir(parents=True)
     (tmp_path / "scripts" / "py" / "self_improve.py").write_text("print('x')\n", encoding="utf-8")
-    (tmp_path / "claude").mkdir()
+    (tmp_path / "aecb-cc").mkdir()
     (tmp_path / "harnesses.json").write_text((Path(__file__).resolve().parents[3] / "harnesses.json").read_text(encoding="utf-8"), encoding="utf-8")
     return tmp_path
 
@@ -49,13 +49,13 @@ def test_compare_reports_missing_before_sync(repo: Path):
 
 def test_sync_copies_and_then_in_sync(repo: Path):
     sync(repo)
-    assert (repo / "claude" / "skills" / "tdd-workflow" / "SKILL.md").is_file()
+    assert (repo / "aecb-cc" / "skills" / "tdd-workflow" / "SKILL.md").is_file()
     assert compare(repo).in_sync
 
 
 def test_sync_removes_stale_mirrored_files(repo: Path):
     sync(repo)
-    stale = repo / "claude" / "skills" / "old-skill" / "SKILL.md"
+    stale = repo / "aecb-cc" / "skills" / "old-skill" / "SKILL.md"
     stale.parent.mkdir(parents=True)
     stale.write_text("# old", encoding="utf-8")
     assert "skills/old-skill/SKILL.md" in compare(repo).extra
@@ -66,7 +66,7 @@ def test_sync_removes_stale_mirrored_files(repo: Path):
 
 def test_compare_ignores_crlf_only_differences(repo: Path):
     sync(repo)
-    (repo / "claude" / "agents" / "planner.md").write_bytes(b"# planner\r\n")
+    (repo / "aecb-cc" / "agents" / "planner.md").write_bytes(b"# planner\r\n")
     assert compare(repo).in_sync
 
 
@@ -81,12 +81,12 @@ def test_addon_mirror_detects_and_fixes_drift(tmp_path: Path):
     for name in ("aecb_config.py", "aecb_private.py"):
         (tmp_path / "scripts" / "py" / name).write_text("X = 1\n", encoding="utf-8")
     assert addon_compare(tmp_path).in_sync
-    (tmp_path / "llm").mkdir()
-    assert addon_compare(tmp_path).missing == ("llm/scripts/py/aecb_config.py", "llm/scripts/py/aecb_private.py")
+    (tmp_path / "aecb-llm").mkdir()
+    assert addon_compare(tmp_path).missing == ("aecb-llm/scripts/py/aecb_config.py", "aecb-llm/scripts/py/aecb_private.py")
     assert addon_sync(tmp_path).status == "SYNCED"
     assert addon_compare(tmp_path).in_sync
-    (tmp_path / "llm" / "scripts" / "py" / "aecb_config.py").write_text("X = 2\n", encoding="utf-8")
-    assert addon_compare(tmp_path).changed == ("llm/scripts/py/aecb_config.py",)
+    (tmp_path / "aecb-llm" / "scripts" / "py" / "aecb_config.py").write_text("X = 2\n", encoding="utf-8")
+    assert addon_compare(tmp_path).changed == ("aecb-llm/scripts/py/aecb_config.py",)
 
 
 def test_real_repository_addon_mirror_is_in_sync():
@@ -119,14 +119,14 @@ def test_safety_check_allows_safe(command: str):
 def test_safety_gate_is_one_engine_for_both_plugins():
     """Paridad (#108, #96, #141): los dos plugins llaman al mismo despachador hook_pretool.py, que usa
     hook_safety.py; los envoltorios no llevan patrones."""
-    agy_hooks = (_REPO_ROOT / "antigravity" / "hooks.json").read_text(encoding="utf-8")
-    ecc_hooks = (_REPO_ROOT / "claude" / "hooks" / "hooks.json").read_text(encoding="utf-8")
+    agy_hooks = (_REPO_ROOT / "aecb-agy" / "hooks.json").read_text(encoding="utf-8")
+    ecc_hooks = (_REPO_ROOT / "aecb-cc" / "hooks" / "hooks.json").read_text(encoding="utf-8")
     assert "scripts/py/hook_pretool.py\\\" --format agy" in agy_hooks
     assert "scripts/py/hook_pretool.py\\\" --format claude" in ecc_hooks
     assert "hook_safety.py" not in agy_hooks and "hook_safety.py" not in ecc_hooks
     for launcher in ("scripts/ps1/aecb.ps1", "scripts/sh/aecb.sh"):
         assert "DROP" not in (_REPO_ROOT / launcher).read_text(encoding="utf-8-sig")
-    mirrored = _REPO_ROOT / "claude" / "scripts" / "py" / "hook_safety.py"
+    mirrored = _REPO_ROOT / "aecb-cc" / "scripts" / "py" / "hook_safety.py"
     assert mirrored.read_bytes() == (_SCRIPTS_DIR / "hook_safety.py").read_bytes()
 
 
@@ -235,12 +235,12 @@ def profiled_repo(repo: Path) -> Path:
     (repo / "agents" / "go-reviewer.md").write_text("# go\n", encoding="utf-8")
     (repo / "scripts" / "sh").mkdir(parents=True)
     (repo / "scripts" / "sh" / "aecb-sync.sh").write_text(_PROFILES_SH, encoding="utf-8")
-    manifest_dir = repo / "claude" / ".claude-plugin"
+    manifest_dir = repo / "aecb-cc" / ".claude-plugin"
     manifest_dir.mkdir(parents=True)
-    (manifest_dir / "plugin.json").write_text(json.dumps({"name": "claude", "version": "9.9.9", "license": "MIT"}),
+    (manifest_dir / "plugin.json").write_text(json.dumps({"name": "aecb-cc", "version": "9.9.9", "license": "MIT"}),
                                               encoding="utf-8")
-    (manifest_dir / "marketplace.json").write_text(json.dumps({"name": "claude", "plugins": [
-        {"name": "claude", "source": "./"}, {"name": "claude-old", "source": "./packs/old"}]}), encoding="utf-8")
+    (manifest_dir / "marketplace.json").write_text(json.dumps({"name": "aecb", "plugins": [
+        {"name": "aecb-cc", "source": "./"}, {"name": "claude-old", "source": "./packs/old"}]}), encoding="utf-8")
     return repo
 
 
@@ -259,22 +259,22 @@ def test_plan_packs_without_profiles_keeps_everything_in_core(repo: Path):
 
 def test_sync_writes_packs_manifests_and_marketplace(profiled_repo: Path):
     sync(profiled_repo)
-    ecc = profiled_repo / "claude"
+    ecc = profiled_repo / "aecb-cc"
     assert (ecc / "skills" / "tdd-workflow" / "SKILL.md").is_file()
     assert not (ecc / "skills" / "golang-patterns").exists()
     assert (ecc / "packs" / "go" / "skills" / "golang-patterns" / "SKILL.md").is_file()
     assert (ecc / "packs" / "extras" / "skills" / "healthcare" / "SKILL.md").is_file()
     go_manifest = json.loads((ecc / "packs" / "go" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert go_manifest["name"] == "claude-go" and go_manifest["version"] == "9.9.9"
+    assert go_manifest["name"] == "aecb-go" and go_manifest["version"] == "9.9.9"
     market = json.loads((ecc / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-    assert [p["name"] for p in market["plugins"]] == ["claude", "claude-go", "claude-extras"]
+    assert [p["name"] for p in market["plugins"]] == ["aecb-cc", "aecb-go", "aecb-extras"]
     assert compare(profiled_repo).in_sync
 
 
 def test_real_marketplace_lists_every_pack():
-    market = json.loads((_REPO_ROOT / "claude" / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    market = json.loads((_REPO_ROOT / "aecb-cc" / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     sources = {p["source"] for p in market["plugins"]}
-    for pack in (_REPO_ROOT / "claude" / "packs").iterdir():
+    for pack in (_REPO_ROOT / "aecb-cc" / "packs").iterdir():
         assert f"./packs/{pack.name}" in sources
         assert (pack / ".claude-plugin" / "plugin.json").is_file()
 

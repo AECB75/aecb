@@ -141,6 +141,13 @@ Cap the score at `69` if any of these are true:
 Cap the score at `84` if CI is not green or the launch-critical path was not
 tested end to end.
 
+**Mandatory Security Non-Averaging Gate (`release-gate`)**: A high numeric
+score (`0-100`) NEVER overrides or averages away security blockers. When
+`VERIFICATION_MATRIX.md` or security controls apply, run
+`python <PLUGIN>/scripts/py/security_governance.py release-gate`: any mandatory
+control in `Incumple` or `Pendiente` results in `BLOQUEAR` (`exit 1`) regardless
+of overall score.
+
 ## Output Format
 
 Lead with one sentence:
@@ -208,4 +215,4 @@ Next action: Want me to patch webhook idempotency first?
 
 ## Paridad
 
-Claude Code: el mismo skill `production-audit` en el paquete `claude-extras`, espejado desde la raíz por `sync_harness.py`.
+Claude Code: el mismo skill `production-audit` en el paquete `aecb-extras`, espejado desde la raíz por `sync_harness.py`.

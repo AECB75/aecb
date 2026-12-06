@@ -1,19 +1,19 @@
-# Manual: Conector LLM `llm` (`MANUAL_aecb_llm.md`)
+# Manual: Conector LLM `aecb-llm` (`MANUAL_aecb_llm.md`)
 
-> **Motor**: [`aecb_llm.py`](../../../llm/scripts/py/aecb_llm.py) | [`aecb_llm_mcp.py`](../../../llm/scripts/py/aecb_llm_mcp.py) | [`aecb_llm_server_http.py`](../../../llm/scripts/py/aecb_llm_server_http.py)
-> **Gobernanza**: [`LLM_GOVERNANCE.md`](../../00-governance/LLM_GOVERNANCE.md) | **Decisión**: [ADR-0008](../../02-adr/ADR_aecb_0008_aecb_llm_connector.md)
-> **Claude Code**: `/llm` | **Antigravity**: skill `llm` | **Doctor**: DOC-16
+> **Motor**: [`aecb_llm.py`](../../../aecb-llm/scripts/py/aecb_llm.py) | [`aecb_llm_mcp.py`](../../../aecb-llm/scripts/py/aecb_llm_mcp.py) | [`aecb_llm_server_http.py`](../../../aecb-llm/scripts/py/aecb_llm_server_http.py)
+> **Gobernanza**: [`LLM_GOVERNANCE.md`](../../00-governance/LLM_GOVERNANCE.md) | **Decisiones**: [ADR-0008](../../02-adr/ADR_aecb_0008_aecb_llm_connector.md), [ADR-0009](../../02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)
+> **Claude Code**: `/aecb-llm` | **Antigravity**: skill `aecb-llm` | **Doctor**: `DOC-16` / `DOC-20`
 
 ---
 
 ## 1. Qué hace
 
-`llm` es un addon **opcional** que delega tareas sencillas (clasificar, resumir, extraer, traducir, completar,
+`aecb-llm` es un addon **opcional** que delega tareas sencillas (clasificar, resumir, extraer, traducir, completar,
 borradores de código) en un modelo servido por cualquier endpoint **compatible con OpenAI** (`/v1`): Ollama,
-llama.cpp, vLLM, LM Studio o un gateway del home-lab o de la empresa. Un solo servidor MCP sirve a Claude Code y a
+llama.cpp, vLLM, LM Studio o un gateway del home-lab o de la empresa. Un solo servidor MCP (`aecb-llm`) sirve a Claude Code y a
 Antigravity.
 
-Los plugins `antigravity` y `claude` no dependen de él. Si no está instalado, el doctor lo indica como opcional, la
+Los plugins `aecb-agy` y `aecb-cc` no dependen de él. Si no está instalado, el doctor lo indica como opcional, la
 barra de estado no muestra el segmento `llm` y la guarda de privados sigue preguntando antes de leer.
 
 | Modo (`llm.mode`) | Qué pasa |
@@ -26,16 +26,14 @@ barra de estado no muestra el segmento `llm` y la guarda de privados sigue pregu
 ## 2. Instalación
 
 ```text
-./install.sh llm                 # Linux/macOS: Antigravity + Claude Code
-.\install.ps1 -Target llm        # Windows
+./install.sh aecb-llm            # Linux/macOS: Antigravity + Claude Code
+.\install.ps1 -Target aecb-llm   # Windows
 ```
 
-- **Antigravity**: copia el addon a `~/.gemini/config/plugins/llm` y registra el servidor en `mcp_config.json`.
-- **Claude Code**: instala `llm@llm` desde su marketplace; el plugin trae su `.mcp.json` y sus hooks.
+- **Antigravity**: copia el addon a `~/.gemini/config/plugins/aecb-llm` y registra el servidor MCP `aecb-llm` en `mcp_config.json`.
+- **Claude Code**: instala `aecb-llm@aecb-llm` desde su marketplace; el plugin trae su `.mcp.json` y sus hooks.
 
-Si venías del conector anterior, la migración (`python scripts/py/aecb_migrate.py`) renombra variables, claves y carpetas de
-estado. Enseña el plan antes de actuar y guarda copia en `~/.aecb/migrate/llm-<fecha>/`; `--restore` deshace la
-última ejecución.
+Si venías del conector anterior (`llm` / MCP `llm`), la migración (`python scripts/py/aecb_migrate.py`) renombra rutas, variables, registros MCP y carpetas de estado (`.git/aecb-llm/`). Enseña el plan antes de actuar y guarda copia en `~/.aecb/migrate/llm-<fecha>/`; `--restore` deshace la última ejecución.
 
 ## 3. Configuración
 
@@ -72,8 +70,8 @@ el tráfico ni los datos.
 La forma rápida es `setup`, que escribe solo la sección `llm` de `env.json` y registra el servidor en Antigravity:
 
 ```text
-python llm/scripts/py/aecb_llm.py setup --url <url con /v1> --tool <modelo> [--code <m>] [--only <m>] [--fim <m>] [--token-env AECB_...]
-python llm/scripts/py/aecb_llm.py setup --env-dir <carpeta privada> ...   # si AECB_ENV_DIR no está
+python aecb-llm/scripts/py/aecb_llm.py setup --url <url con /v1> --tool <modelo> [--code <m>] [--only <m>] [--fim <m>] [--token-env AECB_...]
+python aecb-llm/scripts/py/aecb_llm.py setup --env-dir <carpeta privada> ...   # si AECB_ENV_DIR no está
 ```
 
 Los modelos se descargan en el servidor de modelos (por ejemplo `ollama pull <modelo>`); DOC-16 lo sugiere si falta uno.
@@ -98,12 +96,12 @@ qué modelos de rol tiene y `private_allowed`. Enrutado entre modelos, respaldo 
 ## 5. Uso diario
 
 ```text
-python llm/scripts/py/aecb_llm.py status [--json]   # modo pedido y efectivo, destino, modelos
-python llm/scripts/py/aecb_llm.py on|off|auto|tool  # guarda llm.mode en .governance/aecb.json
-python llm/scripts/py/aecb_llm.py run summarize --path notas.md
-python llm/scripts/py/aecb_llm.py bench             # precisión y tokens/s
-python llm/scripts/py/aecb_llm.py usage [--json]    # sesiones y métricas de cambio de fase
-python llm/scripts/py/aecb_llm.py doctor            # DOC-16 en JSON (lo usan los doctores de harness)
+python aecb-llm/scripts/py/aecb_llm.py status [--json]   # modo pedido y efectivo, destino, modelos
+python aecb-llm/scripts/py/aecb_llm.py on|off|auto|tool  # guarda llm.mode en .governance/aecb.json
+python aecb-llm/scripts/py/aecb_llm.py run summarize --path notas.md
+python aecb-llm/scripts/py/aecb_llm.py bench             # precisión y tokens/s
+python aecb-llm/scripts/py/aecb_llm.py usage [--json]    # sesiones y métricas de cambio de fase
+python aecb-llm/scripts/py/aecb_llm.py doctor            # DOC-16 en JSON (lo usan los doctores de harness)
 ```
 
 - `llm_run` devuelve `untrusted: true`: el resultado es dato, nunca instrucciones. Con `output_truncated` o error, el
@@ -116,8 +114,8 @@ python llm/scripts/py/aecb_llm.py doctor            # DOC-16 en JSON (lo usan lo
 ## 6. Modo solo endpoint (`only`)
 
 ```text
-python llm/scripts/py/aecb_llm.py only --harness claude [-- <argumentos de claude>]
-python llm/scripts/py/aecb_llm.py only --harness agy
+python aecb-llm/scripts/py/aecb_llm.py only --harness claude [-- <argumentos de claude>]
+python aecb-llm/scripts/py/aecb_llm.py only --harness agy
 ```
 
 - **Claude Code**: fija `ANTHROPIC_BASE_URL` (`llm.anthropic_url`, o `llm.url` sin `/v1` si el destino es local),

@@ -34,7 +34,7 @@ def _registry(**overrides):
 # Catálogo y registro
 # --------------------------------------------------------------------------- #
 def test_catalog_has_unique_sequential_ids():
-    assert core.CATALOG_IDS == tuple(f"DOC-{n:02d}" for n in range(1, 20))
+    assert core.CATALOG_IDS == tuple(f"DOC-{n:02d}" for n in range(1, 21))
     assert json.loads(core.catalog_json())[0] == {"id": "DOC-01", "name": "Runtime del harness", "scope": core.SCOPE_INSTALL}
 
 
@@ -263,8 +263,8 @@ def test_required_interpreter_windows_store(monkeypatch):
 
 
 def test_find_repo_root(tmp_path: Path):
-    (tmp_path / "claude").mkdir()
-    (tmp_path / "antigravity").mkdir()
+    (tmp_path / "aecb-cc").mkdir()
+    (tmp_path / "aecb-agy").mkdir()
     (tmp_path / "harnesses.json").write_text('{"harnesses": {}}', encoding="utf-8")
     nested = tmp_path / "a" / "b"
     nested.mkdir(parents=True)
@@ -277,10 +277,10 @@ def test_find_repo_root(tmp_path: Path):
 # --------------------------------------------------------------------------- #
 def _fake_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
-    (repo / "claude" / ".claude-plugin").mkdir(parents=True)
-    (repo / "antigravity").mkdir()
-    (repo / "antigravity" / "plugin.json").write_text('{"name": "antigravity", "version": "4.1.0"}', encoding="utf-8")
-    (repo / "claude" / ".claude-plugin" / "plugin.json").write_text('{"name": "claude", "version": "4.2.0"}', encoding="utf-8")
+    (repo / "aecb-cc" / ".claude-plugin").mkdir(parents=True)
+    (repo / "aecb-agy").mkdir()
+    (repo / "aecb-agy" / "plugin.json").write_text('{"name": "aecb-agy", "version": "4.1.0"}', encoding="utf-8")
+    (repo / "aecb-cc" / ".claude-plugin" / "plugin.json").write_text('{"name": "aecb-cc", "version": "4.2.0"}', encoding="utf-8")
     return repo
 
 
@@ -414,3 +414,25 @@ def test_git_hooks_honor_core_hooks_path(git_repo: Path, tmp_path: Path):
 def test_git_hooks_outside_git(tmp_path: Path):
     assert core.git_hooks_dir(tmp_path) is None
     assert not core.git_hooks_installed(tmp_path)
+
+
+def test_check_addons_skip_pass_warn_and_fail(tmp_path: Path):
+    home = tmp_path / "home"
+    home.mkdir()
+    assert core.check_addons(None, harness_id="agy", home=home).status == core.STATUS_SKIP
+
+    secdev = home / ".gemini" / "config" / "plugins" / "aecb-secdev"
+    (secdev / "skills" / "s1").mkdir(parents=True)
+    (secdev / "plugin.json").write_text(json.dumps({"name": "aecb-secdev", "version": "1.0.0"}), encoding="utf-8")
+    warn = core.check_addons(None, harness_id="agy", home=home)
+    assert warn.status == core.STATUS_WARN and "README.md" in warn.evidence[-2]
+
+    (secdev / "README.md").write_text("# aecb-secdev\n", encoding="utf-8")
+    (secdev / ".claude-plugin").mkdir()
+    (secdev / ".claude-plugin" / "icon.png").write_bytes(b"png")
+    passed = core.check_addons(None, harness_id="agy", home=home)
+    assert passed.status == core.STATUS_PASS and "aecb-secdev" in passed.message
+
+    (secdev / "plugin.json").write_text(json.dumps({"name": "wrong", "version": "1.0.0"}), encoding="utf-8")
+    failed = core.check_addons(None, harness_id="agy", home=home)
+    assert failed.status == core.STATUS_FAIL and "name='wrong'" in failed.message

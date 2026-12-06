@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant DevQA as "Dev / QA / Ops"
+    participant SecDev as "aecb-secdev (Skills · Agentes · Scripts $0)"
+    participant DOC18 as "Núcleo DOC-18 (Opcional)"
+    participant Acta as "Evidencias · Informe · Acta"
+
+    DevQA->>SecDev: "1. Ficha de alcance + Requisitos verificables + Matriz 5 negativas + Riesgo 3x3"
+    DevQA->>SecDev: "2. Revisión taint 5 etapas / Hotspots / VEX + secdev_http_audit.py (pasivo local)"
+    DevQA->>SecDev: "3. Privacidad canary (secdev_privacy_audit.py) + Purga T-1h/T/T+1d + Restore"
+    DevQA->>SecDev: "4. Schema audit logs app (secdev_log_schema_check.py) + Alerta E2E 4 etapas"
+    DevQA->>SecDev: "5. Higiene Confusion/CI y Manifiesto SHA-256 (secdev_supply_hygiene.py)"
+    SecDev-->>DevQA: "Evaluación solo lectura (Confirmado / Descartado / Pendiente por RCn)"
+
+    alt "Núcleo DOC-18 presente (aecb-agy / aecb-cc)"
+        SecDev->>DOC18: "Vincular VC-04 / VC-05 y custodia con VERIFICATION_MATRIX.md"
+        DOC18-->>SecDev: "security_governance.py release-gate (APROBAR / CONDICIONES / BLOQUEAR)"
+    else "Instalación autónoma sin núcleo"
+        SecDev-->>DevQA: "Aviso informativo: release-gate global omitido; checklist autónoma completa"
+    end
+
+    SecDev->>Acta: "Informe Técnico + Resumen Ejecutivo + Acta + Tarjeta Rollback (contención previa)"
