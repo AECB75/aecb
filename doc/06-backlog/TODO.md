@@ -15,13 +15,6 @@
 
 > Remediación integral P0–P3 derivada de la auditoría solo lectura sobre `origin/main @ 4380896` (post-PR #212): desbloqueo de `ci_local.py`, cierre de bypasses en guardas y wrappers multi-OS, paridad real `aecb-agy` ↔ `aecb-cc` ↔ `aecb-llm` ↔ `aecb-secdev`, eliminación de código muerto/duplicado, optimización de tests/endpoints y sincronización documental.
 
-- [ ] **[P0] Normalizar `force_ask` en `hook_pretool.py`, cerrar bypasses de `hook_supply_guard.py` y ampliar matchers AGY**
-  <!-- aecb-task: id=audit-p0-pretool-ask-bypasses epic=auditoria-integral-2026-12-06 issue=215 -->
-  - **Motivación**: `hook_supply_guard.py:184` y `hook_manifest_guard.py:129` emiten `"ask"` en lugar de `"force_ask"` en `--format agy`; `_git_no_verify` (`git -C ... commit --no-verify`) y `_scannable` (comillas tras `&&`) permiten evadir el guarda; y `aecb-agy/hooks.json` omite matchers de herramientas Antigravity (`write_to_file`, `replace_file_content`, `multi_replace_file_content`, `find_by_name`, `list_dir`).
-  - **Criterios de aceptación**: Rama sugerida `fix/scripts/pretool-ask-and-bypasses`; `hook_pretool.py` traduce `"ask"` → `"force_ask"` en `FMT_AGY`, `_git_no_verify` y `_scannable` bloquean las variantes con flags/segmentos encadenados, `aecb-agy/hooks.json` cubre todos los matchers y los tests unitarios pasan en `aecb-agy` y su espejo `aecb-cc`.
-  - **Paridad**: Mismo motor `scripts/py/hook_pretool.py` y guardas espejadas en `aecb-cc/scripts/py/` mediante `sync_harness.py`.
-  - **Artefactos**: `scripts/py/hook_pretool.py`, `scripts/py/hook_supply_guard.py`, `scripts/py/hook_manifest_guard.py`, `aecb-agy/hooks.json`, `scripts/py/tests/test_hook_pretool.py`, `scripts/py/tests/test_hook_supply_guard.py`.
-
 - [ ] **[P1] Reparar lanzadores `aecb.{ps1,sh}`, instaladores/hooks `aecb-llm`, wrappers POSIX y tests WSL/pwsh**
   <!-- aecb-task: id=audit-p1-wrappers-install-wsl-tests epic=auditoria-integral-2026-12-06 issue=216 -->
   - **Motivación**: `aecb.{ps1,sh}` fallan en `doctor-claude` por apuntar a `../../claude/scripts/py/`; `install.{ps1,sh}` ignora `-Destination` en `aecb-agy`, no expande `${AECB_PLUGIN_ROOT}` en `aecb-llm/hooks.json` y este carece de `SessionStart`; `lint-markdown.sh` corrompe `--root` por `shift` en `for`, `git-flow-helper.sh` vacía `$@` antes de delegar y carece de rollback completo; `scripts/sh/hooks/` está huérfano/roto; y `test_sh_wrapper_review_only_runs_engine` / `test_hard_sync.py` enmascaran fallos de WSL/`pwsh` en Windows.

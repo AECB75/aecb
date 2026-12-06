@@ -96,6 +96,30 @@ def test_deny_wins_over_ask(monkeypatch: pytest.MonkeyPatch) -> None:
     assert hook_pretool.decide({}, "", "claude", "claude") == ("deny", "p")
 
 
+def test_agy_normalizes_ask_to_force_ask(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(hook_pretool.GUARDS, hook_pretool.GUARD_SUPPLY, lambda *_a: ("ask", "confirm"))
+    decision = hook_pretool.decide({}, "", "agy", "agy", [hook_pretool.GUARD_SUPPLY])
+    assert decision == ("force_ask", "confirm")
+    assert hook_pretool.render(("ask", "confirm"), "agy") == {"decision": "force_ask", "reason": "confirm"}
+    assert hook_pretool.render(("ask", "confirm"), "claude")["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
+def test_agy_hooks_cover_all_antigravity_tool_matchers() -> None:
+    hooks_path = _SCRIPTS_DIR.parent.parent / "aecb-agy" / "hooks.json"
+    data = json.loads(hooks_path.read_text(encoding="utf-8"))
+    pre = {entry["matcher"] for entry in data["aecb-pretool-guard"]["PreToolUse"]}
+    post = {entry["matcher"] for entry in data["aecb-markdown-linter"]["PostToolUse"]}
+    expected_pre = {
+        "run_command", "write_file", "edit_file", "write_to_file", "replace_file_content",
+        "multi_replace_file_content", "read_file", "view_file", "grep_search", "find_by_name", "list_dir",
+    }
+    expected_post = {
+        "write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content",
+    }
+    assert expected_pre.issubset(pre)
+    assert expected_post.issubset(post)
+
+
 def test_dispatcher_latency_budget(tmp_path: Path) -> None:
     """RNF-04: un único proceso por llamada; margen amplio para máquinas lentas de CI."""
     payload = {"tool_name": "Bash", "tool_input": {"command": "ls"}, "cwd": str(tmp_path)}

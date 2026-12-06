@@ -74,6 +74,7 @@ PREFILTER = re.compile(r"curl|wget|iwr|irm|iex|invoke-|tls|ssl|verify|trusted-ho
                        r"ci_skip|pip|\buv\b|poetry|npm|pnpm|yarn|\bbun\b", re.I)
 SEGMENT_SPLIT = re.compile(r"\s*(?:&&|\|\||;|\||\r?\n)\s*")
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_GIT_OPTS_WITH_VALUE = frozenset({"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env"})
 _INDEX_FLAGS = frozenset({"--index-url", "-i", "--extra-index-url", "--registry", "--find-links", "-f"})
 _INSTALLERS = frozenset({"pip", "pip3", "uv", "poetry", "pipx", "npm", "pnpm", "yarn", "bun"})
 _SHA40 = re.compile(r"@[0-9a-f]{40}\b")
@@ -99,13 +100,33 @@ def _curl_insecure(tool: str, words: Sequence[str]) -> bool:
     return tool == "wget" and "--no-check-certificate" in words[1:]
 
 
+def _git_subcommand(words: Sequence[str]) -> Tuple[str, Sequence[str]]:
+    """Devuelve (subcomando, args) saltando opciones globales de git (p. ej. -C dir, -c k=v)."""
+    i = 1
+    while i < len(words):
+        word = words[i]
+        if word == "--":
+            break
+        if word in _GIT_OPTS_WITH_VALUE:
+            i += 2
+        elif word.startswith("-"):
+            i += 1
+        else:
+            return word, words[i + 1:]
+    return "", ()
+
+
 def _git_no_verify(tool: str, words: Sequence[str]) -> bool:
     if tool != "git":
         return False
-    sub = next((w for w in words[1:] if not w.startswith("-")), "")
+    sub, sub_args = _git_subcommand(words)
     if sub not in ("commit", "push", "merge", "rebase", "cherry-pick", "am"):
         return False
-    flags = words[1:]
+    flags: List[str] = []
+    for arg in sub_args:
+        if arg == "--":
+            break
+        flags.append(arg)
     return "--no-verify" in flags or (sub == "commit" and any(re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", w) for w in flags))
 
 
@@ -151,13 +172,41 @@ def segment_issues(segment: str, policy: sp.SecurityPolicy) -> List[Tuple[str, s
 # Comandos cuyo texto entre comillas es solo texto (mensajes de commit, títulos de PR).
 TEXT_TOOLS = frozenset({"git", "echo", "printf", "gh"})
 _QUOTED = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"")
+_SHELL_OPS = frozenset({"&&", "||", ";", "|", "\n", "\r\n"})
+_SHELL_TOKEN = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"|&&|\|\||\r?\n|[;|]")
+
+
+def _split_shell_ops(command: str) -> List[Tuple[str, str]]:
+    """Divide un comando por &&, ||, ;, | y saltos de línea respetando comillas."""
+    parts: List[Tuple[str, str]] = []
+    start = 0
+    for match in _SHELL_TOKEN.finditer(command):
+        tok = match.group(0)
+        if tok in _SHELL_OPS:
+            parts.append((command[start:match.start()], tok))
+            start = match.end()
+    if start < len(command):
+        parts.append((command[start:], ""))
+    return parts
+
+
+def _is_text_segment(segment: str, next_op: str) -> bool:
+    if next_op == "|" or "$(" in segment or "`" in segment or _ASSIGN.match(segment.lstrip()):
+        return False
+    words = _words(segment)
+    tool = _tool(words)
+    if tool not in TEXT_TOOLS:
+        return False
+    return not (tool == "git" and _git_subcommand(words)[0] == "config")
 
 
 def _scannable(command: str) -> str:
-    """Quita el texto entre comillas si el comando solo lo usa como texto (``git commit -m '...'``)."""
-    if _tool(_words(command.split("|", 1)[0])) in TEXT_TOOLS and "$(" not in command and "`" not in command:
-        return _QUOTED.sub("''", command)
-    return command
+    """Quita el texto entre comillas solo en segmentos cuyo comando lo usa como texto."""
+    out: List[str] = []
+    for segment, op in _split_shell_ops(command):
+        out.append(_QUOTED.sub("''", segment) if _is_text_segment(segment, op) else segment)
+        out.append(op)
+    return "".join(out)
 
 
 def find_issues(command: str, policy: sp.SecurityPolicy) -> List[Tuple[str, str]]:
@@ -165,7 +214,7 @@ def find_issues(command: str, policy: sp.SecurityPolicy) -> List[Tuple[str, str]
     command = _scannable(command)
     issues = [(CRITICAL, name) for name, pattern in CRITICAL_PATTERNS if pattern.search(command)]
     issues += [(REVIEW, name) for name, pattern in REVIEW_PATTERNS if pattern.search(command)]
-    for segment in SEGMENT_SPLIT.split(command):
+    for segment, _ in _split_shell_ops(command):
         if segment.strip():
             issues.extend(segment_issues(segment, policy))
     return issues
