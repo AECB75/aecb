@@ -49,12 +49,22 @@ def _user_env_dir() -> str:  # pragma: no cover - solo Windows
         return ""
 
 
-def env_file(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
-    """Ruta de ``env.json`` según ``AECB_ENV_DIR``, o ``None`` si la variable no está."""
+def _resolve_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
+    """Resuelve AECB_ENV_DIR: entorno del proceso, o HKCU si falta o apunta a un directorio inexistente."""
     env = os.environ if environ is None else environ
     raw = (env.get(ENV_DIR_VAR) or "").strip()
-    if not raw and environ is None:
-        raw = _user_env_dir()
+    if environ is None and (not raw or not Path(raw).expanduser().is_dir()):
+        user_dir = _user_env_dir()
+        if user_dir and Path(user_dir).expanduser().is_dir():
+            return user_dir
+        if not raw:
+            return user_dir
+    return raw
+
+
+def env_file(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
+    """Ruta de ``env.json`` según ``AECB_ENV_DIR``, o ``None`` si la variable no está."""
+    raw = _resolve_env_dir(environ)
     if not raw:
         return None
     return Path(raw).expanduser() / ENV_FILE

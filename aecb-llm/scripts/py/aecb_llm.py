@@ -10,7 +10,7 @@ Configuración (``aecb_config``: variable ``AECB_LLM_<CLAVE>``, proyecto, entorn
 | Clave | Por defecto | Notas |
 | :--- | :--- | :--- |
 | ``llm.mode`` | ``auto`` | ``auto``, ``off``, ``tool``, ``only`` |
-| ``llm.url`` | ``http://localhost:11434/v1`` | Solo capa de entorno o variable |
+| ``llm.url`` | ``http://127.0.0.1:11434/v1`` | Solo capa de entorno o variable |
 | ``llm.token_env`` | (ninguno) | Nombre de variable ``AECB_*``; solo entorno |
 | ``llm.ca_bundle`` | (sistema) | Solo entorno |
 | ``llm.allow_private_remote`` | ``false`` | Solo entorno (RF-04) |
@@ -56,7 +56,7 @@ MODE_TOOL = "tool"
 MODE_ONLY = "only"
 MODES = (MODE_AUTO, MODE_OFF, MODE_TOOL, MODE_ONLY)
 
-DEFAULT_URL = "http://localhost:11434/v1"
+DEFAULT_URL = "http://127.0.0.1:11434/v1"
 DEFAULT_TIMEOUT_S = 120
 DEFAULT_REASONING_EFFORT = "none"
 PROBE_TIMEOUT_S = 0.8

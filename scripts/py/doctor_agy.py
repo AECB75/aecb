@@ -264,8 +264,35 @@ def check_catalog(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-06", core.STATUS_PASS, summary)
 
 
+_INSTALLED_SCRIPTS: Tuple[str, ...] = (
+    f"{DIR_SCRIPTS}/ps1/aecb.ps1",
+    f"{DIR_SCRIPTS}/ps1/lint-markdown.ps1",
+    f"{DIR_SCRIPTS}/sh/aecb.sh",
+    f"{DIR_SCRIPTS}/sh/lint-markdown.sh",
+)
+
+
+def _expected_scripts_and_templates(repo_root: Path) -> Dict[str, Path]:
+    """Scripts y plantillas del lifecycle que aecb-sync instala en el plugin."""
+    expected: Dict[str, Path] = {}
+    for rel in _INSTALLED_SCRIPTS:
+        src = repo_root / rel
+        if src.is_file():
+            expected[rel] = src
+    py_dir = repo_root / DIR_SCRIPTS / "py"
+    if py_dir.is_dir():
+        for src in sorted(py_dir.glob("*.py")):
+            if src.is_file():
+                expected[f"{DIR_SCRIPTS}/py/{src.name}"] = src
+    templates_src = repo_root / "doc" / "00-governance" / "templates"
+    if templates_src.is_dir():
+        for rel, src in core.list_tree(templates_src).items():
+            expected[f"templates/lifecycle/{rel}"] = src
+    return expected
+
+
 def _expected_tree(ctx: AgyContext) -> Dict[str, Path]:
-    """Ficheros del repo que deberían estar instalados (skills/agentes presentes + reglas + manifiestos)."""
+    """Ficheros del repo que deberían estar instalados (skills/agentes presentes + reglas + manifiestos + scripts + templates)."""
     assert ctx.repo_root is not None
     skills, agents = _installed_names(ctx)
     expected: Dict[str, Path] = {}
@@ -284,6 +311,7 @@ def _expected_tree(ctx: AgyContext) -> Dict[str, Path]:
         expected[rules] = ctx.repo_root / rules
     if (ctx.repo_root / DIR_HARNESS / FILE_PLUGIN_JSON).is_file():
         expected[FILE_PLUGIN_JSON] = ctx.repo_root / DIR_HARNESS / FILE_PLUGIN_JSON
+    expected.update(_expected_scripts_and_templates(ctx.repo_root))
     return expected
 
 
@@ -494,16 +522,14 @@ def check_repo(ctx: AgyContext) -> core.CheckResult:
 
 def check_agent_worktrees(ctx) -> core.CheckResult:
     """DOC-15: worktree fijo por agente (<repo>-antigravity / <repo>-claude), si el repo lo usa."""
-    if ctx.repo_root is None:
-        return core.result("DOC-15", core.STATUS_SKIP, MSG_NO_REPO)
     try:
         import agent_worktree  # noqa: PLC0415 - mismo directorio que el doctor
     except ImportError:
         return core.result("DOC-15", core.STATUS_SKIP, "agent_worktree.py no está instalado junto al doctor.")
-    status, message, evidence = agent_worktree.doctor_findings(ctx.repo_root)
+    status, message, evidence = agent_worktree.doctor_findings(ctx.project_dir)
     fix = None
     if status == core.STATUS_WARN and "Falta el worktree" in message:
-        fix = core.FixAction("Crear los worktrees que faltan (agent_worktree.py init)", agent_worktree.init_argv(ctx.repo_root))
+        fix = core.FixAction("Crear los worktrees que faltan (agent_worktree.py init)", agent_worktree.init_argv(ctx.project_dir))
     return core.result("DOC-15", status, message, *evidence, fix=fix)
 
 
@@ -526,17 +552,23 @@ def check_security_policy(ctx) -> core.CheckResult:
     return core.result("DOC-18", status, message, *evidence)
 
 
-def _agy_llm_registered(_addon: Path) -> str:
+def _agy_llm_registered(_addon: Path, home: Optional[Path] = None) -> str:
     """``yes`` si Antigravity registra ``llm`` apuntando a una carpeta del addon que existe."""
     import aecb_llm_locate as locate  # noqa: PLC0415
 
-    folder = locate.registered_agy_path()
+    env = None
+    if home is not None:
+        env = dict(os.environ)
+        env["HOME"] = str(home)
+        env["USERPROFILE"] = str(home)
+    folder = locate.registered_agy_path(environ=env)
     return "yes" if folder is not None and locate.is_addon(folder) else "no"
 
 
 def check_llm(ctx) -> core.CheckResult:
     """DOC-16: addon llm (endpoint, modelos, registro del servidor MCP y bench). Sin él, SKIP."""
-    return core.check_llm(ctx.project_dir, _agy_llm_registered, installed_version(ctx))
+    return core.check_llm(ctx.project_dir, lambda addon: _agy_llm_registered(addon, ctx.home),
+                          installed_version(ctx), home=ctx.home)
 
 
 

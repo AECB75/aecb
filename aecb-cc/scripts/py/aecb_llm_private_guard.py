@@ -39,7 +39,7 @@ import aecb_config  # noqa: E402
 import aecb_llm_locate as locate  # noqa: E402
 import aecb_private as private  # noqa: E402
 
-DEFAULT_URL = "http://localhost:11434/v1"
+DEFAULT_URL = "http://127.0.0.1:11434/v1"
 
 FMT_CLAUDE = "claude"
 FMT_AGY = "agy"

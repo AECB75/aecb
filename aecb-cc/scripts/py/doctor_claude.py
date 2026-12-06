@@ -250,7 +250,7 @@ def check_manifests(ctx: EccContext) -> core.CheckResult:
 
 
 def _root_version(repo_root: Optional[Path]) -> str:
-    data = core.load_json_dict(repo_root / FILE_PLUGIN_JSON) if repo_root else None
+    data = core.load_json_dict(repo_root / "aecb-agy" / FILE_PLUGIN_JSON) if repo_root else None
     return str((data or {}).get(KEY_VERSION, ""))
 
 
@@ -541,16 +541,14 @@ def check_repo(ctx: EccContext) -> core.CheckResult:
 
 def check_agent_worktrees(ctx) -> core.CheckResult:
     """DOC-15: worktree fijo por agente (<repo>-antigravity / <repo>-claude), si el repo lo usa."""
-    if ctx.repo_root is None:
-        return core.result("DOC-15", core.STATUS_SKIP, MSG_NO_REPO)
     try:
         import agent_worktree  # noqa: PLC0415 - mismo directorio que el doctor
     except ImportError:
         return core.result("DOC-15", core.STATUS_SKIP, "agent_worktree.py no está instalado junto al doctor.")
-    status, message, evidence = agent_worktree.doctor_findings(ctx.repo_root)
+    status, message, evidence = agent_worktree.doctor_findings(ctx.project_dir)
     fix = None
     if status == core.STATUS_WARN and "Falta el worktree" in message:
-        fix = core.FixAction("Crear los worktrees que faltan (agent_worktree.py init)", agent_worktree.init_argv(ctx.repo_root))
+        fix = core.FixAction("Crear los worktrees que faltan (agent_worktree.py init)", agent_worktree.init_argv(ctx.project_dir))
     return core.result("DOC-15", status, message, *evidence, fix=fix)
 
 
@@ -582,7 +580,7 @@ def _claude_llm_registered(addon: Path) -> str:
 
 def check_llm(ctx) -> core.CheckResult:
     """DOC-16: addon llm (endpoint, modelos, registro del servidor MCP y bench). Sin él, SKIP."""
-    return core.check_llm(ctx.project_dir, _claude_llm_registered, manifest_version(ctx.install_path))
+    return core.check_llm(ctx.project_dir, _claude_llm_registered, manifest_version(ctx.install_path), home=ctx.home)
 
 
 
