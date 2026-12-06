@@ -173,3 +173,49 @@ def test_e2e_arch_and_mutation_gates_in_default_steps(tmp_path: Path) -> None:
     assert res_fast["arch"] == ci_local.STATUS_OK
     assert res_fast["e2e"] == ci_local.STATUS_OK
 
+
+def test_real_skip_output_is_reported_as_skip_not_ok(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    steps = [
+        ci_local.Step("sast", (sys.executable, "-c", "print('[sast] SKIP: ninguna herramienta SAST instalada.')")),
+        ci_local.Step("arch", (sys.executable, "-c", "print('[arch-fitness] SKIP (python): sin receta.')")),
+        ci_local.Step("mutation", (sys.executable, "-c", "print('[mutation-gate] SKIP (python): sin adaptador.')")),
+        ci_local.Step("ok_step", (sys.executable, "-c", "print('[arch-fitness] OK (custom): pass')")),
+    ]
+    res = {n: s for n, s, _ in ci_local.run_steps(steps, root, required=frozenset())}
+    assert res["sast"] == ci_local.STATUS_SKIP
+    assert res["arch"] == ci_local.STATUS_SKIP
+    assert res["mutation"] == ci_local.STATUS_SKIP
+    assert res["ok_step"] == ci_local.STATUS_OK
+
+
+def test_exit_skip_maps_to_skip_status(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    results = ci_local.run_steps(
+        [ci_local.Step("sast", ("x",))], root,
+        runner=lambda _argv, _cwd: ci_local.EXIT_SKIP, required=frozenset(),
+    )
+    assert results[0][1] == ci_local.STATUS_SKIP
+
+
+def test_default_steps_includes_skill_comply_tests(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    (root / "scripts" / "py" / "tests").mkdir(parents=True)
+    (root / "skills" / "skill-comply" / "tests").mkdir(parents=True)
+    steps = {s.name: s for s in ci_local.default_steps(root)}
+    assert "skills/skill-comply/tests" in steps["pytest"].argv
+
+
+def test_markdownlint_uses_npx_fallback(monkeypatch) -> None:
+    monkeypatch.setattr(ci_local.shutil, "which", lambda name: "/usr/bin/npx" if name == "npx" else None)
+    assert ci_local._markdownlint() == (
+        "/usr/bin/npx", "--yes", "markdownlint-cli", "--config", ci_local.MD_CONFIG, *ci_local.MD_TARGETS
+    )
+    monkeypatch.setattr(ci_local.shutil, "which", lambda _name: None)
+    assert ci_local._markdownlint() == ()
+    monkeypatch.setattr(
+        ci_local.shutil, "which",
+        lambda name: f"/usr/bin/{name}" if name in ("markdownlint", "npx") else None,
+    )
+    assert ci_local._markdownlint() == ("/usr/bin/markdownlint", "--config", ci_local.MD_CONFIG, *ci_local.MD_TARGETS)
+

@@ -10,7 +10,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 GIT_HOOKS_DIR="$(git -C "$REPO_ROOT" rev-parse --git-path hooks 2>/dev/null || true)"
 case "$GIT_HOOKS_DIR" in
     "") GIT_HOOKS_DIR="$REPO_ROOT/.git/hooks" ;;
-    /*) ;;
+    /*|[A-Za-z]:/*|[A-Za-z]:\\*) ;;
     *) GIT_HOOKS_DIR="$REPO_ROOT/$GIT_HOOKS_DIR" ;;
 esac
 SOURCE_HOOKS_DIR="$REPO_ROOT/scripts/py/hooks"
