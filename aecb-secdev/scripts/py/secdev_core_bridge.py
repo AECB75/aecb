@@ -51,11 +51,12 @@ class CoreStatus:
 
 
 def configure_stdout() -> None:
-    if hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(encoding=ENCODING, errors="replace")
-        except (AttributeError, ValueError):
-            return
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding=ENCODING, errors="replace")
+            except (AttributeError, ValueError):
+                continue
 
 
 def sanitize_text(text: str, max_len: int = 240) -> str:
@@ -117,6 +118,21 @@ def iter_repo_files(root: Path, extensions: Tuple[str, ...] = TEXT_EXTS) -> Iter
                 yield candidate
 
 
+def _claude_config_dirs(base_home: Path) -> Iterator[Path]:
+    env_claude = (os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
+    seen: set[Path] = set()
+    if env_claude:
+        custom = Path(env_claude).expanduser()
+        seen.add(custom)
+        yield custom
+    default_dir = base_home / ".claude"
+    if default_dir not in seen:
+        yield default_dir
+
+
+_PLUGINS_DIR = "plugins"
+
+
 def _core_candidates(start: Path, home: Optional[Path]) -> Iterator[Path]:
     rel = Path("scripts") / "py" / "security_governance.py"
     env_root = (os.environ.get("AECB_PLUGIN_ROOT") or "").strip()
@@ -125,11 +141,13 @@ def _core_candidates(start: Path, home: Optional[Path]) -> Iterator[Path]:
     for parent in (start.resolve(), *start.resolve().parents[:4]):
         yield parent / rel
     base_home = (home or Path.home()).expanduser()
-    yield base_home / ".gemini" / "config" / "plugins" / "aecb-agy" / rel
-    cache = base_home / ".claude" / "plugins" / "cache"
-    if cache.is_dir():
-        for hit in sorted(cache.glob("*/aecb-cc/*/" + rel.as_posix()), reverse=True):
-            yield hit
+    yield base_home / ".gemini" / "config" / _PLUGINS_DIR / "aecb-agy" / rel
+    for claude_dir in _claude_config_dirs(base_home):
+        yield claude_dir / _PLUGINS_DIR / "aecb-cc" / rel
+        cache = claude_dir / _PLUGINS_DIR / "cache"
+        if cache.is_dir():
+            for hit in sorted(cache.glob("*/aecb-cc/*/" + rel.as_posix()), reverse=True):
+                yield hit
 
 
 def detect_core(start: Optional[Path] = None, home: Optional[Path] = None) -> CoreStatus:
@@ -145,6 +163,16 @@ def detect_core(start: Optional[Path] = None, home: Optional[Path] = None) -> Co
         "Aviso no bloqueante: núcleo DOC-18 (security_governance.py) ausente; "
         "aecb-secdev opera en modo autónomo degradado ($0 local).",
     )
+
+
+def emit_degraded_notice(start: Optional[Path] = None, home: Optional[Path] = None,
+                         stream=None) -> CoreStatus:
+    """Invoca ``detect_core()`` y emite aviso no bloqueante por stderr en modo degradado."""
+    status = detect_core(start=start, home=home)
+    if status.standalone_degraded:
+        target = sys.stderr if stream is None else stream
+        print(f"[secdev-bridge] {status.notice}", file=target)
+    return status
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

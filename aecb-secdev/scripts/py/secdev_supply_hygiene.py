@@ -150,6 +150,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     bridge.configure_stdout()
     args = _build_parser().parse_args(argv)
+    bridge.emit_degraded_notice(start=args.root)
     if args.cmd == "scan":
         findings = scan_supply_hygiene(args.root)
         if args.json:

@@ -27,6 +27,7 @@ import secdev_core_bridge as bridge  # noqa: E402
 SEV_HIGH = "HIGH"
 SEV_MEDIUM = "MEDIUM"
 SYNTHETIC_MARKERS = ("synthetic", "mock", "dummy", "placeholder", "fake", "sample")
+_SYNTHETIC_MARKER_RE = re.compile(r"\b(?:" + "|".join(SYNTHETIC_MARKERS) + r")\b", re.IGNORECASE)
 
 _RULES: Sequence[tuple[str, str, re.Pattern[str], str]] = (
     ("PRV-PAYLOAD-DUMP", SEV_HIGH, re.compile(r"\b(?:request\.body|request\.POST|req\.headers|\w+\.__dict__)\b"),
@@ -68,12 +69,11 @@ def _luhn_ok(raw: str) -> bool:
     return total % 10 == 0
 
 
-def _has_synthetic_context(line: str, whole_file: str) -> bool:
-    low = (line + "\n" + whole_file[:400]).lower()
-    return any(marker in low for marker in SYNTHETIC_MARKERS)
+def _has_synthetic_context(line: str) -> bool:
+    return bool(_SYNTHETIC_MARKER_RE.search(line or ""))
 
 
-def _check_pii_line(line: str, whole_text: str) -> Optional[str]:
+def _check_pii_line(line: str) -> Optional[str]:
     if _IBAN_RE.search(line):
         return "Posible IBAN real detectado."
     if _ID_DOC_RE.search(line):
@@ -81,7 +81,7 @@ def _check_pii_line(line: str, whole_text: str) -> Optional[str]:
     for match in _CARD_RE.finditer(line):
         if _luhn_ok(match.group(0)):
             return "Posible número de tarjeta válido por Luhn detectado."
-    if not _has_synthetic_context(line, whole_text):
+    if not _has_synthetic_context(line):
         for email in _EMAIL_RE.finditer(line):
             if not bridge.is_synthetic_domain(email.group(1)):
                 return "Posible correo real sin marcador sintético o dominio reservado."
@@ -107,7 +107,7 @@ def scan_file(root: Path, path: Path) -> List[PrivacyFinding]:
         if _EPHEMERAL_RE.search(line) and not _TTL_HINT_RE.search(line):
             findings.append(_make_finding("PRV-TOKEN-NO-TTL", SEV_MEDIUM, rel, num,
                                           "Token efímero sin expires_at o TTL explícito.", line))
-        pii_msg = _check_pii_line(line, text)
+        pii_msg = _check_pii_line(line)
         if pii_msg:
             findings.append(_make_finding("PRV-PII-EXPOSURE", SEV_HIGH, rel, num, pii_msg, line))
     return findings
@@ -127,6 +127,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    bridge.emit_degraded_notice(start=args.root)
     findings = scan_repo(args.root)
     if args.json:
         payload: Dict[str, object] = {"root": str(args.root), "count": len(findings),

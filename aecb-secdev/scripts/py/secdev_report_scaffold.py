@@ -22,6 +22,7 @@ if str(_HERE) not in sys.path:
 import secdev_core_bridge as bridge  # noqa: E402
 
 KIND_ROLLBACK = "rollback"
+CMD_SCAFFOLD = "scaffold"
 TEMPLATES_DIR = _HERE.parent.parent / "templates"
 TEMPLATE_FILES: Dict[str, str] = {
     "scope": "TEMPLATE_SECURITY_REQUIREMENT_AND_SCOPE.md",
@@ -41,6 +42,8 @@ _FALLBACK_ROLLBACK = (
 )
 
 _EMPTY_VALUES = frozenset({"", "-", "—", "n/a", "none", "ninguna", "pendiente"})
+_PLACEHOLDER_RE = re.compile(r"\{\{[A-Za-z0-9_]+\}\}")
+_REINTRODUCE_LINE_RE = re.compile(r"reintroduce\s+vulnerabilidad[^:\n]*:\s*(.*)", re.IGNORECASE)
 _REINTRODUCE_RE = re.compile(r"reintroduce\s+vulnerabilidad[^:\n]*:\s*(sí|si|yes|true)\b", re.IGNORECASE)
 _CONTAINMENT_RE = re.compile(r"contención\s+previa[^:\n]*:\s*(.*)", re.IGNORECASE)
 
@@ -72,14 +75,25 @@ def scaffold_template(kind: str, dest_dir: Path, filename: str,
     return target
 
 
+def find_pending_placeholders(text: str) -> List[str]:
+    """Devuelve los placeholders ``{{...}}`` pendientes de rellenar en ``text``."""
+    return sorted(set(_PLACEHOLDER_RE.findall(text or "")))
+
+
 def validate_rollback_markdown(text: str) -> List[str]:
-    """Comprueba que un rollback de vulnerabilidad declara contención previa real."""
+    """Comprueba que un rollback de vulnerabilidad declara contención previa real sin placeholders pendientes."""
     issues: List[str] = []
-    reopens = bool(_REINTRODUCE_RE.search(text or ""))
-    match = _CONTAINMENT_RE.search(text or "")
+    raw = text or ""
+    reopens_line = _REINTRODUCE_LINE_RE.search(raw)
+    if reopens_line is not None and _PLACEHOLDER_RE.search(reopens_line.group(1)):
+        issues.append("Respuesta de reintroducción de vulnerabilidad sin rellenar (placeholder pendiente).")
+    reopens = bool(_REINTRODUCE_RE.search(raw))
+    match = _CONTAINMENT_RE.search(raw)
     containment = (match.group(1).strip() if match else "")
     if match is None:
         issues.append("Falta la respuesta obligatoria de contención previa al rollback.")
+    elif _PLACEHOLDER_RE.search(containment):
+        issues.append("Medida de contención previa sin rellenar (placeholder pendiente).")
     elif reopens and containment.lower() in _EMPTY_VALUES:
         issues.append("Rollback reintroduce vulnerabilidad conocida sin medida de contención previa.")
     return issues
@@ -89,14 +103,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     bridge.configure_stdout()
     parser = argparse.ArgumentParser(description="Generador/validador de plantillas y rollback (aecb-secdev).")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    s_gen = sub.add_parser("scaffold")
+    s_gen = sub.add_parser(CMD_SCAFFOLD)
     s_gen.add_argument("--kind", required=True, choices=tuple(TEMPLATE_FILES))
     s_gen.add_argument("--dest", type=Path, required=True)
     s_gen.add_argument("--out", required=True)
     s_rb = sub.add_parser("check-rollback")
     s_rb.add_argument("--text-file", type=Path, required=True)
     args = parser.parse_args(argv)
-    if args.cmd == "scaffold":
+    start_path = args.dest if args.cmd == CMD_SCAFFOLD else args.text_file.parent
+    bridge.emit_degraded_notice(start=start_path)
+    if args.cmd == CMD_SCAFFOLD:
         written = scaffold_template(args.kind, args.dest, args.out)
         print(f"[secdev-scaffold] Generada plantilla sanitizada: {written}")
         return 0
