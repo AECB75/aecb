@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""
+Compuerta anti-victoria prematura y handoff automático (session_gate.py, Bloque A: RF-03, RF-04).
+
+- En modo ``auto`` o con épica activa (``AECB_EPIC_ACTIVE=1``, ``session.epic_active`` o
+  tarea activa con épica en ``.git/aecb-backlog/state.json``): bloquea en ``Stop`` si
+  existen características ``passes: false`` o falla ``session.stop_check_cmd``.
+- En sesiones normales (``manual`` sin épica activa): avisa (``warn``) sin bloquear.
+- Sin ``feature_list.json``, ``stop_check_cmd`` ni épica activa en backlog: no-op rápido
+  que no crea ``.agents/progress.md``.
+- Cuando aplica (o vía ``handoff``): escribe atómicamente ``.agents/progress.md``.
+
+Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict, dataclass
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import aecb_config  # noqa: E402
+import feature_list as fl  # noqa: E402
+from file_lock import file_lock, write_atomic  # noqa: E402
+import hook_safety  # noqa: E402
+import workflow_mode  # noqa: E402
+
+ENCODING = "utf-8"
+DECISION_ALLOW = "allow"
+DECISION_WARN = "warn"
+DECISION_BLOCK = "block"
+FMT_AGY = "agy"
+FMT_CLAUDE = "claude"
+
+PROGRESS_REL = Path(".agents") / "progress.md"
+ENV_EPIC_ACTIVE = "AECB_EPIC_ACTIVE"
+CONFIG_EPIC_ACTIVE = "session.epic_active"
+CONFIG_STOP_CHECK = "session.stop_check_cmd"
+ONE_LINE_MAX = 160
+MAX_STOP_CHECK_TIMEOUT_S = 4.0
+GATE_PREFIX = "[SESSION-GATE]"
+VERIFY_HINT = "Ejecuta 'python scripts/py/feature_list.py verify'."
+TRUE_VALUES = frozenset({"1", "true", "yes", "si", "sí"})
+FALSE_VALUES = frozenset({"0", "false", "no"})
+ACTIVE_BACKLOG_STATES = frozenset({"in_progress", "review"})
+
+
+@dataclass(frozen=True)
+class GateResult:
+    decision: str
+    strict: bool
+    reason: str
+    pending_ids: Tuple[str, ...]
+    progress_path: Optional[Path]
+
+    def to_dict(self) -> Dict[str, Any]:
+        data = asdict(self)
+        data["pending_ids"] = list(self.pending_ids)
+        data["progress_path"] = str(self.progress_path) if self.progress_path else None
+        return data
+
+
+def _git_output(root: Path, *args: str) -> str:
+    try:
+        proc = subprocess.run(
+            ["git", *args], cwd=str(root), capture_output=True, text=True,
+            encoding=ENCODING, errors="replace", timeout=2.0, check=False,
+        )
+        return proc.stdout.strip() if proc.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _backlog_state_path(root: Path) -> Optional[Path]:
+    common = _git_output(root, "rev-parse", "--git-common-dir")
+    if common:
+        base = Path(common) if Path(common).is_absolute() else (root / common)
+        candidate = base.resolve() / "aecb-backlog" / "state.json"
+        if candidate.is_file():
+            return candidate
+    fallback = root / ".git" / "aecb-backlog" / "state.json"
+    return fallback if fallback.is_file() else None
+
+
+def _has_active_backlog_epic(root: Path) -> bool:
+    state_path = _backlog_state_path(root)
+    if state_path is None:
+        return False
+    try:
+        data = json.loads(state_path.read_text(encoding=ENCODING))
+    except (OSError, ValueError):
+        return False
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    if not isinstance(tasks, dict):
+        return False
+    return any(
+        isinstance(t, dict) and t.get("status") in ACTIVE_BACKLOG_STATES and str(t.get("epic") or "").strip()
+        for t in tasks.values()
+    )
+
+
+def has_active_epic(root: Path, loaded: Optional[fl.FeatureList] = None,
+                    environ: Optional[Mapping[str, str]] = None) -> bool:
+    env = dict(environ) if environ is not None else dict(os.environ)
+    raw_env = env.get(ENV_EPIC_ACTIVE, "").strip().lower()
+    if raw_env in TRUE_VALUES:
+        return True
+    if raw_env in FALSE_VALUES:
+        return False
+    cfg_val: Any = None
+    try:
+        cfg_val = aecb_config.load(root, env).get(CONFIG_EPIC_ACTIVE)
+    except (aecb_config.ConfigError, OSError, ValueError):
+        cfg_val = None
+    if isinstance(cfg_val, bool):
+        return cfg_val
+    _ = loaded
+    return _has_active_backlog_epic(root)
+
+
+def is_strict(root: Path, loaded: Optional[fl.FeatureList] = None,
+              environ: Optional[Mapping[str, str]] = None) -> bool:
+    return workflow_mode.is_auto(root, environ) or has_active_epic(root, loaded, environ)
+
+
+def _run_stop_check(root: Path, environ: Optional[Mapping[str, str]]) -> str:
+    try:
+        raw = aecb_config.load(root, environ).get(CONFIG_STOP_CHECK)
+    except (aecb_config.ConfigError, OSError, ValueError):
+        return ""
+    if isinstance(raw, list):
+        cmd = tuple(str(x).strip() for x in raw if str(x).strip())
+    elif isinstance(raw, str) and raw.strip():
+        cmd = tuple(shlex.split(raw.strip(), posix=(sys.platform != "win32")))
+    else:
+        return ""
+    if not cmd:
+        return ""
+    rejected = hook_safety.deny_reason(" ".join(cmd))
+    if rejected:
+        return f"stop_check_cmd bloqueado: {rejected}"
+    try:
+        proc = subprocess.run(
+            list(cmd), cwd=str(root), capture_output=True, text=True,
+            encoding=ENCODING, errors="replace", timeout=MAX_STOP_CHECK_TIMEOUT_S, check=False,
+        )
+        if proc.returncode != 0:
+            msg = fl.redact_evidence((proc.stderr or proc.stdout or "").strip(), 120)
+            return f"stop_check_cmd falló (exit {proc.returncode}){': ' + msg if msg else ''}"
+        return ""
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"stop_check_cmd falló: {exc}"
+
+
+def _build_progress_lines(root: Path, loaded: Optional[fl.FeatureList],
+                          check_error: str, extra_note: str) -> List[str]:
+    branch = _git_output(root, "rev-parse", "--abbrev-ref", "HEAD") or "(sin rama git)"
+    commit = _git_output(root, "log", "-1", "--oneline") or "(sin commits)"
+    status_lines = _git_output(root, "status", "--short").splitlines()[:15]
+    lines: List[str] = [
+        "# Handoff de Sesión (`progress.md`)",
+        "",
+        f"- **Actualizado (UTC)**: `{fl.utc_iso()}`",
+        f"- **Rama**: `{branch}` | **Último commit**: `{commit}`",
+    ]
+    if loaded is not None:
+        summary = fl.summary_dict(loaded)
+        lines.append(f"- **Feature List (`{summary[fl.K_EPIC]}`)**: `{summary['passing']}/{summary['total']}` passing")
+        pending = fl.pending_features(loaded)
+        if pending:
+            nxt = pending[0]
+            lines.append(f"- **Siguiente criterio pendiente**: `{nxt.id}` — {nxt.description} (`{' '.join(nxt.verify_cmd)}`)")
+        else:
+            lines.append("- **Siguiente acción**: Todos los criterios de `feature_list.json` están en `passes: true`.")
+    if check_error:
+        lines.append(f"- **Check en error**: {fl.redact_evidence(check_error, 200)}")
+    if extra_note.strip():
+        lines.append(f"- **Nota**: {fl.redact_evidence(extra_note, 300)}")
+    lines.extend(["", "## Estado de trabajo (`git status --short`)", ""])
+    lines.extend([f"- `{item}`" for item in status_lines] if status_lines else ["- Limpio (sin cambios sin confirmar)."])
+    lines.append("")
+    return lines
+
+
+def write_progress(root: Path, loaded: Optional[fl.FeatureList],
+                   check_error: str = "", extra_note: str = "") -> Path:
+    repo_root = root.resolve()
+    target = repo_root / PROGRESS_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    content = "\n".join(_build_progress_lines(repo_root, loaded, check_error, extra_note))
+    with file_lock(target.with_suffix(".lock")):
+        write_atomic(target, content)
+    return target
+
+
+def _one_line(text: str) -> str:
+    compact = " ".join(text.split())
+    if len(compact) <= ONE_LINE_MAX:
+        return compact
+    return compact[: max(0, ONE_LINE_MAX - 3)].rstrip() + "..."
+
+
+def evaluate(root: Path, write_handoff: bool = True,
+             environ: Optional[Mapping[str, str]] = None, extra_note: str = "") -> GateResult:
+    repo_root = root.resolve()
+    loaded: Optional[fl.FeatureList] = None
+    fl_error = ""
+    try:
+        fl_path = fl.resolve_path(repo_root, environ=environ)
+        loaded = fl.load(fl_path)
+    except fl.FeatureListError as exc:
+        fl_error = str(exc)
+
+    stop_err = _run_stop_check(repo_root, environ)
+    epic_in_backlog = _has_active_backlog_epic(repo_root)
+    if loaded is None and not fl_error and not stop_err and not epic_in_backlog:
+        return GateResult(DECISION_ALLOW, False, "", (), None)
+
+    progress = write_progress(repo_root, loaded, fl_error or stop_err, extra_note) if write_handoff else None
+    pending_ids = tuple(item.id for item in fl.pending_features(loaded)) if loaded else ()
+    if not pending_ids and not fl_error and not stop_err:
+        return GateResult(DECISION_ALLOW, is_strict(repo_root, loaded, environ), "", (), progress)
+
+    strict = is_strict(repo_root, loaded, environ)
+    if fl_error:
+        raw_reason = f"{GATE_PREFIX} {fl_error}"
+    elif pending_ids:
+        shown = ", ".join(pending_ids[:4]) + ("..." if len(pending_ids) > 4 else "")
+        raw_reason = f"{GATE_PREFIX} {len(pending_ids)} pendientes ({shown}). {VERIFY_HINT}"
+    else:
+        raw_reason = f"{GATE_PREFIX} {stop_err}"
+    return GateResult(
+        decision=DECISION_BLOCK if strict else DECISION_WARN,
+        strict=strict,
+        reason=_one_line(raw_reason),
+        pending_ids=pending_ids,
+        progress_path=progress,
+    )
+
+
+def _read_hook_stdin() -> Dict[str, Any]:
+    try:
+        raw = sys.stdin.read() if sys.stdin is not None and not sys.stdin.isatty() else ""
+        data = json.loads(raw) if raw.strip() else {}
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Compuerta Stop anti-victoria prematura y handoff.")
+    parser.add_argument("action", nargs="?", choices=("check", "handoff"), default="check")
+    parser.add_argument("--repo", type=Path, default=None, help="Raíz del repositorio.")
+    parser.add_argument("--hook", action="store_true", help="Modo hook para Stop.")
+    parser.add_argument("--format", choices=(FMT_AGY, FMT_CLAUDE), default=FMT_AGY)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--no-progress", action="store_true")
+    parser.add_argument("--note", default="")
+    return parser.parse_args(argv)
+
+
+def _run_hook(args: argparse.Namespace) -> int:
+    payload = _read_hook_stdin()
+    repo = (args.repo or (Path(str(payload["cwd"])) if payload.get("cwd") else Path.cwd())).resolve()
+    res = evaluate(repo, write_handoff=not args.no_progress, extra_note=args.note)
+    decision = DECISION_WARN if (res.decision == DECISION_BLOCK and payload.get("stop_hook_active")) else res.decision
+    if decision == DECISION_BLOCK:
+        print(json.dumps({"decision": DECISION_BLOCK, "reason": res.reason}, ensure_ascii=True))
+    elif decision == DECISION_WARN and res.reason:
+        print(res.reason, file=sys.stderr)
+    return 0
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = parse_args(argv)
+    if args.hook:
+        return _run_hook(args)
+    repo = (args.repo or Path.cwd()).resolve()
+    if args.action == "handoff":
+        try:
+            loaded = fl.load(fl.resolve_path(repo))
+        except fl.FeatureListError:
+            loaded = None
+        out = write_progress(repo, loaded, extra_note=args.note)
+        print(f"[OK] Handoff actualizado en {out}")
+        return 0
+    res = evaluate(repo, write_handoff=not args.no_progress, extra_note=args.note)
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False))
+    elif res.reason:
+        print(res.reason)
+    return 1 if res.decision == DECISION_BLOCK else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

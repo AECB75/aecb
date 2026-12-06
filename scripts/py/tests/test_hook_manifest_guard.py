@@ -117,3 +117,45 @@ def test_ci_quality_gate_template_is_pinned() -> None:
     assert sca.workflow_findings(path.name, text) == []
     assert "permissions:\n  contents: read" in text
     assert "markdownlint-cli@" in text and "pytest==" in text
+
+
+def test_feature_list_guard_asks_in_manual_and_denies_in_auto(tmp_path: Path, monkeypatch) -> None:
+    root = _repo(tmp_path)
+    target = root / ".agents" / "feature_list.json"
+    target.parent.mkdir(parents=True)
+    initial = json.dumps({
+        "schema_version": 1,
+        "epic_id": "ep",
+        "features": [{"id": "F-1", "description": "A", "acceptance_criteria": ["CA"], "verify_cmd": ["pytest"], "passes": False}],
+    })
+    target.write_text(initial, encoding="utf-8")
+    tampered = initial.replace('"passes": false', '"passes": true')
+
+    # Modo manual -> pregunta (ask en claude, force_ask en agy)
+    monkeypatch.delenv("AECB_WORKFLOW_MODE", raising=False)
+    monkeypatch.delenv("AECB_EPIC_ACTIVE", raising=False)
+    claude = {"cwd": str(root), "tool_name": "Write", "tool_input": {"file_path": str(target), "content": tampered}}
+    out_manual = _hook(claude, "--format", "claude", "--agent", "claude")
+    assert out_manual["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+    # Modo auto -> deny
+    monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
+    out_auto = _hook(claude, "--format", "claude", "--agent", "claude")
+    assert out_auto["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+    agy = {"cwd": str(root), "toolCall": {"name": "write_file", "args": {"TargetFile": str(target), "CodeContent": tampered}}}
+    out_agy = _hook(agy, "--format", "agy", "--agent", "agy", "--guards", "manifest")
+    assert out_agy["decision"] == "deny"
+
+    # Añadir feature nueva con passes=False sí pasa sin intervención
+    added = json.dumps({
+        "schema_version": 1,
+        "epic_id": "ep",
+        "features": [
+            {"id": "F-1", "description": "A", "acceptance_criteria": ["CA"], "verify_cmd": ["pytest"], "passes": False},
+            {"id": "F-2", "description": "B", "acceptance_criteria": ["CA2"], "verify_cmd": ["pytest"], "passes": False},
+        ],
+    })
+    claude_ok = {"cwd": str(root), "tool_name": "Write", "tool_input": {"file_path": str(target), "content": added}}
+    assert _hook(claude_ok, "--format", "claude", "--agent", "claude") == {}
+
