@@ -110,6 +110,7 @@
 - 🗂️ **[`doc/06-backlog/plans/`](06-backlog/plans/README.md)**: Requisitos y planes de las épicas abiertas; se borran al cerrarlas.
 - ⚡ **[`doc/06-backlog/quick/README.md`](06-backlog/quick/README.md)**: Notas ligeras para entradas directas vía `--phase TODO` y notas de relevo `HANDOFF_<id>.md`.
 - 🤝 **[`MANUAL_shared_backlog.md`](04-operations/runbooks/MANUAL_shared_backlog.md)**: Backlog compartido entre Claude Code y Antigravity (`backlog.py`).
+- 🏷️ **[`MANUAL_github_labels.md`](04-operations/runbooks/MANUAL_github_labels.md)**: Labels estándar de GitHub en los tres repos y ciclo de comunicación por issues (`sync_labels.py`).
 - 🦙 **[`MANUAL_aecb_llm.md`](04-operations/runbooks/MANUAL_aecb_llm.md)**: Conector LLM `aecb-llm` (endpoint `/v1`, contrato del gateway, modo remoto, proxy MCP, modo `only`, modelo compartido y autocompletado).
 - 💶 **[`MANUAL_ci_local.md`](04-operations/runbooks/MANUAL_ci_local.md)**: CI local en `pre-push`, Actions opcionales apagadas y presupuesto 0 $ (`ci_local.py`).
 - 🧰 **[`MANUAL_local_maintenance.md`](04-operations/runbooks/MANUAL_local_maintenance.md)**: Checklist de la máquina de desarrollo fuera de los PR (podar los worktrees temporales de Claude Code, instalar git hooks, `aecb_llm.py bench`).

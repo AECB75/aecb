@@ -3,7 +3,7 @@ name: Bug Report (fix)
 about: Reportar un fallo o una regresión en antigravity / claude
 title: "[fix]-[aecb,claude]: "
 labels:
-  - bug
+  - type:fix
   - harness:both
 ---
 

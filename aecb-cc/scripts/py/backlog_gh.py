@@ -17,7 +17,7 @@ if _SCRIPT_DIR not in sys.path:
 
 from backlog_ops import _status_label, mark_done_in_todo  # noqa: E402
 from backlog_store import (  # noqa: E402
-    ENCODING, EPIC_HEADER, EPIC_ISSUE_RE, META_COMMENT, SECTION_HEADER, ST_DONE,
+    ENCODING, EPIC_HEADER, EPIC_ISSUE_RE, META_COMMENT, SECTION_HEADER, ST_BLOCKED, ST_DONE, ST_HANDOFF,
     Backlog, BacklogError, Context, Repo, Task,
     effective_status, load_state, parse_backlog, run_gh, slugify, utc_now, validate_id,
 )
@@ -114,12 +114,54 @@ def link_task_issue(todo_path: Path, task: Task, issue_number: int) -> None:
     write_atomic(todo_path, "\n".join(lines) + "\n")
 
 
+DEFAULT_ISSUE_LABELS = "type:feat"
+LABEL_BLOCKED = "status:blocked"
+LABEL_HANDOFF = "status:handoff"
+
+
+def agent_label(agent: str) -> Optional[str]:
+    """Label `agent:*` del agente (labels estándar, `.github/labels.json`); `human` no lleva."""
+    return f"agent:{agent}" if agent in ("claude", "agy") else None
+
+
+def sync_gh_labels(cwd: Path, issue_number: Optional[int], add: Sequence[str] = (), remove: Sequence[str] = ()) -> bool:
+    """Pone y quita labels de la issue, uno por llamada: un label que falte en el repo no bloquea el resto."""
+    if not issue_number:
+        return False
+    num_str = str(issue_number)
+    for label in add:
+        _call_run_gh(cwd, "issue", "edit", num_str, "--add-label", label)
+    for label in remove:
+        _call_run_gh(cwd, "issue", "edit", num_str, "--remove-label", label)
+    return True
+
+
+def sync_gh_status(cwd: Path, issue_number: Optional[int], agent: str, status: str, note: Optional[str]) -> bool:
+    """Refleja block/handoff/release/review en los labels `status:*` y deja el comentario con formato fijo."""
+    if not issue_number:
+        return False
+    own = [lbl for lbl in (agent_label(agent),) if lbl]
+    if status == ST_BLOCKED:
+        sync_gh_labels(cwd, issue_number, add=[LABEL_BLOCKED])
+        body = f"**Bloqueado** · Necesito: {note or '(sin detalle)'} · `{agent}`"
+    elif status == ST_HANDOFF:
+        sync_gh_labels(cwd, issue_number, add=[LABEL_HANDOFF], remove=own)
+        body = f"**Relevo** · {note or '(sin nota)'} · `{agent}`"
+    else:
+        sync_gh_labels(cwd, issue_number, remove=[LABEL_BLOCKED])
+        return True
+    _call_run_gh(cwd, "issue", "comment", str(issue_number), "--body", body)
+    return True
+
+
 def sync_gh_claim(cwd: Path, issue_number: Optional[int], agent: str, branch: str) -> bool:
     """Actualiza la GitHub Issue vinculada al hacer claim en el backlog compartido."""
     if not issue_number:
         return False
     num_str = str(issue_number)
     _call_run_gh(cwd, "issue", "edit", num_str, "--add-assignee", "@me")
+    own = agent_label(agent)
+    sync_gh_labels(cwd, issue_number, add=[own] if own else [], remove=[LABEL_HANDOFF, LABEL_BLOCKED])
     _call_run_gh(
         cwd,
         "issue",
@@ -225,7 +267,7 @@ def _create_gh_issue_for_task(ctx: Context, task: Task, link_ctx: Any = None) ->
         todo_rel=_todo_rel_path(ctx.repo),
         link_ctx=link_ctx,
     )
-    out = _call_run_gh(ctx.cwd, "issue", "create", "--title", task.title, "--body", body, "--label", "enhancement,harness:both")
+    out = _call_run_gh(ctx.cwd, "issue", "create", "--title", task.title, "--body", body, "--label", DEFAULT_ISSUE_LABELS)
     if not out:
         return None
     match = re.search(r"/issues/(\d+)", out)

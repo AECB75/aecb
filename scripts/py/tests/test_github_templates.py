@@ -55,8 +55,8 @@ def test_project_auto_sync_workflow_exists_and_handles_projects_and_labels() -> 
     assert "harness:both" in text
     assert "area:scripts" in text
     assert "area:infra" in text
-    assert "enhancement" in text
-    assert "bug" in text
+    assert 'LABELS+=("type:${BASH_REMATCH[1]}")' in text
+    assert "enhancement" not in text
 
     # 4. El estado de los tableros (Review/Done) lo lleva gh_projects_sync.py en local ($0, #149):
     #    la plantilla lo indica y no lo duplica (tests en test_gh_projects_sync.py).

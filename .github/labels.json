@@ -1,0 +1,67 @@
+{
+  "$comment": "Fuente única de labels de GitHub para aecb, fractal y home-lab. Aplicar con: python scripts/py/sync_labels.py --repo AECB75/<repo> [--apply] [--prune].",
+  "common": [
+    {"name": "type:feat", "color": "1D76DB", "description": "Funcionalidad nueva", "aliases": ["enhancement"]},
+    {"name": "type:fix", "color": "D73A4A", "description": "Fallo o regresión", "aliases": ["bug"]},
+    {"name": "type:refactor", "color": "1D76DB", "description": "Refactorización sin cambio funcional", "aliases": ["refactor"]},
+    {"name": "type:chore", "color": "1D76DB", "description": "Mantenimiento y tareas operativas", "aliases": ["chore"]},
+    {"name": "type:docs", "color": "1D76DB", "description": "Documentación y gobernanza", "aliases": ["documentation"]},
+    {"name": "type:infra", "color": "1D76DB", "description": "CI/CD, Docker, red y host"},
+    {"name": "type:test", "color": "1D76DB", "description": "Tests y verificación", "aliases": ["test"]},
+    {"name": "priority:1", "color": "B60205", "description": "Prioridad máxima: antes que el resto del backlog", "aliases": ["priority: 1"]},
+    {"name": "priority:2", "color": "FBCA04", "description": "Prioridad media", "aliases": ["priority: 2"]},
+    {"name": "priority:3", "color": "C2E0C6", "description": "Prioridad baja", "aliases": ["priority: 3"]},
+    {"name": "status:blocked", "color": "6F42C1", "description": "Espera una respuesta o decisión de Master"},
+    {"name": "status:handoff", "color": "6F42C1", "description": "Un agente la deja para que la continúe otro"},
+    {"name": "status:deferred", "color": "6F42C1", "description": "Aplazada sin fecha", "aliases": ["aplazada"]},
+    {"name": "agent:claude", "color": "D97757", "description": "La lleva Claude Code"},
+    {"name": "agent:agy", "color": "4285F4", "description": "La lleva Antigravity"},
+    {"name": "duplicate", "color": "CFD3D7", "description": "Ya existe otra issue o PR igual"},
+    {"name": "invalid", "color": "E4E669", "description": "No procede"},
+    {"name": "wontfix", "color": "FFFFFF", "description": "No se hará"},
+    {"name": "dependencies", "color": "0366D6", "description": "PR de Dependabot"}
+  ],
+  "area_color": "C5DEF5",
+  "repos": {
+    "AECB75/aecb": {
+      "areas": [
+        {"name": "area:infra", "description": "CI/CD, hooks y GitHub Actions"},
+        {"name": "area:scripts", "description": "Scripts de automatización ps1/sh/py"},
+        {"name": "area:skills", "description": "Skills y agentes"}
+      ],
+      "extra": [
+        {"name": "harness:agy", "color": "0E8A16", "description": "Aplica solo a Antigravity (aecb-agy)"},
+        {"name": "harness:claude", "color": "5319E7", "description": "Aplica solo a Claude Code (aecb-cc)"},
+        {"name": "harness:both", "color": "1D76DB", "description": "Paridad obligatoria aecb-agy <-> aecb-cc"}
+      ]
+    },
+    "AECB75/fractal": {
+      "areas": [
+        {"name": "area:live-editor", "description": "Editor web en vivo con agente", "aliases": ["live-editor"]},
+        {"name": "area:local-llm", "description": "Stack LLM local (Ollama + Open WebUI)", "aliases": ["local-llm"]}
+      ],
+      "extra": []
+    },
+    "AECB75/home-lab": {
+      "areas": [
+        {"name": "area:citadel", "description": "Subproyecto services/citadel"},
+        {"name": "area:cluster", "description": "Subproyecto cluster"},
+        {"name": "area:core", "description": "Subproyecto home-lab-core"},
+        {"name": "area:doc-viewer", "description": "Subproyecto app/doc-viewer"},
+        {"name": "area:docs", "description": "Documentación y gobernanza v2"},
+        {"name": "area:gcp", "description": "Subproyecto app/gcp"},
+        {"name": "area:identity", "description": "Subproyecto app/identity"},
+        {"name": "area:infra", "description": "Infraestructura, CI/CD, Docker y Traefik"},
+        {"name": "area:kakebo", "description": "Subproyecto app/kakebo"},
+        {"name": "area:net", "description": "Subproyecto net / Split-DNS / VPN"},
+        {"name": "area:scripts", "description": "Automatización y scripts (ps1/sh/py/js)"},
+        {"name": "area:sdk", "description": "Subproyecto home-lab-sdk"},
+        {"name": "area:token-hill", "description": "Subproyecto app/token-hill"},
+        {"name": "area:vault", "description": "Subproyecto services/vault"},
+        {"name": "area:welcome", "description": "Subproyecto services/welcome"},
+        {"name": "area:whoiam", "description": "Subproyecto services/whoiam"}
+      ],
+      "extra": []
+    }
+  }
+}

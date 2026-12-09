@@ -44,6 +44,7 @@ from backlog_gh import (  # noqa: E402, F401
     parity_diff,
     sync_gh_claim,
     sync_gh_done,
+    sync_gh_status,
     task_block,
 )
 from backlog_ops import (  # noqa: E402, F401
@@ -152,6 +153,8 @@ from backlog_worktree import (  # noqa: E402, F401
     worktree_path,
 )
 
+HELP_GH_STATUS = "Refleja el estado en los labels status:* de la GitHub Issue vinculada y lo comenta."
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Backlog compartido entre Claude Code y Antigravity.")
@@ -189,11 +192,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--note")
     p.add_argument("--to", choices=AGENTS)
     p.add_argument("--auto", action="store_true", help="No falla si no hay backlog o tarea (hooks).")
+    p.add_argument("--gh", action="store_true", help=HELP_GH_STATUS)
     for name, help_text in (("release", "Devuelve la tarea a pendiente."), ("review", "Pasa a revisión."), ("block", "Marca bloqueada.")):
         p = with_agent(sub.add_parser(name, help=help_text))
         p.add_argument("id")
         p.add_argument("--note", "--reason", dest="note")
         p.add_argument(OPT_FORCE, action="store_true")
+        p.add_argument("--gh", action="store_true", help=HELP_GH_STATUS)
     p = with_agent(sub.add_parser("done", help="Termina, marca [x] y archiva."))
     p.add_argument("id")
     p.add_argument("--note")
@@ -333,6 +338,7 @@ def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[s
         return ids, [f"Checkpoint: {', '.join(ids)}" if ids else "Sin tareas en curso."]
     if cmd == ST_HANDOFF:
         results = op_handoff(ctx, agent, args.id, args.note, args.to)
+        _sync_handoff_issues(ctx, args, agent, results)
         lines = [f"Relevo listo: {tid} -> {path}" for tid, path in results] or ["Sin tareas en curso."]
         return [{"id": tid, "file": str(path)} for tid, path in results], lines
     if cmd == "done":
@@ -343,7 +349,19 @@ def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[s
         return messages, [f"Tarea {args.id} terminada."] + messages
     status = {"release": ST_TODO, "review": ST_REVIEW, "block": ST_BLOCKED}[cmd]
     op_transition(ctx, args.id, agent, status, args.note, args.force)
+    _sync_status_issue(ctx, args, agent, args.id, status, args.note)
     return {"id": args.id, "status": status}, [f"{args.id}: {status}"]
+
+
+def _sync_status_issue(ctx: Context, args: argparse.Namespace, agent: str, task_id: str, status: str, note: Optional[str]) -> None:
+    """Con --gh, refleja el estado en los labels status:* de la issue vinculada."""
+    if getattr(args, "gh", False):
+        sync_gh_status(ctx.cwd, ctx.backlog().find(validate_id(task_id)).issue, agent, status, note)
+
+
+def _sync_handoff_issues(ctx: Context, args: argparse.Namespace, agent: str, results: List[Tuple[str, Path]]) -> None:
+    for tid, path in results:
+        _sync_status_issue(ctx, args, agent, tid, ST_HANDOFF, f"{args.note or ''} Relevo en `{path}`.".strip())
 
 
 def _claim_lines(entry: Dict[str, Any]) -> List[str]:
