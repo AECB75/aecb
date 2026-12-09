@@ -254,6 +254,15 @@ def test_parse_issue_metadata_extracts_canonical_branch() -> None:
     assert bug_meta["branch"].startswith("fix/infra/gh-99-")
     assert validate_branch_name(bug_meta["branch"])[0] is True
 
+    # Labels estándar: type:* manda sobre los nombres antiguos y sobre area:infra
+    typed_meta = parse_issue_metadata(
+        issue_number=100,
+        title="Ordenar labels",
+        labels=["type:refactor", "area:infra"],
+    )
+    assert typed_meta["type"] == "refactor"
+    assert typed_meta["branch"].startswith("refactor/infra/gh-100-")
+
 
 def test_bind_github_issue_and_cli_integration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _seed_v2_repo(tmp_path)

@@ -82,10 +82,16 @@ def slugify_task_id(task_id: str) -> str:
     return slug.replace("-", "_") if slug else "task"
 
 
+DEFAULT_ISSUE_LABELS: Tuple[str, ...] = ("type:feat",)
+
+
 def _infer_type_and_project(labels: Sequence[str]) -> Tuple[str, str]:
     lowered = {lbl.lower() for lbl in labels}
     b_type = "feat"
-    if "bug" in lowered or "fix" in lowered:
+    typed = sorted(lbl.split(":", 1)[1] for lbl in lowered if lbl.startswith("type:"))
+    if typed and typed[0] in BRANCH_TYPES:
+        b_type = typed[0]
+    elif "bug" in lowered or "fix" in lowered:
         b_type = "fix"
     elif "area:infra" in lowered or "infra" in lowered:
         b_type = "infra"
@@ -262,7 +268,7 @@ def create_sub_issue(
     title: str,
     body: str,
     repo_root: Path,
-    labels: Sequence[str] = ("enhancement", "harness:both"),
+    labels: Sequence[str] = DEFAULT_ISSUE_LABELS,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
     """Crea una sub-issue en GitHub y la enlaza a la issue padre mediante GraphQL addSubIssue."""
@@ -271,7 +277,7 @@ def create_sub_issue(
     if dry_run:
         return {"parent_issue": parent_issue, K_SUB_ISSUE: 0, "url": "", "linked": False}
 
-    label_arg = ",".join(labels) if labels else "enhancement,harness:both"
+    label_arg = ",".join(labels or DEFAULT_ISSUE_LABELS)
     full_body = f"Parent Issue: #{parent_issue}\n\n{body.strip()}".strip()
     create_proc = subprocess.run(
         ["gh", "issue", "create", "--title", title.strip(), "--body", full_body, "--label", label_arg],

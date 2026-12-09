@@ -29,14 +29,9 @@ jobs:
           LABELS=()
           LOWER_TITLE="$(echo "$PR_TITLE" | tr '[:upper:]' '[:lower:]')"
 
-          if [[ "$LOWER_TITLE" =~ ^\[feat\]- ]]; then
-            LABELS+=("enhancement")
-          elif [[ "$LOWER_TITLE" =~ ^\[fix\]- ]]; then
-            LABELS+=("bug")
-          elif [[ "$LOWER_TITLE" =~ ^\[docs\]- ]]; then
-            LABELS+=("documentation" "area:docs")
-          elif [[ "$LOWER_TITLE" =~ ^\[infra\]- ]]; then
-            LABELS+=("area:infra")
+          # Labels estándar (.github/labels.json): un type:* por PR, igual que el tipo de rama y commit.
+          if [[ "$LOWER_TITLE" =~ ^\[(feat|fix|refactor|chore|docs|infra|test)\]- ]]; then
+            LABELS+=("type:${BASH_REMATCH[1]}")
           fi
 
           if [[ "$LOWER_TITLE" =~ -\[[^\]]*(scripts|py|ps1|sh)[^\]]*\]: ]]; then

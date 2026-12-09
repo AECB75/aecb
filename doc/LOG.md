@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-09: Labels Estándar de GitHub y Comunicación por Issues
+
+1. **Fuente única [`.github/labels.json`](../.github/labels.json)** con el set común (`type:*`, `priority:*`, `status:*`, `agent:*`, cierre y `dependencies`) más los `area:*` de `aecb`, `fractal` y `home-lab`; [`sync_labels.py`](../scripts/py/sync_labels.py) renombra alias, crea, corrige y, solo con `--prune`, borra.
+2. **Backlog**: `claim --gh` pone `agent:*`; `block`, `handoff`, `release` y `review` con `--gh` reflejan `status:blocked`/`status:handoff` y comentan con formato fijo. Las issues nuevas llevan `type:feat` por defecto (antes `enhancement,harness:both`) y `new_lifecycle_task.py` infiere el tipo de rama desde `type:*`.
+3. **Plantillas** de issue y `project-auto-sync.yml` usan `type:*`. Manual: [`MANUAL_github_labels.md`](04-operations/runbooks/MANUAL_github_labels.md).
+
+---
+
 ## 2026-12-06: Renombrado Canónico `aecb-*`, Contrato Multi-Addon (`DOC-20`) y Addon `aecb-secdev` ([ADR-0009](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md))
 
 1. **Renombrado unificado y distribución propia (`Etapa 1`)**: directorios y manifiestos migrados a [`aecb-agy/`](../aecb-agy/), [`aecb-cc/`](../aecb-cc/) (con 7 packs `aecb-<perfil>` en verde ante `claude plugin validate`), [`aecb-llm/`](../aecb-llm/) (servidor MCP `aecb-llm`, estado `.git/aecb-llm/`) y [`aecb-secdev/`](../aecb-secdev/), con iconos `512x512`, `README.md`, licencia `MIT` compartida (AECB Contributors + ECC Affaan Mustafa) y migración reversible (`aecb_migrate*.py --restore` + `DOC-19`). Cierre de Idea 4.

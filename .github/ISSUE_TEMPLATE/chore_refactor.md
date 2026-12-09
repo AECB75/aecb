@@ -3,6 +3,7 @@ name: Chore / Refactor (chore, refactor, infra, docs)
 about: Refactorización, mantenimiento, optimización de tokens o documentación
 title: "[refactor]-[aecb,claude]: "
 labels:
+  - type:refactor
   - harness:both
 ---
 

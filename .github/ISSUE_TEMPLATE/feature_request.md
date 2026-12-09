@@ -3,7 +3,7 @@ name: Feature Request (feat)
 about: Proponer una funcionalidad nueva para antigravity / claude
 title: "[feat]-[aecb,claude]: "
 labels:
-  - enhancement
+  - type:feat
   - harness:both
 ---
 
