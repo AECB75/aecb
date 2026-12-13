@@ -78,7 +78,6 @@ Dentro de Claude Code basta con `/aecb-doctor` (o `/aecb-doctor --fix`).
 | `DOC-16` | Modelo local | Ollama y modelos de `env.json` (`aecb_llm.py`) | Igual |
 | `DOC-17` | Configuración externa | Capas `AECB_*` / `.governance/aecb.json` / `env.json` válidas | Igual |
 | `DOC-18` | Política de seguridad | `.governance/aecb-security.json` válido | Igual |
-| `DOC-19` | Restos de la instalación anterior | Plan de [`aecb_migrate.py`](../../../scripts/py/aecb_migrate.py) vacío en el home y el proyecto; `--fix` lo aplica tras confirmar | Igual |
 | `DOC-20` | Addons opcionales (`aecb-*`) | Manifiestos, versión, `README.md`, `icon.png` y contenido de `aecb-llm` / `aecb-secdev` (`SKIP` si ausentes) | Igual |
 
 Los smoke tests usan una cadena que coincide con el patrón bloqueado; nunca se ejecuta un comando destructivo.

@@ -6,7 +6,7 @@ flowchart TB
 
     subgraph Engine["Motor agnóstico aecb (raíz del repositorio)"]
         REG["harnesses.json + harness_registry.py"]
-        SYNC["sync_harness.py + install.{ps1,sh} + aecb_migrate*.py"]
+        SYNC["sync_harness.py + install.{ps1,sh}"]
         QA["ci_local.py · sonar_audit · workspace_audit · DOC-01..DOC-20"]
         DOC18["Motor DevSecOps DOC-18<br/>security_policy · supply_chain_audit<br/>sast_adapters · security_governance"]
     end

@@ -117,7 +117,6 @@ sequenceDiagram
 - [`DGRM_aecb_multi_plugin_architecture.mmd`](../../01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd)
 - [`DGRM_aecb_secdev_frontier_and_flow.mmd`](../../01-architecture/dgrms/DGRM_aecb_secdev_frontier_and_flow.mmd)
 - [`DGRM_aecb_secdev_verification_gate_sequence.mmd`](../../01-architecture/dgrms/DGRM_aecb_secdev_verification_gate_sequence.mmd)
-- [`DGRM_aecb_plugin_migration_lifecycle.mmd`](../../01-architecture/dgrms/DGRM_aecb_plugin_migration_lifecycle.mmd)
 - [`ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md`](../../02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)
 - [`REQ_aecb_req_secure_dev_plugin.md`](../../06-backlog/plans/REQ_aecb_req_secure_dev_plugin.md)
 - [`DAFO_PLAN_aecb_req_secure_dev_plugin.md`](../../06-backlog/plans/DAFO_PLAN_aecb_req_secure_dev_plugin.md)

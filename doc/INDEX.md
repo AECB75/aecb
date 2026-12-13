@@ -50,7 +50,6 @@
   - **[`DGRM_aecb_multi_plugin_architecture.mmd`](01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd)**: Motor agnóstico `aecb` gestionando los 4 plugins autocontenidos `aecb-agy`, `aecb-cc` (+ 7 packs `aecb-*`), `aecb-llm` y `aecb-secdev`.
   - **[`DGRM_aecb_secdev_frontier_and_flow.mmd`](01-architecture/dgrms/DGRM_aecb_secdev_frontier_and_flow.mmd)**: Frontera `search-first` de `aecb-secdev` frente a `DOC-18` y modo autónomo degradado sin core.
   - **[`DGRM_aecb_secdev_verification_gate_sequence.mmd`](01-architecture/dgrms/DGRM_aecb_secdev_verification_gate_sequence.mmd)**: Secuencia E2E de verificación, privacidad, logging, custodia SHA-256, `Acta` y rollback seguro.
-  - **[`DGRM_aecb_plugin_migration_lifecycle.mmd`](01-architecture/dgrms/DGRM_aecb_plugin_migration_lifecycle.mmd)**: Ciclo de migración reversible (`--restore`) de rutas anteriores a `aecb-*` y verificación `DOC-19`/`DOC-20`.
 
 ---
 
@@ -84,7 +83,6 @@
 - 🧹 **[`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)**: Arquitectura multi-runtime en `scripts/` y poda agresiva de reglas.
 - 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..20`, manifiesto `.aecb-install.json` y `--fix` con confirmación.
 - 🛡️ **[`MANUAL_aecb_secdev.md`](04-operations/runbooks/MANUAL_aecb_secdev.md)**: Addon opcional de desarrollo seguro `aecb-secdev` (frontera `search-first`, catálogo, scripts stdlib `$0`, modo autónomo y rollback seguro).
-- 🔁 **[`MANUAL_aecb_migration.md`](04-operations/runbooks/MANUAL_aecb_migration.md)**: Migración a `aecb` 6.0.0 (`aecb_migrate.py`, plan con confirmación, pasos `M-1..M-7`).
 - 🧬 **[`MANUAL_unified_self_improvement.md`](04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Motor unificado de autodescubrimiento, hook `Stop` pasivo, instintos a doble nivel y promoción con *budget gate*.
 
 ### Guías de Configuración (`doc/04-operations/setup-guides/`)

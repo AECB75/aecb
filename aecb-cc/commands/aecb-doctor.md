@@ -1,5 +1,5 @@
 ---
-description: Diagnose aecb in Claude Code (plugin, hooks, commands, parity, leftovers of the old install) with checks DOC-01..19; --harness all checks every harness.
+description: Diagnose aecb in Claude Code (plugin, hooks, commands, parity) with checks DOC-01..20; --harness all checks every harness.
 ---
 
 # aecb-doctor

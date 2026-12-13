@@ -25,8 +25,6 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 from sync_harness import addon_compare as sync_addon_compare, compare as sync_compare  # noqa: E402
-import aecb_migrate  # noqa: E402
-import aecb_migrate_llm  # noqa: E402
 import consumer_refs  # noqa: E402
 import harness_registry  # noqa: E402
 import workflow_skeleton  # noqa: E402
@@ -453,13 +451,6 @@ def _check_consumer_refs(repo_root: Path, discrepancies: List[str]) -> None:
         discrepancies.append(f"... y {len(in_plugins) - 10} referencias más (python scripts/py/consumer_refs.py).")
 
 
-# Guardián del nombre anterior: solo el módulo de migración (y su test) puede nombrarlo.
-LEGACY_NAME = re.compile(re.escape(aecb_migrate.OLD), re.IGNORECASE)
-LEGACY_ALLOWED = frozenset({
-    "scripts/py/aecb_migrate.py",
-    "scripts/py/tests/test_aecb_migrate.py",
-    f"{DIR_AECB_CLAUDE}/scripts/py/aecb_migrate.py",
-})
 _IGNORED_PARTS = frozenset({".git", "__pycache__", ".pytest_cache", "node_modules"})
 
 
@@ -474,59 +465,6 @@ def _repo_files(repo_root: Path) -> List[str]:
         return files
     return [p.relative_to(repo_root).as_posix() for p in repo_root.rglob("*")
             if p.is_file() and not _IGNORED_PARTS.intersection(p.relative_to(repo_root).parts)]
-
-
-def legacy_name_hits(repo_root: Path) -> List[str]:
-    """Rutas y ficheros que todavía nombran al proyecto anterior (fuera de la lista permitida)."""
-    hits: List[str] = []
-    for rel in _repo_files(repo_root):
-        if rel in LEGACY_ALLOWED:
-            continue
-        if LEGACY_NAME.search(rel):
-            hits.append(rel)
-            continue
-        try:
-            data = (repo_root / rel).read_bytes()
-        except OSError:
-            continue
-        if b"\0" not in data[:8000] and LEGACY_NAME.search(data.decode("utf-8", errors="ignore")):
-            hits.append(rel)
-    return hits
-
-
-# Guardián de los nombres anteriores del conector LLM (CA-12): solo su paso de migración,
-# su test y el historial (log, tareas hechas, planes, post-mortems y ADR) los nombran.
-LLM_LEGACY_ALLOWED = frozenset({
-    "scripts/py/aecb_migrate_llm.py",
-    "scripts/py/tests/test_aecb_migrate_llm.py",
-    f"{DIR_AECB_CLAUDE}/scripts/py/aecb_migrate_llm.py",
-    "doc/LOG.md",
-})
-LLM_LEGACY_HISTORY = ("doc/06-backlog/done/", "doc/06-backlog/plans/", "doc/05-post-mortems/", "doc/02-adr/")
-
-
-def llm_legacy_hits(repo_root: Path) -> List[str]:
-    """Ficheros que nombran al conector anterior fuera de la migración y del historial."""
-    hits: List[str] = []
-    for rel in _repo_files(repo_root):
-        if rel in LLM_LEGACY_ALLOWED or rel.startswith(LLM_LEGACY_HISTORY):
-            continue
-        try:
-            data = (repo_root / rel).read_bytes()
-        except OSError:
-            continue
-        text = data.decode("utf-8", errors="ignore") if b"\0" not in data[:8000] else ""
-        if aecb_migrate_llm.OLD_NAMES.search(rel) or aecb_migrate_llm.OLD_NAMES.search(text):
-            hits.append(rel)
-    return hits
-
-
-def _check_llm_legacy(repo_root: Path, discrepancies: List[str]) -> None:
-    hits = llm_legacy_hits(repo_root)
-    for rel in hits[:10]:
-        discrepancies.append(f"'{rel}' usa un nombre anterior del conector LLM: solo aecb_migrate_llm.py puede (CA-12).")
-    if len(hits) > 10:
-        discrepancies.append(f"... y {len(hits) - 10} ficheros más con nombres anteriores del conector.")
 
 
 LEGACY_ROOT_DIRS: Tuple[str, ...] = ("antigravity", "claude", "llm")
@@ -577,14 +515,6 @@ def _check_legacy_plugin_names(repo_root: Path, discrepancies: List[str]) -> Non
                 discrepancies.append(f"'{rel}' declara nombre heredado '{name}': usa el prefijo canónico 'aecb-*' (ADR-0009).")
 
 
-def _check_legacy_name(repo_root: Path, discrepancies: List[str]) -> None:
-    hits = legacy_name_hits(repo_root)
-    for rel in hits[:10]:
-        discrepancies.append(f"'{rel}' nombra al proyecto anterior: solo aecb_migrate.py puede hacerlo.")
-    if len(hits) > 10:
-        discrepancies.append(f"... y {len(hits) - 10} ficheros más con el nombre anterior.")
-
-
 def audit_parity(repo_root: Path) -> ParityAuditResult:
     """
     Ejecuta la auditoría de paridad completa entre Anything Everything Can Believe y Claude Code.
@@ -603,8 +533,6 @@ def audit_parity(repo_root: Path) -> ParityAuditResult:
     _check_hook_parity(repo_root, discrepancies)
     _check_agy_hook_targets(repo_root, discrepancies)
     _check_consumer_refs(repo_root, discrepancies)
-    _check_legacy_name(repo_root, discrepancies)
-    _check_llm_legacy(repo_root, discrepancies)
     _check_legacy_plugin_names(repo_root, discrepancies)
 
     root_skills_count = _count_dirs(repo_root / DIR_SKILLS)

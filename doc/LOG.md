@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-13: Borrado de la Migración Heredada (`aecb_migrate*.py`, `DOC-19`)
+
+1. **Master: «borra todo lo legacy»**: se borran `aecb_migrate.py` y `aecb_migrate_llm.py` (raíz y espejo `aecb-cc`), sus tests, `MANUAL_aecb_migration.md` y `DGRM_aecb_plugin_migration_lifecycle.mmd`.
+2. **Doctor**: se retira el check `DOC-19` (restos de la instalación anterior) de `doctor_core.py`, `doctor_checks.py`, `doctor_agy.py` y `doctor_claude.py`; el catálogo queda `DOC-01..DOC-18` + `DOC-20`.
+3. **Instalación**: `install.{ps1,sh}` y `aecb-sync --repo` ya no lanzan la migración; `sync_harness.py` deja de copiarla y `audit_plugin_parity.py` pierde los guardianes de nombres anteriores, que solo confinaban esos nombres al migrador. Rollback (<2 min): `git revert` del PR.
+
+---
+
 ## 2026-12-09: Labels Estándar de GitHub y Comunicación por Issues
 
 1. **Fuente única [`.github/labels.json`](../.github/labels.json)** con el set común (`type:*`, `priority:*`, `status:*`, `agent:*`, cierre y `dependencies`) más los `area:*` de `aecb`, `fractal` y `home-lab`; [`sync_labels.py`](../scripts/py/sync_labels.py) renombra alias, crea, corrige y, solo con `--prune`, borra.

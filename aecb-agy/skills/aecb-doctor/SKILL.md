@@ -1,6 +1,6 @@
 ---
 name: aecb-doctor
-description: "Diagnose aecb in Antigravity (DOC-01..19, old-install leftovers); --harness all checks every harness."
+description: "Diagnose aecb in Antigravity (DOC-01..20); --harness all checks every harness."
 metadata:
   origin: AECB
 ---
@@ -27,9 +27,6 @@ python "<source_repo>/scripts/py/aecb_doctor.py" --harness agy --json
 ```
 
 Con `--harness all` valida todas las implementaciones del registro (`harnesses.json`).
-Si DOC-19 da FAIL quedan restos de la instalación anterior: `--fix` lanza la migración
-(`aecb_migrate.py`), que enseña el plan y pide confirmación antes de tocar nada.
-
 Si no hay manifiesto (instalación anterior a esta versión), ejecútalo desde el
 repo aecb o con el wrapper:
 

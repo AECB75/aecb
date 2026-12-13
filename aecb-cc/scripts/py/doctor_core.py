@@ -2,7 +2,7 @@
 """
 Núcleo común de los doctors de aecb (doctor_core.py).
 
-Define el catálogo único de checks DOC-01..DOC-19 que comparten
+Define el catálogo único de checks DOC-01..DOC-20 (DOC-19 retirado) que comparten
 /aecb-doctor (Antigravity) y /aecb-doctor (Claude Code), el modelo de
 resultados, el runner con límite de tiempo por check, la salida humana y
 JSON, los códigos de salida y el plan de arreglos (--fix) con confirmación.
@@ -100,7 +100,6 @@ DOC_CATALOG: Tuple[CheckSpec, ...] = (
     CheckSpec("DOC-16", "Conector LLM (aecb-llm)", SCOPE_PROJECT),
     CheckSpec("DOC-17", "Configuración externa", SCOPE_PROJECT),
     CheckSpec("DOC-18", "Política de seguridad", SCOPE_PROJECT),
-    CheckSpec("DOC-19", "Restos de la instalación anterior", SCOPE_PROJECT),
     CheckSpec("DOC-20", "Addons opcionales (aecb-*)", SCOPE_PROJECT),
 )
 CATALOG_IDS: Tuple[str, ...] = tuple(spec.check_id for spec in DOC_CATALOG)
@@ -641,13 +640,6 @@ def finish(report: Report, args: argparse.Namespace) -> int:
         if failures:
             return EXIT_FAILED
     return exit_code(report, strict=args.strict)
-
-
-def check_legacy(project_dir: Optional[Path], home: Optional[Path] = None, check_id: str = "DOC-19") -> CheckResult:
-    """DOC-19: delega en doctor_checks.check_legacy (mantiene API estable de doctor_core)."""
-    import doctor_checks  # noqa: PLC0415
-
-    return doctor_checks.check_legacy(project_dir, home=home, check_id=check_id)
 
 
 def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], harness_version: str = "",

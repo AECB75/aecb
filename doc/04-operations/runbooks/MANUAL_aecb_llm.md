@@ -33,8 +33,6 @@ barra de estado no muestra el segmento `llm` y la guarda de privados sigue pregu
 - **Antigravity**: copia el addon a `~/.gemini/config/plugins/aecb-llm` y registra el servidor MCP `aecb-llm` en `mcp_config.json`.
 - **Claude Code**: instala `aecb-llm@aecb-llm` desde su marketplace; el plugin trae su `.mcp.json` y sus hooks.
 
-Si venías del conector anterior (`llm` / MCP `llm`), la migración (`python scripts/py/aecb_migrate.py`) renombra rutas, variables, registros MCP y carpetas de estado (`.git/aecb-llm/`). Enseña el plan antes de actuar y guarda copia en `~/.aecb/migrate/llm-<fecha>/`; `--restore` deshace la última ejecución.
-
 ## 3. Configuración
 
 El addon no trae nombres de modelo ni URLs. Se leen con `aecb_config` en 3 capas: variables `AECB_LLM_<CLAVE>`,
