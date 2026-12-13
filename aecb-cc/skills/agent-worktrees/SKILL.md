@@ -1,6 +1,7 @@
 ---
 name: agent-worktrees
 description: "One fixed git worktree per agent (<repo>-antigravity, <repo>-claude), recycled after merge."
+disable-model-invocation: true
 metadata:
   origin: AECB
 ---

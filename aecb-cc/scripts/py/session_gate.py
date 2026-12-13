@@ -43,7 +43,10 @@ FMT_AGY = "agy"
 FMT_CLAUDE = "claude"
 
 PROGRESS_REL = Path(".agents") / "progress.md"
+STOP_COUNT_REL = Path(".agents") / ".stop_block_count"
 ENV_EPIC_ACTIVE = "AECB_EPIC_ACTIVE"
+ENV_STOP_BLOCK_CAP = "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"
+DEFAULT_STOP_BLOCK_CAP = 8
 CONFIG_EPIC_ACTIVE = "session.epic_active"
 CONFIG_STOP_CHECK = "session.stop_check_cmd"
 ONE_LINE_MAX = 160
@@ -53,6 +56,19 @@ VERIFY_HINT = "Ejecuta 'python scripts/py/feature_list.py verify'."
 TRUE_VALUES = frozenset({"1", "true", "yes", "si", "sí"})
 FALSE_VALUES = frozenset({"0", "false", "no"})
 ACTIVE_BACKLOG_STATES = frozenset({"in_progress", "review"})
+
+
+def resolve_stop_block_cap(environ: Optional[Mapping[str, str]] = None) -> int:
+    """Devuelve el máximo de bloqueos consecutivos en Stop (default 8 ante ausencia o valor inválido)."""
+    env = os.environ if environ is None else environ
+    raw = str(env.get(ENV_STOP_BLOCK_CAP, "")).strip()
+    if not raw:
+        return DEFAULT_STOP_BLOCK_CAP
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return DEFAULT_STOP_BLOCK_CAP
+    return parsed if parsed > 0 else DEFAULT_STOP_BLOCK_CAP
 
 
 @dataclass(frozen=True)
@@ -269,10 +285,71 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _read_stop_block_count(repo: Path) -> int:
+    target = repo / STOP_COUNT_REL
+    try:
+        val = int(target.read_text(encoding=ENCODING).strip())
+        return val if val >= 0 else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def _write_stop_block_count(repo: Path, count: int) -> None:
+    target = repo / STOP_COUNT_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock(target.with_suffix(".lock")):
+        write_atomic(target, f"{max(0, count)}\n")
+
+
+def _increment_stop_block_count(repo: Path) -> int:
+    target = repo / STOP_COUNT_REL
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock(target.with_suffix(".lock")):
+        try:
+            current = int(target.read_text(encoding=ENCODING).strip())
+        except (OSError, ValueError):
+            current = 0
+        nxt = max(0, current) + 1
+        write_atomic(target, f"{nxt}\n")
+    return nxt
+
+
+def _reset_stop_block_count(repo: Path) -> None:
+    target = repo / STOP_COUNT_REL
+    if not target.exists() and not target.parent.is_dir():
+        return
+    _write_stop_block_count(repo, 0)
+
+
+def _run_hook_claude(repo: Path, res: GateResult, payload: Mapping[str, Any]) -> int:
+    if res.decision == DECISION_ALLOW:
+        _reset_stop_block_count(repo)
+        return 0
+    if res.decision == DECISION_BLOCK:
+        count = _read_stop_block_count(repo)
+        cap = resolve_stop_block_cap()
+        if payload.get("stop_hook_active") and count >= cap:
+            if res.reason:
+                print(res.reason, file=sys.stderr)
+            return 0
+        _increment_stop_block_count(repo)
+        if res.reason:
+            print(res.reason, file=sys.stderr)
+        return 2
+    if res.decision == DECISION_WARN and res.reason:
+        print(res.reason, file=sys.stderr)
+    return 0
+
+
 def _run_hook(args: argparse.Namespace) -> int:
     payload = _read_hook_stdin()
     repo = (args.repo or (Path(str(payload["cwd"])) if payload.get("cwd") else Path.cwd())).resolve()
     res = evaluate(repo, write_handoff=not args.no_progress, extra_note=args.note)
+    if args.format == FMT_CLAUDE:
+        return _run_hook_claude(repo, res, payload)
+    if res.decision == DECISION_ALLOW:
+        _reset_stop_block_count(repo)
+        return 0
     decision = DECISION_WARN if (res.decision == DECISION_BLOCK and payload.get("stop_hook_active")) else res.decision
     if decision == DECISION_BLOCK:
         print(json.dumps({"decision": DECISION_BLOCK, "reason": res.reason}, ensure_ascii=True))

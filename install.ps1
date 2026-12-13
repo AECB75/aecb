@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Instalador Multi-Distribución del Ecosistema Anything Everything Can Believe (`aecb-agy`, `aecb-cc`, `aecb-llm`, `aecb-secdev`).
 .DESCRIPTION
@@ -87,7 +87,24 @@ switch ($canonical) {
                 New-Item -ItemType Directory -Force -Path $Destination | Out-Null
             }
             Copy-Item -Path (Join-Path $templateDir "CLAUDE.md") -Destination $Destination -Force
-            Copy-Item -Path (Join-Path $templateDir ".claude") -Destination $Destination -Recurse -Force
+            $srcClaudeDir = Join-Path $templateDir ".claude"
+            $dstClaudeDir = Join-Path $Destination ".claude"
+            if (-not (Test-Path $dstClaudeDir)) {
+                New-Item -ItemType Directory -Force -Path $dstClaudeDir | Out-Null
+            }
+            Get-ChildItem -Path $srcClaudeDir -Recurse -File | ForEach-Object {
+                $rel = $_.FullName.Substring($srcClaudeDir.Length).TrimStart('\', '/')
+                $dstFile = Join-Path $dstClaudeDir $rel
+                if ($rel -eq "settings.json" -and (Test-Path $dstFile)) {
+                    Write-Host "[i] Se conserva $dstFile existente." -ForegroundColor Yellow
+                    return
+                }
+                $parent = Split-Path -Parent $dstFile
+                if (-not (Test-Path $parent)) {
+                    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+                }
+                Copy-Item -Path $_.FullName -Destination $dstFile -Force
+            }
         }
         Write-Host "[OK] Distribución aecb-cc lista." -ForegroundColor Green
     }

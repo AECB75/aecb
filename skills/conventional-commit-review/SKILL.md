@@ -1,6 +1,7 @@
 ---
 name: conventional-commit-review
 description: "Draft and review [type]-[projects]: <title> commits with body comments."
+disable-model-invocation: true
 metadata:
   origin: AECB
 ---

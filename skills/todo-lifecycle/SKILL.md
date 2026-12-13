@@ -1,6 +1,7 @@
 ---
 name: todo-lifecycle
 description: "Shape TODO.md tasks with the common sections and archive completed items."
+disable-model-invocation: true
 metadata:
   origin: AECB
 ---

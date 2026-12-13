@@ -16,7 +16,7 @@ import os
 import re
 from pathlib import Path
 import sys
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 DEEP_REASONING_AGENTS = {
     "architect.md", "planner.md", "code-architect.md",
@@ -211,12 +211,71 @@ def optimize_skills(root_dir: Path) -> int:
 
 
 MAX_DESCRIPTION = 200
+DISABLE_MODEL_INVOCATION_KEY = "disable-model-invocation"
 CATALOG_GLOBS = (
     "skills/*/SKILL.md", "agents/*.md",
     "aecb-cc/commands/*.md", "aecb-cc/packs/*/commands/*.md",
     "aecb-cc/packs/*/skills/*/SKILL.md", "aecb-cc/packs/*/agents/*.md",
 )
+_FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:\s*(.+)$", re.MULTILINE)
+_DISABLE_MODEL_INVOCATION_RE = re.compile(r"^disable-model-invocation:\s*(.+)$", re.MULTILINE)
+
+
+def extract_frontmatter(text: str) -> str:
+    """Extrae el bloque YAML frontmatter de un archivo Markdown o '' si no existe."""
+    match = _FRONTMATTER_RE.match(text or "")
+    return match.group(1) if match else ""
+
+
+def has_disable_model_invocation(frontmatter: str) -> bool:
+    """True si el frontmatter declara ``disable-model-invocation: true``."""
+    match = _DISABLE_MODEL_INVOCATION_RE.search(frontmatter or "")
+    if not match:
+        return False
+    raw = match.group(1).split("#", 1)[0].strip().strip("'\"").lower()
+    return raw == "true"
+
+
+def skill_description(frontmatter: str) -> Optional[str]:
+    """Devuelve el valor de ``description`` en el frontmatter o None."""
+    match = _DESCRIPTION_RE.search(frontmatter or "")
+    return match.group(1).strip().strip("'\"") if match else None
+
+
+def eager_skill_descriptions(skills_dir: Path) -> List[Tuple[str, str]]:
+    """Lista ``(nombre_skill, description)`` excluyendo ``disable-model-invocation: true``."""
+    if not skills_dir.is_dir():
+        return []
+    entries: List[Tuple[str, str]] = []
+    for path in sorted(skills_dir.glob("*/SKILL.md")):
+        fm = extract_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+        if has_disable_model_invocation(fm):
+            continue
+        desc = skill_description(fm)
+        if desc is not None:
+            entries.append((path.parent.name, desc))
+    return entries
+
+
+def catalog_invocation_summary(repo_root: Path) -> Dict[str, int]:
+    """Cuenta skills y comandos totales frente a los marcados con ``disable-model-invocation: true``."""
+    skills_paths = sorted((repo_root / "skills").glob("*/SKILL.md"))
+    cmd_paths = sorted((repo_root / "aecb-cc" / "commands").glob("*.md"))
+    disabled_skills = sum(
+        1 for p in skills_paths
+        if has_disable_model_invocation(extract_frontmatter(p.read_text(encoding="utf-8", errors="replace")))
+    )
+    disabled_cmds = sum(
+        1 for p in cmd_paths
+        if has_disable_model_invocation(extract_frontmatter(p.read_text(encoding="utf-8", errors="replace")))
+    )
+    return {
+        "skills_total": len(skills_paths),
+        "skills_manual_only": disabled_skills,
+        "commands_total": len(cmd_paths),
+        "commands_manual_only": disabled_cmds,
+    }
 
 
 def long_descriptions(repo_root: Path, limit: int = MAX_DESCRIPTION) -> List[Tuple[str, int]]:
@@ -225,12 +284,10 @@ def long_descriptions(repo_root: Path, limit: int = MAX_DESCRIPTION) -> List[Tup
     for pattern in CATALOG_GLOBS:
         for path in sorted(repo_root.glob(pattern)):
             text = path.read_text(encoding="utf-8", errors="replace")
-            head = text.split("---", 2)[1] if text.startswith("---") and text.count("---") >= 2 else ""
-            match = _DESCRIPTION_RE.search(head)
-            if match:
-                length = len(match.group(1).strip().strip("\"'"))
-                if length > limit:
-                    found.append((path.relative_to(repo_root).as_posix(), length))
+            head = extract_frontmatter(text)
+            desc = skill_description(head)
+            if desc is not None and len(desc) > limit:
+                found.append((path.relative_to(repo_root).as_posix(), len(desc)))
     return found
 
 

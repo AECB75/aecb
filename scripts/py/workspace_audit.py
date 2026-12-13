@@ -63,6 +63,7 @@ README_FILE: str = "README.md"
 PLUGIN_NAME_AECB: str = "aecb-agy"
 DESC_KEY: str = "description"
 MODEL_KEY: str = "model"
+DISABLE_MODEL_INVOCATION_KEY: str = "disable-model-invocation"
 
 IGNORED_DIRS: frozenset[str] = frozenset({
     ".git", "node_modules", ".angular", "target", "dist",
@@ -110,6 +111,8 @@ class BudgetReport:
     mcp_active_count: int = 0
     mcp_tokens: int = 0
     violations: Tuple[str, ...] = field(default_factory=tuple)
+    eager_skills_desc_chars: Optional[int] = None
+    manual_only_skill_count: int = 0
 
     @property
     def estimated_tokens(self) -> int:
@@ -118,7 +121,8 @@ class BudgetReport:
 
     @property
     def eager_customization_tokens(self) -> int:
-        skills_agents = math.ceil((self.skills_desc_chars + self.agents_desc_chars) / CHARS_PER_TOKEN)
+        eager_skills = self.skills_desc_chars if self.eager_skills_desc_chars is None else self.eager_skills_desc_chars
+        skills_agents = math.ceil((eager_skills + self.agents_desc_chars) / CHARS_PER_TOKEN)
         return skills_agents + self.mcp_tokens
 
 
@@ -208,23 +212,43 @@ def frontmatter_field(frontmatter: str, key: str) -> Optional[str]:
     return val.strip("'\"")
 
 
-def audit_skills(skills_dir: Path) -> Tuple[int, int, List[str]]:
-    count, chars, violations = 0, 0, []
+def has_disable_model_invocation(frontmatter: str) -> bool:
+    """True si ``disable-model-invocation: true`` aparece en el frontmatter."""
+    val = frontmatter_field(frontmatter, DISABLE_MODEL_INVOCATION_KEY)
+    if val is None:
+        return False
+    return val.split("#", 1)[0].strip().strip("'\"").lower() == "true"
+
+
+def audit_skills_detailed(skills_dir: Path) -> Tuple[int, int, int, int, List[str]]:
+    """Audita skills devolviendo ``(count, total_chars, eager_chars, manual_only_count, violations)``."""
+    count, total_chars, eager_chars, manual_only = 0, 0, 0, 0
+    violations: List[str] = []
     if not skills_dir.is_dir():
-        return count, chars, violations
+        return count, total_chars, eager_chars, manual_only, violations
     for skill_md in sorted(skills_dir.glob(f"*/{SKILL_FILE_NAME}")):
         count += 1
         content = skill_md.read_text(encoding="utf-8", errors="replace")
-        desc = frontmatter_field(read_frontmatter(content), DESC_KEY)
+        fm = read_frontmatter(content)
+        desc = frontmatter_field(fm, DESC_KEY)
         if desc is None:
             violations.append(f"Skill '{skill_md.parent.name}' is missing description in frontmatter")
             continue
-        chars += len(desc)
+        total_chars += len(desc)
+        if has_disable_model_invocation(fm):
+            manual_only += 1
+        else:
+            eager_chars += len(desc)
         if len(desc) > MAX_SKILL_DESC:
             violations.append(
                 f"Skill '{skill_md.parent.name}' description is {len(desc)} chars (>{MAX_SKILL_DESC} max)"
             )
-    return count, chars, violations
+    return count, total_chars, eager_chars, manual_only, violations
+
+
+def audit_skills(skills_dir: Path) -> Tuple[int, int, List[str]]:
+    count, total_chars, _eager, _manual, violations = audit_skills_detailed(skills_dir)
+    return count, total_chars, violations
 
 
 def check_agent(name: str, frontmatter: str) -> Tuple[int, List[str]]:
@@ -359,14 +383,16 @@ def audit_mcps(target_dir: Path) -> Tuple[int, int, int, List[str]]:
 
 def audit_target_budget(target: AgentTarget) -> BudgetReport:
     rules_chars, rules_tokens, rules_violations = audit_rules(target.directory, target.include_rules)
-    skill_count, skill_chars, skill_violations = audit_skills(target.directory / "skills")
+    skill_count, skill_chars, eager_skill_chars, manual_only_count, skill_violations = audit_skills_detailed(
+        target.directory / "skills"
+    )
     agent_count, agent_chars, agent_violations = audit_agents(target.directory / "agents")
     mcp_count, mcp_active, mcp_tokens, mcp_violations = audit_mcps(target.directory)
 
     violations = list(rules_violations + skill_violations + agent_violations + mcp_violations)
 
     if target.is_plugin:
-        eager_tokens = math.ceil((skill_chars + agent_chars) / CHARS_PER_TOKEN) + mcp_tokens
+        eager_tokens = math.ceil((eager_skill_chars + agent_chars) / CHARS_PER_TOKEN) + mcp_tokens
         if eager_tokens > MAX_EAGER_CUSTOMIZATION_TOKENS:
             violations.append(
                 f"Eager customizations in plugin '{target.label}' exceed budget: ~{eager_tokens} tokens (>{MAX_EAGER_CUSTOMIZATION_TOKENS} max)"
@@ -383,6 +409,8 @@ def audit_target_budget(target: AgentTarget) -> BudgetReport:
         mcp_active_count=mcp_active,
         mcp_tokens=mcp_tokens,
         violations=tuple(violations),
+        eager_skills_desc_chars=eager_skill_chars,
+        manual_only_skill_count=manual_only_count,
     )
 
 
@@ -598,6 +626,28 @@ def _append_addon_targets(root: Path, targets: List[AgentTarget]) -> None:
         logger.debug("Addon targets skipped: %s", exc)
 
 
+def audit_scoped_rules(root: Path) -> List[str]:
+    """Valida reglas ``.claude/rules/*.md`` (``paths:``) en plantilla y proyecto."""
+    try:
+        import doctor_core  # noqa: PLC0415
+    except ImportError:
+        return []
+    problems: List[str] = []
+    for candidate in (root / "aecb-cc" / "project-template" / ".claude" / "rules", root / ".claude" / "rules"):
+        if candidate.is_dir():
+            rel_base = candidate.relative_to(root).as_posix()
+            for issue in doctor_core.validate_scoped_rules(candidate):
+                problems.append(f"{rel_base}: {issue}")
+    return problems
+
+
+def _audit_scoped_rules(root: Path) -> int:
+    issues = audit_scoped_rules(root)
+    for issue in issues[:20]:
+        logger.warning("  [SCOPED-RULES] %s", issue)
+    return len(issues)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent.parent
@@ -645,7 +695,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # 2.8 Tope de 200 caracteres en las description del catálogo (#107)
     total_violations += _audit_catalog_descriptions(root)
 
-    # 2.9 Post-mortems sin rellenar (#143): solo aviso
+    # 2.9 Reglas scoped con paths: en .claude/rules (RF-01)
+    total_violations += _audit_scoped_rules(root)
+
+    # 2.10 Post-mortems sin rellenar (#143): solo aviso
     _audit_postmortems(root)
 
     # 3. Artefactos muertos

@@ -1,6 +1,7 @@
 ---
 name: opensource-pipeline
 description: "Open-source pipeline: fork, sanitize, and. Use when a private project must be forked, stripped of secrets, and packaged for public release."
+disable-model-invocation: true
 metadata:
   origin: AECB
 ---

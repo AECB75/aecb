@@ -658,3 +658,10 @@ def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optio
 
     return doctor_checks.check_addons(repo_root, harness_id=harness_id, home=home,
                                       claude_home=claude_home, check_id=check_id)
+
+
+def validate_scoped_rules(rules_dir: Path) -> List[str]:
+    """Valida reglas Markdown en ``rules_dir`` que declaran frontmatter ``paths:``."""
+    import doctor_checks  # noqa: PLC0415
+
+    return doctor_checks.validate_scoped_rules(rules_dir)

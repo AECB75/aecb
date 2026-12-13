@@ -478,21 +478,88 @@ def check_data_and_legacy(ctx: EccContext) -> core.CheckResult:
     return checks.check_data_and_legacy(data_dir(), legacy_entries(ctx))
 
 
-def check_project(ctx: EccContext) -> core.CheckResult:
-    present = [rel for rel in PROJECT_TEMPLATE_FILES if (ctx.project_dir / rel).is_file()]
-    if not present:
-        return core.result("DOC-13", core.STATUS_SKIP, f"{ctx.project_dir} no usa la plantilla de claude.")
-    template_root = (ctx.install_path or ctx.repo_plugin or Path()) / DIR_TEMPLATE
-    if not template_root.is_dir():
-        return core.result("DOC-13", core.STATUS_SKIP, "No se encontró project-template/ para comparar.")
+def _has_settings_protection(deny_list: object, target_marker: str) -> bool:
+    if not isinstance(deny_list, list):
+        return False
+    return any("Read" in str(item) and target_marker in str(item) for item in deny_list)
+
+
+def _auto_mode_missing_defaults(settings_data: Dict[str, object]) -> bool:
+    auto_mode = settings_data.get("autoMode")
+    if not isinstance(auto_mode, (dict, list)) or not auto_mode:
+        return False
+    return '"$defaults"' not in json.dumps(auto_mode)
+
+
+def _project_settings_warnings(project_settings: Path) -> List[str]:
+    if not project_settings.is_file():
+        return []
+    data = core.load_json_dict(project_settings)
+    if data is None:
+        return [".claude/settings.json no es un JSON válido."]
+    warnings: List[str] = []
+    perms = data.get("permissions")
+    deny = perms.get("deny") if isinstance(perms, dict) else None
+    if not _has_settings_protection(deny, ".env"):
+        warnings.append(".claude/settings.json: 'permissions.deny' no protege '.env'.")
+    if not _has_settings_protection(deny, "secrets/**"):
+        warnings.append(".claude/settings.json: 'permissions.deny' no protege 'secrets/**'.")
+    if _auto_mode_missing_defaults(data):
+        warnings.append("autoMode en .claude/settings.json no incluye '$defaults'.")
+    return warnings
+
+
+def _settings_warnings(project_settings: Path, claude_settings: Path) -> List[str]:
+    warnings = _project_settings_warnings(project_settings)
+    if claude_settings.is_file():
+        user_data = core.load_json_dict(claude_settings)
+        if user_data and _auto_mode_missing_defaults(user_data):
+            warnings.append("autoMode en settings.json de Claude no incluye '$defaults'.")
+    return warnings
+
+
+def _template_drift(ctx: EccContext, present: Sequence[str], template_root: Path) -> List[str]:
     outdated = [
         rel for rel in present
         if (template_root / rel).is_file()
         and core.normalized_bytes(template_root / rel) != core.normalized_bytes(ctx.project_dir / rel)
     ]
-    if outdated:
-        return core.result("DOC-13", core.STATUS_WARN, "La plantilla del proyecto difiere de project-template/.", *outdated)
-    return core.result("DOC-13", core.STATUS_PASS, f"Plantilla del proyecto al día ({', '.join(present)}).")
+    if not outdated:
+        return []
+    return ["La plantilla del proyecto difiere de project-template/: " + ", ".join(outdated)]
+
+
+_DIR_DOT_CLAUDE = ".claude"
+
+
+def check_project(ctx: EccContext) -> core.CheckResult:
+    present = [rel for rel in PROJECT_TEMPLATE_FILES if (ctx.project_dir / rel).is_file()]
+    claude_dir = ctx.project_dir / _DIR_DOT_CLAUDE
+    rules_dir = claude_dir / "rules"
+    project_settings = claude_dir / FILE_SETTINGS
+    claude_settings = ctx.claude_home / FILE_SETTINGS
+    has_rules = rules_dir.is_dir() and any(rules_dir.rglob("*.md"))
+    settings_warnings = _settings_warnings(project_settings, claude_settings)
+    has_extras = has_rules or project_settings.is_file() or bool(settings_warnings)
+    if not present and not has_extras:
+        return core.result("DOC-13", core.STATUS_SKIP, f"{ctx.project_dir} no usa la plantilla de claude.")
+    template_root = (ctx.install_path or ctx.repo_plugin or Path()) / DIR_TEMPLATE
+    if present and not template_root.is_dir() and not has_extras:
+        return core.result("DOC-13", core.STATUS_SKIP, "No se encontró project-template/ para comparar.")
+    problems: List[str] = []
+    if present and template_root.is_dir():
+        problems.extend(_template_drift(ctx, present, template_root))
+    if rules_dir.is_dir():
+        problems.extend(core.validate_scoped_rules(rules_dir))
+    problems.extend(settings_warnings)
+    if problems:
+        return core.result("DOC-13", core.STATUS_WARN, problems[0], *problems[1:])
+    checked = list(present)
+    if has_rules:
+        checked.append(".claude/rules/*.md")
+    if project_settings.is_file():
+        checked.append(".claude/settings.json")
+    return core.result("DOC-13", core.STATUS_PASS, f"Plantilla del proyecto al día ({', '.join(checked)}).")
 
 
 def _import_repo_module(repo_root: Path, name: str):

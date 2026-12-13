@@ -1,5 +1,6 @@
 ---
 description: Split an approved REQ/PLAN or goal into an epic of atomic tasks in the shared TODO.md, ready for Claude or agy to claim.
+disable-model-invocation: true
 ---
 
 # epic-decompose

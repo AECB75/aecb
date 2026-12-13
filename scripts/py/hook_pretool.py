@@ -35,9 +35,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -52,6 +53,9 @@ GUARD_SUPPLY = "supply"
 GUARD_MANIFEST = "manifest"
 GUARD_MODE = "mode"
 ALL_GUARDS: Tuple[str, ...] = (GUARD_SAFETY, GUARD_SUPPLY, GUARD_WORKTREE, GUARD_PRIVATE, GUARD_MANIFEST, GUARD_MODE)
+ENV_FAIL_CLOSED_GUARDS = "AECB_FAIL_CLOSED_GUARDS"
+FAIL_CLOSED_ALL = "all"
+FAIL_CLOSED_NONE = "none"
 DENY = "deny"
 ALLOW = "allow"
 ASK = "ask"
@@ -130,13 +134,25 @@ def _normalize(decision: Decision, fmt: str) -> Decision:
     return (ASK_AGY, decision[1]) if fmt == FMT_AGY and decision[0] == ASK else decision
 
 
-def decide(payload: Dict[str, Any], raw: str, fmt: str, agent: str, guards: Sequence[str] = ALL_GUARDS) -> Optional[Decision]:
+def decide(
+    payload: Dict[str, Any],
+    raw: str,
+    fmt: str,
+    agent: str,
+    guards: Sequence[str] = ALL_GUARDS,
+    fail_closed_guards: Sequence[str] = (),
+) -> Optional[Decision]:
     """La decisión combinada: la primera denegación, o la primera pregunta, o None."""
     pending: Optional[Decision] = None
+    fail_closed = frozenset(fail_closed_guards)
     for name in guards:
         try:
             decision = GUARDS[name](payload, raw, fmt, agent)
-        except Exception as exc:  # noqa: BLE001 - fail-open por guarda (RNF-03)
+        except Exception as exc:  # noqa: BLE001 - fail-open salvo guardas fail-closed
+            if name in fail_closed:
+                reason = f"[aecb-hook] guarda '{name}' falló (fail-closed): {exc}"
+                print(reason, file=sys.stderr)
+                return (DENY, reason)
             print(f"[aecb-hook] guarda '{name}' falló y se omite: {exc}", file=sys.stderr)
             continue
         if decision is None:
@@ -167,12 +183,50 @@ def parse_guards(raw: str) -> List[str]:
     return names or list(ALL_GUARDS)
 
 
+def parse_fail_closed_guards(raw: str) -> Tuple[str, ...]:
+    cleaned = (raw or "").strip()
+    lowered = cleaned.lower()
+    if not cleaned or lowered == FAIL_CLOSED_NONE:
+        return ()
+    if lowered == FAIL_CLOSED_ALL:
+        return ALL_GUARDS
+    names = [n.strip() for n in cleaned.split(",") if n.strip()]
+    unknown = [n for n in names if n not in GUARDS]
+    if unknown:
+        raise argparse.ArgumentTypeError(f"Guardas fail-closed desconocidas: {', '.join(unknown)}")
+    return tuple(dict.fromkeys(names))
+
+
+def resolve_fail_closed_guards(
+    cli_value: Optional[Sequence[str]],
+    environ: Optional[Mapping[str, str]] = None,
+) -> Tuple[str, ...]:
+    if cli_value is not None:
+        return tuple(cli_value)
+    env = os.environ if environ is None else environ
+    raw = str(env.get(ENV_FAIL_CLOSED_GUARDS, "")).strip()
+    if not raw:
+        return ()
+    try:
+        return parse_fail_closed_guards(raw)
+    except argparse.ArgumentTypeError as exc:
+        print(f"[aecb-hook] {ENV_FAIL_CLOSED_GUARDS} inválido ({exc}); aplicando fail-closed total.", file=sys.stderr)
+        return ALL_GUARDS
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Despachador único PreToolUse (Claude Code y Antigravity).")
     parser.add_argument("--format", choices=(FMT_CLAUDE, FMT_AGY), default=FMT_CLAUDE)
     parser.add_argument("--agent", choices=(FMT_CLAUDE, FMT_AGY), default=None, help="Por defecto, el de --format.")
     parser.add_argument("--guards", type=parse_guards, default=list(ALL_GUARDS), help=",".join(ALL_GUARDS))
+    parser.add_argument(
+        "--fail-closed-guards",
+        type=parse_fail_closed_guards,
+        default=None,
+        help="Guardas en modo fail-closed ante excepción (all, none o lista separada por comas).",
+    )
     args = parser.parse_args(argv)
+    fail_closed = resolve_fail_closed_guards(args.fail_closed_guards)
     raw = ""
     try:
         raw = sys.stdin.read() if sys.stdin is not None and not sys.stdin.isatty() else ""
@@ -183,7 +237,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except ValueError:
         loaded = {}
     payload = loaded if isinstance(loaded, dict) else {}
-    out = render(decide(payload, raw, args.format, args.agent or args.format, args.guards), args.format)
+    decision = decide(payload, raw, args.format, args.agent or args.format, args.guards, fail_closed_guards=fail_closed)
+    out = render(decision, args.format)
     if out:
         print(json.dumps(out, ensure_ascii=True))
     return 0

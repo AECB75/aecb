@@ -126,3 +126,49 @@ def test_dispatcher_latency_budget(tmp_path: Path) -> None:
     start = time.perf_counter()
     _run(payload, "--format", "claude")
     assert time.perf_counter() - start < 2.0
+
+
+@pytest.mark.parametrize("guard_name", hook_pretool.ALL_GUARDS)
+def test_fail_closed_guards_all_denies_on_exception(
+    guard_name: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in hook_pretool.ALL_GUARDS:
+        if name == guard_name:
+            monkeypatch.setitem(hook_pretool.GUARDS, name, lambda *_a: (_ for _ in ()).throw(RuntimeError("roto")))
+        else:
+            monkeypatch.setitem(hook_pretool.GUARDS, name, lambda *_a: None)
+
+    decision = hook_pretool.decide({}, "", "claude", "claude", fail_closed_guards=hook_pretool.ALL_GUARDS)
+    expected = f"[aecb-hook] guarda '{guard_name}' falló (fail-closed): roto"
+    assert decision == (hook_pretool.DENY, expected)
+    assert expected in capsys.readouterr().err
+
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO('{"tool_name": "Bash", "tool_input": {"command": "ls"}}'))
+    assert hook_pretool.main(["--format", "claude", "--fail-closed-guards", "all"]) == 0
+    captured = capsys.readouterr()
+    out_json = json.loads(captured.out)
+    assert out_json["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert expected in out_json["hookSpecificOutput"]["permissionDecisionReason"]
+    assert expected in captured.err
+
+    monkeypatch.setenv(hook_pretool.ENV_FAIL_CLOSED_GUARDS, "all")
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO('{"toolCall": {"args": {"CommandLine": "ls"}}}'))
+    assert hook_pretool.main(["--format", "agy"]) == 0
+    captured_agy = capsys.readouterr()
+    out_agy = json.loads(captured_agy.out)
+    assert out_agy["decision"] == "deny" and expected in out_agy["reason"]
+
+
+def test_fail_closed_none_and_subset(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(hook_pretool.ENV_FAIL_CLOSED_GUARDS, "all")
+    for name in hook_pretool.ALL_GUARDS:
+        if name == hook_pretool.GUARD_WORKTREE:
+            monkeypatch.setitem(hook_pretool.GUARDS, name, lambda *_a: (_ for _ in ()).throw(RuntimeError("wt")))
+        else:
+            monkeypatch.setitem(hook_pretool.GUARDS, name, lambda *_a: None)
+
+    # --fail-closed-guards none anula AECB_FAIL_CLOSED_GUARDS=all
+    assert hook_pretool.resolve_fail_closed_guards(hook_pretool.parse_fail_closed_guards("none")) == ()
+    assert hook_pretool.resolve_fail_closed_guards(None, {hook_pretool.ENV_FAIL_CLOSED_GUARDS: "all"}) == hook_pretool.ALL_GUARDS
+    # Subconjunto solo falla cerrado en safety, no en worktree
+    assert hook_pretool.decide({}, "", "claude", "claude", fail_closed_guards=("safety",)) is None
