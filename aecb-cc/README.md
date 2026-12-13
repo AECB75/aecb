@@ -11,7 +11,7 @@
 
 | Capacidad | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
-| Skills | `skills/` (165) | `skills/` (perfil `generic`) + paquetes opcionales en `packs/` |
+| Skills | `skills/` (161) | `skills/` (perfil `generic`) + paquetes opcionales en `packs/` |
 | Subagentes | `agents/` | `agents/` (perfil `generic`) + paquetes opcionales en `packs/` |
 | Reglas Tier 1 | `rules/AGENTS.md` siempre cargado | índice de `rules/AGENTS.md` (espejo) inyectado por el hook `SessionStart`, con la ruta del texto completo |
 | Safety gate y guardas | `PreToolUse` `run_command` (y escrituras y lecturas) → `scripts/py/hook_pretool.py --format agy` | `PreToolUse` → `scripts/py/hook_pretool.py --format claude` (espejo; un solo proceso: `hook_safety`, guarda de worktree y `aecb_llm_private_guard`) |
@@ -73,6 +73,7 @@ Cada skill, subagente y comando añade su descripción al contexto de **todas** 
 | `aecb-go`, `aecb-python`, `aecb-java-spring`, `aecb-angular`, `aecb-network-infra` | Skills, subagentes y comandos del perfil de stack |
 | `aecb-shared` | Lo común a varios stacks (Docker, Kubernetes, PostgreSQL, SRE, benchmarks); se instala junto al del stack |
 | `aecb-extras` | Todo lo que no está en ningún perfil (orquestación `orch-*`, PRP, ML, ops...) |
+| `aecb-mods` | Mods TypeScript opt-in (`v2.1.287+`): `token-weather`, `blast-radius` (*fail-closed*) y `replay-theater` ([`packs/mods/README.md`](packs/mods/README.md)) |
 
 ```bash
 claude plugin install aecb-go@aecb --scope user

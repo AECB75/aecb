@@ -2,7 +2,7 @@
 
 > **ID de Tarea**: `feat/aecb/claude-best-practices-deterministic`
 > **Fecha**: `2026-12-13` | **Autor/Rol**: `Antigravity / arquitecto`
-> **Estado**: `COMPLETADO (BLOQUES A-C)`
+> **Estado**: `COMPLETADO`
 > **Ubicación en el repo**: `doc/06-backlog/plans/PLAN_aecb_claude_best_practices_unhobbling_mods.md` (requisitos en [`REQ_aecb_claude_best_practices_unhobbling_mods.md`](REQ_aecb_claude_best_practices_unhobbling_mods.md))
 
 ---
