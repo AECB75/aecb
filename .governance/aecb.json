@@ -3,5 +3,11 @@
   "session": {
     "orchestrated": true,
     "default_model": "pro"
+  },
+  "llm": {
+    "mode": "on",
+    "tool": "gemma4:12b",
+    "code": "gemma4:12b",
+    "only": "gemma4:12b"
   }
 }
