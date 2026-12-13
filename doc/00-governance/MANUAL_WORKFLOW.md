@@ -5,6 +5,27 @@
 
 ---
 
+## 0. Ciclo de ingeniería común `[Ideas -> To-Do -> Testing -> Feature -> Bug Hunting -> Doc]`
+
+Todos los proyectos recorren el mismo ciclo (regla en [`rules/AGENTS.md`](../../rules/AGENTS.md), diagrama en el
+[`README.md`](../../README.md#2-ciclo-de-ingeniería-de-todos-los-proyectos)). Los puntos de entrada de la sección 1
+deciden en qué etapa empieza una tarea; el resto de etapas no se salta:
+
+| Etapa | Entrada manual | Salida verificable |
+| :--- | :--- | :--- |
+| **Ideas** | `new-lifecycle-task --phase IDEAS` | Bloque `## Idea ...` en `IDEAS.md` |
+| **To-Do** | `sync-ideas-todo`, `--phase REQ`/`PLAN`/`TODO` | Issue etiquetada + tarea en `TODO.md` |
+| **Testing** | Tests de contrato o TDD antes del código | Tests nuevos en rojo |
+| **Feature** | Implementación | Tests en verde, `ci_local.py run` exit 0 |
+| **Bug Hunting** | `verification-loop`, E2E funcional y visual/responsive | Sin fallos abiertos; tras desplegar, todas las cards responden |
+| **Doc** | `--phase DOCS`/`REVIEW`, `complete-task-pr` | Docs, `LOG.md`, PR |
+
+Las issues se ordenan `feat` -> `others` -> `security` -> `docs`. Tras cualquier despliegue en `sandbox` o
+`live` se validan todas las cards de la interfaz; una card que falla bloquea el despliegue hasta arreglar la
+causa raíz de su endpoint.
+
+---
+
 ## 1. Puntos de Entrada Flexibles `[IDEAS -> REQUISITOS -> PLAN -> TODO]`
 
 El ciclo de vida no impone burocracia lineal rígida cuando el alcance ya está claro. Puedes iniciar el trabajo desde cualquiera de los 4 puntos de entrada usando `new-lifecycle-task`:

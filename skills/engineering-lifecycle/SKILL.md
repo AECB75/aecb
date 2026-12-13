@@ -43,3 +43,22 @@ Envoltorios: `<PLUGIN>/scripts/ps1/aecb.ps1 new-lifecycle-task` y `<PLUGIN>/scri
 ## Paridad
 
 Claude Code: la skill se espeja en `claude` y las plantillas viajan en `templates/lifecycle/`. Mismo motor (`new_lifecycle_task.py`).
+
+## Ciclo de ingeniería (todos los proyectos)
+
+Toda tarea recorre `Ideas -> To-Do -> Testing -> Feature -> Bug Hunting -> Doc`. Las 4 fases de arriba
+producen los documentos de cada etapa:
+
+| Etapa | Qué se hace | Artefacto o herramienta |
+| :--- | :--- | :--- |
+| **Ideas** | Propuesta sin compromiso | `IDEAS.md` (`--phase IDEAS`, `sync-ideas-todo`) |
+| **To-Do** | Issue priorizada, requisitos y plan | Issue + `TODO.md`, fases 1 y 2 (`REQ_`, `PLAN_`) |
+| **Testing** | Contratos y tests primero, en rojo | TDD `RED` (`tdd-workflow`) |
+| **Feature** | Implementar hasta verde y refactorizar | `GREEN` -> `REFACTOR` |
+| **Bug Hunting** | Caza funcional y visual/responsive; tras desplegar, gate de cards | `verification-loop`, E2E |
+| **Doc** | Documentación, notas de versión y PR | Fases 3 y 4 |
+
+- **Prioridad de issues**: `1. feat` -> `2. others` -> `3. security` -> `4. docs`.
+- **Gate de despliegue**: tras cualquier despliegue en `sandbox` o `live`, todas las cards de la interfaz
+  deben responder. Si una falla, se diagnostica y se arregla la causa raíz de su endpoint antes de dar el
+  despliegue por válido.

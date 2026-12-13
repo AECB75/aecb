@@ -55,7 +55,39 @@ flowchart TD
 
 ---
 
-## 2. Raíz genérica y los 4 plugins
+## 2. Ciclo de ingeniería de todos los proyectos
+
+Todos los repositorios consumidores siguen el mismo ciclo, definido en [`rules/AGENTS.md`](rules/AGENTS.md) y en la skill [`engineering-lifecycle`](skills/engineering-lifecycle/SKILL.md). Las 4 fases documentales (requisitos, plan, documentación y PR) generan los artefactos de cada etapa.
+
+```mermaid
+flowchart LR
+    Ideas["Ideas<br/>IDEAS.md"] --> Todo["To-Do<br/>issue + TODO.md<br/>REQ + PLAN"]
+    Todo --> Testing["Testing<br/>contratos y TDD en rojo"]
+    Testing --> Feature["Feature<br/>verde y refactor"]
+    Feature --> Bugs["Bug Hunting<br/>funcional + visual/responsive"]
+    Bugs -->|fallo| Testing
+    Bugs --> Doc["Doc<br/>docs, notas de versión y PR"]
+    Doc --> Deploy["Despliegue<br/>sandbox / live"]
+    Deploy --> Gate{"¿Responden<br/>todas las cards?"}
+    Gate -->|no: causa raíz del endpoint| Bugs
+    Gate -->|sí| Done["Despliegue válido"]
+```
+
+| Etapa | Qué se hace | Artefacto o herramienta |
+| :--- | :--- | :--- |
+| **Ideas** | Propuesta sin compromiso | `IDEAS.md` (`new-lifecycle-task --phase IDEAS`, `sync-ideas-todo`) |
+| **To-Do** | Issue priorizada, requisitos y plan | Issue + `TODO.md`, fases 1 y 2 (`REQ_`, `PLAN_`) |
+| **Testing** | Contratos y tests primero, en rojo | TDD `RED` (`tdd-workflow`) |
+| **Feature** | Implementar hasta verde y refactorizar | `GREEN` -> `REFACTOR` |
+| **Bug Hunting** | Caza de errores funcional y visual/responsive | `verification-loop`, E2E |
+| **Doc** | Documentación, notas de versión y PR | Fases 3 y 4 (`complete-task-pr`) |
+
+- **Prioridad de issues**: `1. feat` -> `2. others` -> `3. security` -> `4. docs`.
+- **Gate de despliegue**: tras cualquier despliegue en `sandbox` o `live`, todas las cards de la interfaz deben responder; una card que falla bloquea el despliegue hasta arreglar la causa raíz de su endpoint.
+
+---
+
+## 3. Raíz genérica y los 4 plugins
 
 | Pieza | Qué contiene | Cómo llega al harness / distribución |
 | :--- | :--- | :--- |
@@ -69,7 +101,7 @@ Descripciones de skills (`<= 140c`) y agentes (`<= 120c`) comprobadas en CI ([`M
 
 ---
 
-## 3. Conector LLM Opcional (`aecb-llm`): Funcionamiento y Uso
+## 4. Conector LLM Opcional (`aecb-llm`): Funcionamiento y Uso
 
 `aecb-llm` ([`MANUAL_aecb_llm.md`](doc/04-operations/runbooks/MANUAL_aecb_llm.md), [`ADR-0008`](doc/02-adr/ADR_aecb_0008_aecb_llm_connector.md)) desacopla las tareas ligeras (`classify`, `summarize`, `extract`, `translate`, `complete`, `code_*`) hacia cualquier endpoint compatible con OpenAI (`/v1`: Ollama, llama.cpp, vLLM, LM Studio o gateway). Si no está instalado o el endpoint no responde, los harness operan normalmente sin él (`effective: "off"` en modo `auto`).
 
@@ -160,7 +192,7 @@ python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py bench
 
 ---
 
-## 4. Addon de Desarrollo Seguro (`aecb-secdev`)
+## 5. Addon de Desarrollo Seguro (`aecb-secdev`)
 
 `aecb-secdev` ([`MANUAL_aecb_secdev.md`](doc/04-operations/runbooks/MANUAL_aecb_secdev.md), [`ADR-0009`](doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md), [`REQ`](doc/06-backlog/plans/REQ_aecb_req_secure_dev_plugin.md)) encapsula el ciclo completo de desarrollo seguro de aplicaciones sin duplicar el núcleo `DOC-18` (`security_policy.py`, `supply_chain_audit.py`, `sast_adapters.py`, `security_governance.py`, `safety-guard`, `security_events.py`), con coste `0 $` y `0` tokens cuando no está instalado:
 
@@ -178,7 +210,7 @@ flowchart LR
 
 ---
 
-## 5. Instalación y Sincronización (`install.ps1` / `install.sh`)
+## 6. Instalación y Sincronización (`install.ps1` / `install.sh`)
 
 ### Windows 11 (PowerShell 7+)
 
@@ -216,7 +248,7 @@ bash scripts/sh/aecb-sync.sh --repo /ruta/a/mi-repo --auto   # sin declaración:
 
 ---
 
-## 6. Estructura Consolidada de Scripts (`scripts/{py,ps1,sh}/tests/`)
+## 7. Estructura Consolidada de Scripts (`scripts/{py,ps1,sh}/tests/`)
 
 Toda la automatización del ecosistema reside en tres motores multi-runtime con suites `pytest` dedicadas (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/` y `scripts/sh/tests/`) y **paridad manual 1-a-1** (cualquier flujo es ejecutable desde terminal sin depender del plugin):
 
@@ -263,7 +295,7 @@ pwsh -NoProfile -File scripts/ps1/aecb.ps1 self-improve --discover --scope all
 
 ---
 
-## 7. Arquitectura Documental `/doc` v2 y Gobernanza
+## 8. Arquitectura Documental `/doc` v2 y Gobernanza
 
 La documentación sigue el estándar **`/doc` v2** gobernado por [`.governance/docs-map.json`](.governance/docs-map.json) (con *fallback* retrocompatible automático para proyectos con la estructura clásica v1):
 
@@ -283,7 +315,7 @@ La documentación sigue el estándar **`/doc` v2** gobernado por [`.governance/d
 
 ---
 
-## 8. Licencia y Autoría
+## 9. Licencia y Autoría
 
 Distribuido bajo licencia **[MIT](LICENSE)**:
 
