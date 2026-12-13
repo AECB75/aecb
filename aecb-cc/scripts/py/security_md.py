@@ -17,7 +17,7 @@ Reglas de ``check``:
   nunca se imprimen.
 - SM-04 Caducidad: ``reviewed`` + ``review_days`` no ha pasado (WARN).
 - SM-05 Cobertura: cada nombre que capturan las reglas ``coverage`` (p. ej.
-  routers de Traefik en ``cluster/tofu``) pertenece a algún componente o a
+  routers de Traefik en ``platform/tofu``) pertenece a algún componente o a
   ``coverage_ignore`` (WARN, o FAIL con ``"level": "fail"``).
 
 Uso::
