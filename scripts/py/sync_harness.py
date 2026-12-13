@@ -120,6 +120,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "prompt_audit.py",
     "harness_audit.py",
     "env_issue_report.py",
+    "mods_check.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.
@@ -313,7 +314,14 @@ def marketplace_with_packs(market: Dict[str, object], core: Dict[str, object], p
                            prefix: str = PACK_PREFIX) -> Dict[str, object]:
     """Conserva (o reconstruye) la entrada del núcleo (source './') y regenera los packs sin campos inválidos."""
     entries = market.get("plugins", [])
-    plugins = [p for p in entries if isinstance(p, dict) and str(p.get("source", "")) == "./"]
+    generated_sources = {f"./{DIR_PACKS}/{pack}" for pack in packs}
+    plugins = [
+        p for p in entries
+        if isinstance(p, dict) and (
+            str(p.get("source", "")) == "./"
+            or (str(p.get("source", "")) == "./packs/mods" and str(p.get("source", "")) not in generated_sources)
+        )
+    ]
     if not plugins and core.get("name"):
         root_entry: Dict[str, object] = {
             "name": core["name"],

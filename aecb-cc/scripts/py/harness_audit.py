@@ -17,6 +17,7 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 import env_issue_report as eir  # noqa: E402
+import mods_check  # noqa: E402
 
 SEV_HIGH = "HIGH"
 SEV_MEDIUM = "MEDIUM"
@@ -253,6 +254,8 @@ def audit_harness(repo_root: Path) -> Dict[str, Any]:
     findings.extend(_audit_agents(root))
     env_findings, recurring_env = _audit_env_issues(root)
     findings.extend(env_findings)
+    for mod_item in mods_check.audit_mods(root):
+        findings.append(HarnessFinding(mod_item.check, mod_item.severity, mod_item.path, mod_item.message))
 
     high_count = sum(1 for item in findings if item.severity == SEV_HIGH)
     return {
