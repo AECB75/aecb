@@ -166,11 +166,6 @@ if ($Repo) {
     # Con -Repo y sin -Phase se instala (como aecb-sync.sh --repo); "status" solo si se pide explícitamente.
     $phaseGiven = $PSBoundParameters.ContainsKey("Phase")
     $action = if ($phaseGiven -and $Phase -eq "status") { "status" } else { "install" }
-    if ($action -eq "install") {
-        # Restos de la instalación anterior en el repo: plan + confirmación antes de tocar nada.
-        & $py.Source (Join-Path $RepoRoot "scripts\py\aecb_migrate.py") --repo $Repo
-        if ($LASTEXITCODE -ne 0) { throw "Migración no completada ($LASTEXITCODE): repite python scripts/py/aecb_migrate.py --repo $Repo" }
-    }
     $profileArgs = @($action)
     if ($Auto -and $action -eq "install") { $profileArgs += "--auto" }
     & $py.Source $repoProfiles @profileArgs --repo $Repo

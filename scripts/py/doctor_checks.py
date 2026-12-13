@@ -3,7 +3,7 @@
 Checks compartidos entre doctor_agy.py y doctor_claude.py (doctor_checks.py).
 
 Agrupa las comprobaciones independientes de harness (DOC-12, DOC-15, DOC-16,
-DOC-17, DOC-18, DOC-19, DOC-20) y el bucle común de ``main()`` para evitar
+DOC-17, DOC-18, DOC-20) y el bucle común de ``main()`` para evitar
 duplicación entre ambos doctores.
 """
 
@@ -72,27 +72,6 @@ def check_security_policy(project_dir: Path, check_id: str = "DOC-18") -> core.C
         return core.result(check_id, core.STATUS_SKIP, "security_governance.py no está instalado junto al doctor.")
     status, message, evidence = security_governance.doctor_findings(project_dir)
     return core.result(check_id, status, message, *evidence)
-
-
-def check_legacy(project_dir: Optional[Path], home: Optional[Path] = None, check_id: str = "DOC-19") -> core.CheckResult:
-    """DOC-19: restos de la instalación anterior (máquina y proyecto). aecb no los lee: hay que migrarlos."""
-    here = str(Path(__file__).resolve().parent)
-    if here not in sys.path:
-        sys.path.insert(0, here)
-    try:
-        import aecb_migrate  # noqa: PLC0415
-    except ImportError:
-        return core.result(check_id, core.STATUS_SKIP, "aecb_migrate.py no está instalado junto al doctor.")
-    repo = project_dir if project_dir is not None and (project_dir / ".git").exists() else None
-    steps = aecb_migrate.plan(aecb_migrate.default_env(repo, home))
-    if not steps:
-        return core.result(check_id, core.STATUS_PASS, "Sin restos de la instalación anterior.")
-    argv = [sys.executable, str(Path(here) / "aecb_migrate.py"), "--yes"]
-    if repo is not None:
-        argv += ["--repo", str(repo)]
-    fix = core.FixAction("Migrar la instalación anterior (plan de aecb_migrate.py)", tuple(argv))
-    return core.result(check_id, core.STATUS_FAIL, f"{len(steps)} restos de la instalación anterior: aecb no los lee.",
-                       *aecb_migrate.summary(steps)[:8], fix=fix)
 
 
 def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], harness_version: str = "",

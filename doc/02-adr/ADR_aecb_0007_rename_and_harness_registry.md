@@ -1,9 +1,8 @@
 # ADR-0007: Rename a `aecb` y Registro de Harnesses
 
 **Date**: 2026-12-03
-**Status**: accepted
+**Status**: accepted (la migración `aecb_migrate.py`, su runbook y `DOC-19` se borraron el 2026-12-13 a petición de Master)
 **Deciders**: mantenedor
-**Runbook**: [`MANUAL_aecb_migration.md`](../04-operations/runbooks/MANUAL_aecb_migration.md)
 **Issues**: #163, #164
 
 ## Context

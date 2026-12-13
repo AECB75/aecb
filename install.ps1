@@ -54,13 +54,6 @@ Write-Host "    ANYTHING EVERYTHING CAN BELIEVE (AECB-* MULTI-PLUGIN INSTALLER) 
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host "Distribución seleccionada: $canonical | Perfil: $Profile" -ForegroundColor Yellow
 
-# 0. Restos de la instalación anterior: aecb_migrate.py enseña el plan y pide confirmación
-#    antes de tocar nada (sin restos no pregunta). Si no se confirma, no se instala.
-& $Py (Join-Path $ScriptRoot "scripts\py\aecb_migrate.py")
-if ($LASTEXITCODE -ne 0) {
-    throw "Migración no completada (código $LASTEXITCODE). Revisa el plan y repite: python scripts/py/aecb_migrate.py"
-}
-
 
 switch ($canonical) {
     "aecb-cc" {

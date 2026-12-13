@@ -556,11 +556,6 @@ def check_llm(ctx) -> core.CheckResult:
 
 
 
-def check_legacy(ctx: EccContext) -> core.CheckResult:
-    """DOC-19: restos de la instalación anterior en la máquina y en el proyecto."""
-    return core.check_legacy(ctx.project_dir, ctx.home)
-
-
 def check_addons(ctx: EccContext) -> core.CheckResult:
     """DOC-20: addons opcionales instalados (aecb-llm, aecb-secdev...)."""
     return core.check_addons(ctx.repo_root, harness_id="claude", home=ctx.home, claude_home=ctx.claude_home)
@@ -585,7 +580,6 @@ REGISTRY: Dict[str, core.CheckFunc] = {
     "DOC-16": check_llm,
     "DOC-17": check_external_config,
     "DOC-18": check_security_policy,
-    "DOC-19": check_legacy,
     "DOC-20": check_addons,
 }
 

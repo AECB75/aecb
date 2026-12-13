@@ -16,8 +16,6 @@
 | **Addon LLM** | `aecb-llm` (MCP `aecb-llm`) | [`aecb-llm/`](aecb-llm/) | Conector `/v1` + proxy MCP opcional | `~/.gemini/config/plugins/aecb-llm` + `aecb-llm@aecb-llm` |
 | **Addon SecDev** | `aecb-secdev` | [`aecb-secdev/`](aecb-secdev/README.md) | Desarrollo seguro E2E, privacidad RGPD y QA | `~/.gemini/config/plugins/aecb-secdev` + autónomo sin core |
 
-*(Nota de migración: las máquinas instaladas previamente con `antigravity`, `claude`, `claude-*`, `llm` o MCP `llm` migran de forma guiada y reversible vía `aecb_migrate*.py --restore` y `DOC-19`.)*
-
 Los harnesses y addons se declaran en [`harnesses.json`](harnesses.json) (carpeta, manifiestos duales, hooks y capacidades comunes). [`audit_plugin_parity.py`](scripts/py/audit_plugin_parity.py) exige paridad entre hermanos o declaración explícita de asimetrías. Diagrama estructural ampliado en [`DGRM_aecb_multi_plugin_architecture.mmd`](doc/01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd).
 
 ```mermaid

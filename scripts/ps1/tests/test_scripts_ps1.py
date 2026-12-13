@@ -54,21 +54,15 @@ def test_launcher_is_agnostic_and_forwards_to_python():
 
 
 @pytest.mark.skipif(shutil.which("pwsh") is None or shutil.which("git") is None, reason="necesita pwsh y git")
-def test_sync_repo_without_phase_runs_migration_first(tmp_path):
-    """-Repo sin -Phase instala: migra primero los nombres anteriores en vez de buscar ya aecb-profiles.json."""
+def test_sync_repo_without_phase_installs_profiles(tmp_path):
+    """-Repo sin -Phase instala directamente: sin aecb-profiles.json lo pide (ya no hay migración previa)."""
     import subprocess
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    gov = tmp_path / ".governance"
-    gov.mkdir()
-    legacy_profiles = gov / ("aag" + "y-profiles.json")
-    legacy_profiles.write_text('{"profiles": ["python"]}', encoding="utf-8")
     cmd = ["pwsh", "-NoProfile", "-File", str(PS1_DIR / "aecb-sync.ps1"), "-Repo", str(tmp_path)]
     ran = subprocess.run(cmd, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL)
     out = ran.stdout + ran.stderr
     assert ran.returncode != 0
-    assert "aecb-profiles.json: el repositorio debe declarar" not in out
-    assert "aecb-migrate" in out or "Migración no completada" in out
-    assert legacy_profiles.is_file(), "sin confirmación no se toca nada"
+    assert "aecb-profiles.json" in out
 
 
 def _consumer_terms():
