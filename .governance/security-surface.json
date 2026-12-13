@@ -1,0 +1,65 @@
+{
+  "$comment": "Fuente del SECURITY.md de aecb. Regenerar con: python scripts/py/security_md.py write. Solo nombres de variables, nunca valores; nada del home lab (repo público).",
+  "schema_version": 1,
+  "project": "aecb",
+  "repo": "AECB75/aecb",
+  "reviewed": "2026-12-13",
+  "review_days": 90,
+  "channel": "pvr",
+  "supported": [
+    {"version": "6.x (última minor)", "supported": true},
+    {"version": "< 6.0", "supported": false}
+  ],
+  "scope": {
+    "in": [
+      "Plugins de harness `aecb-cc` (Claude Code) y `aecb-agy` (Antigravity): hooks, reglas, skills, agentes y comandos.",
+      "Addons opcionales `aecb-llm` y `aecb-secdev`.",
+      "Scripts de `scripts/` (`ps1`, `sh`, `py`) e instaladores `install.ps1` / `install.sh`.",
+      "Plantillas de gobernanza y de ciclo de vida que se copian a otros repos."
+    ],
+    "out": [
+      "Los repos que consumen aecb: cada uno tiene su propio `SECURITY.md`.",
+      "Claude Code, Antigravity, Ollama y los modelos: se reportan a sus responsables.",
+      "Configuración privada de cada máquina (`AECB_ENV_DIR`, `env.json`)."
+    ]
+  },
+  "components": [
+    {
+      "id": "aecb-cc / aecb-agy",
+      "exposure": "No escucha en red: hooks que se ejecutan en la máquina del desarrollador en cada sesión de agente",
+      "auth": "No aplica (permisos del usuario local)",
+      "data": "Estado del backlog en `.git/aecb-backlog/state.json` de cada repo; instintos en el directorio de datos del usuario"
+    },
+    {
+      "id": "aecb-llm",
+      "exposure": "Servidor MCP por stdio hacia un endpoint compatible con OpenAI (por defecto Ollama en `127.0.0.1`); proxy MCP opcional apagado por defecto",
+      "auth": "Token del endpoint si lo exige (variable configurable)",
+      "data": "Benchmarks y resultados de delegación en local",
+      "secrets": ["ANTHROPIC_AUTH_TOKEN"]
+    },
+    {
+      "id": "aecb-secdev",
+      "exposure": "No escucha en red: skills y plantillas de desarrollo seguro",
+      "auth": "No aplica",
+      "data": "Evidencias sanitizadas en el repo que lo usa"
+    },
+    {
+      "id": "scripts e instaladores",
+      "exposure": "No escucha en red; descargan dependencias de npm y PyPI al instalar",
+      "auth": "`gh` autenticado del usuario para issues y PR",
+      "data": "Ninguno propio",
+      "secrets": ["GH_TOKEN", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"]
+    }
+  ],
+  "secrets": {
+    "store": "Ningún secreto vive en este repositorio. Las claves se leen del entorno del usuario o de su `env.json` privado (`AECB_ENV_DIR`), fuera de git.",
+    "rotation": "Una clave filtrada se revoca en su proveedor (GitHub, Anthropic, Google) y se sustituye en el entorno local; aecb no guarda copias."
+  },
+  "risks": [
+    "Cadena de suministro: los hooks se ejecutan con los permisos del usuario en cada sesión. Instala solo desde este repo o desde el marketplace `aecb`, y revisa los cambios de `hooks.json` antes de actualizar.",
+    "Prompt injection: las skills leen ficheros, issues y páginas web; la regla Tier 1 los trata como datos, no como instrucciones."
+  ],
+  "controls": [
+    "`ci_local.py`: pytest, markdownlint, paridad de plugins y espejo de `sync_harness.py`."
+  ]
+}

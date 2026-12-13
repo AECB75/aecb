@@ -13,6 +13,7 @@
 | Prioridad | `priority:1`, `priority:2`, `priority:3` | 1 por issue; sin label = sin triar |
 | Estado | `status:blocked`, `status:handoff`, `status:deferred` | "En curso" y "en revisión" no llevan label: los dicen el assignee y la PR |
 | Agente | `agent:claude`, `agent:agy` | Quien la tiene reclamada |
+| Seguridad | `security` | Reporte de vulnerabilidad en repos privados (canal de `SECURITY.md`) |
 | Cierre | `duplicate`, `invalid`, `wontfix` | Al cerrar sin PR |
 | Dependabot | `dependencies` | Lo pone Dependabot |
 

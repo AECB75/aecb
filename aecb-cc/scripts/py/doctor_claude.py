@@ -4,7 +4,7 @@
 
 Revisa el plugin aecb-cc instalado en Claude Code (marketplace, plugin
 habilitado, copia en caché, hooks y comandos), el repo aecb de origen y el
-proyecto actual con el catálogo común DOC-01..DOC-20 de doctor_core.py, el
+proyecto actual con el catálogo común DOC-01..DOC-21 de doctor_core.py, el
 mismo que usa /aecb-doctor en Antigravity (paridad 1:1).
 
 Fuente propia de claude (no es un espejo). doctor_core.py, install_manifest.py
@@ -610,6 +610,11 @@ def check_security_policy(ctx) -> core.CheckResult:
     return checks.check_security_policy(ctx.project_dir)
 
 
+def check_security_md(ctx) -> core.CheckResult:
+    """DOC-21: SECURITY.md generado desde .governance/security-surface.json."""
+    return checks.check_security_md(ctx.project_dir)
+
+
 def _claude_llm_registered(addon: Path) -> str:
     """``yes`` si el addon trae su ``.mcp.json`` con el servidor ``aecb-llm``."""
     mcp = addon / ".mcp.json"
@@ -648,6 +653,7 @@ REGISTRY: Dict[str, core.CheckFunc] = {
     "DOC-17": check_external_config,
     "DOC-18": check_security_policy,
     "DOC-20": check_addons,
+    "DOC-21": check_security_md,
 }
 
 

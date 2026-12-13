@@ -3,7 +3,7 @@
 Checks compartidos entre doctor_agy.py y doctor_claude.py (doctor_checks.py).
 
 Agrupa las comprobaciones independientes de harness (DOC-12, DOC-15, DOC-16,
-DOC-17, DOC-18, DOC-20) y el bucle común de ``main()`` para evitar
+DOC-17, DOC-18, DOC-20, DOC-21) y el bucle común de ``main()`` para evitar
 duplicación entre ambos doctores.
 """
 
@@ -72,6 +72,16 @@ def check_security_policy(project_dir: Path, check_id: str = "DOC-18") -> core.C
     except ImportError:
         return core.result(check_id, core.STATUS_SKIP, "security_governance.py no está instalado junto al doctor.")
     status, message, evidence = security_governance.doctor_findings(project_dir)
+    return core.result(check_id, status, message, *evidence)
+
+
+def check_security_md(project_dir: Path, check_id: str = "DOC-21") -> core.CheckResult:
+    """DOC-21: SECURITY.md generado desde .governance/security-surface.json (presencia, deriva, fugas, caducidad)."""
+    try:
+        import security_md  # noqa: PLC0415 - mismo directorio que el doctor
+    except ImportError:
+        return core.result(check_id, core.STATUS_SKIP, "security_md.py no está instalado junto al doctor.")
+    status, message, evidence = security_md.doctor_findings(project_dir)
     return core.result(check_id, status, message, *evidence)
 
 

@@ -6,7 +6,7 @@
 
 ## 1. Qué Es
 
-Un solo comando de diagnóstico para todos los harnesses, con el **mismo catálogo de 20 checks** (`DOC-01` a `DOC-20`).
+Un solo comando de diagnóstico para todos los harnesses, con el **mismo catálogo de 20 checks** (`DOC-01` a `DOC-21`; `DOC-19` retirado).
 El punto de entrada [`aecb_doctor.py`](../../../scripts/py/aecb_doctor.py) elige la implementación de cada harness:
 
 | Harness | Punto de entrada | Implementación |
@@ -79,6 +79,7 @@ Dentro de Claude Code basta con `/aecb-doctor` (o `/aecb-doctor --fix`).
 | `DOC-17` | Configuración externa | Capas `AECB_*` / `.governance/aecb.json` / `env.json` válidas | Igual |
 | `DOC-18` | Política de seguridad | `.governance/aecb-security.json` válido | Igual |
 | `DOC-20` | Addons opcionales (`aecb-*`) | Manifiestos, versión, `README.md`, `icon.png` y contenido de `aecb-llm` / `aecb-secdev` (`SKIP` si ausentes) | Igual |
+| `DOC-21` | `SECURITY.md` del repo | `security_md.py check`: presencia, deriva frente a `.governance/security-surface.json`, fugas, caducidad y cobertura (`WARN` si el repo aún no tiene manifiesto) | Igual |
 
 Los smoke tests usan una cadena que coincide con el patrón bloqueado; nunca se ejecuta un comando destructivo.
 
