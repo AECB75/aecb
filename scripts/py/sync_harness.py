@@ -121,6 +121,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "harness_audit.py",
     "env_issue_report.py",
     "mods_check.py",
+    "audit_eval.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.
