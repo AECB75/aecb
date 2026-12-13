@@ -607,8 +607,21 @@ def check_external_config(ctx) -> core.CheckResult:
 
 
 def check_security_policy(ctx) -> core.CheckResult:
-    """DOC-18: política de seguridad (.governance/aecb-security.json, solo endurecer) y EXCEPTIONS.md."""
-    return checks.check_security_policy(ctx.project_dir)
+    """DOC-18: política de seguridad (.governance/aecb-security.json, solo endurecer), EXCEPTIONS.md y mods."""
+    base = checks.check_security_policy(ctx.project_dir)
+    if ctx.repo_root is None:
+        return base
+    try:
+        mods_mod = _import_repo_module(ctx.repo_root, "mods_check")
+        warnings, infos = mods_mod.doctor_mods_notes(ctx.claude_home)
+    except Exception:  # noqa: BLE001 - diagnóstico opcional de mods
+        return base
+    if not warnings and not infos:
+        return base
+    extras = (*warnings, *infos)
+    if warnings and base.status == core.STATUS_PASS:
+        return core.result("DOC-18", core.STATUS_WARN, warnings[0], *warnings[1:], *infos)
+    return core.result(base.id, base.status, base.summary, *base.details, *extras, fix=base.fix)
 
 
 def check_security_md(ctx) -> core.CheckResult:

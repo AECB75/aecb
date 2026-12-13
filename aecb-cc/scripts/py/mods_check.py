@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Gobernanza estática, validación y verificación de mods TypeScript (RF-10).
+
+Solo stdlib. Se espeja en aecb-cc/scripts/py/ mediante sync_harness.py.
+Si no están instalados ``node``/``tsc`` o ``claude`` (>= v2.1.287), informa
+SKIP limpio (exit 0) en lugar de fallar.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict, dataclass
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+UTF8 = "utf-8"
+SEV_HIGH = "HIGH"
+SEV_MEDIUM = "MEDIUM"
+MODS_PACK_REL = Path("aecb-cc") / "packs" / "mods"
+MIN_CLAUDE_VERSION: Tuple[int, int, int] = (2, 1, 287)
+SEC_DEFAULT_PLUGIN = "cc-plugin-sec-default"
+KEY_ALLOW_MANAGED_MODS = "allowManagedModsOnly"
+_K_FINDINGS = "findings"
+_K_PLUGINS = "plugins"
+
+_SKIP_DIRS = frozenset({".git", "node_modules", ".pytest_cache", "__pycache__", ".venv"})
+_BLOCKING_EVENTS = frozenset({"tool.call", "tool.check", "prompt.submit"})
+
+_VERSION_RE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+_ON_CALL_RE = re.compile(r"\bon\s*\(\s*([^,\n)]+)", re.MULTILINE)
+_DYNAMIC_IMPORT_RE = re.compile(r"\bimport\s*\(")
+_SHADOW_ON_RE = re.compile(r"\b(?:const|let|var|function)\s+on\b")
+_SECRET_ENV_RE = re.compile(
+    r"\bprocess\.env(?:\.\w+|\[\s*['\"][^'\"]+['\"]\s*\])",
+    re.IGNORECASE,
+)
+_SECRET_NAME_RE = re.compile(r"(?:TOKEN|SECRET|API_?KEY|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.IGNORECASE)
+_NODE_EFFECT_IMPORT_RE = re.compile(
+    r"\bfrom\s+['\"](?:node:)?(?:fs|fs/promises|child_process|net|http|https|dgram)['\"]"
+    r"|\brequire\s*\(\s*['\"](?:node:)?(?:fs|fs/promises|child_process|net|http|https|dgram)['\"]\s*\)"
+)
+_STRING_LIT_RE = re.compile(r"""^(['"])([^'"]+)\1$""")
+_DENY_RE = re.compile(r"\bdeny\s*:")
+
+
+@dataclass(frozen=True)
+class ModFinding:
+    check: str
+    severity: str
+    path: str
+    message: str
+
+
+def _has_fail_closed_catch(snippet: str) -> bool:
+    return ".catch(" in snippet and bool(_DENY_RE.search(snippet))
+
+
+def _check_on_calls(text: str, rel: str) -> List[ModFinding]:
+    findings: List[ModFinding] = []
+    for match in _ON_CALL_RE.finditer(text):
+        raw_arg = match.group(1).strip()
+        lit = _STRING_LIT_RE.match(raw_arg)
+        if not lit:
+            findings.append(ModFinding(
+                "mod_dynamic_event", SEV_HIGH, rel,
+                f"Evento en on(...) no es literal de cadena: {raw_arg[:60]}.",
+            ))
+            continue
+        event_name = lit.group(2)
+        if event_name not in _BLOCKING_EVENTS:
+            continue
+        tail = text[match.start():match.start() + 1800]
+        next_on = tail.find("\non(", 4)
+        block = tail[:next_on] if next_on > 0 else tail
+        if not _has_fail_closed_catch(block):
+            findings.append(ModFinding(
+                "mod_missing_fail_closed_catch", SEV_HIGH, rel,
+                f"Hook bloqueante '{event_name}' sin .catch(...) fail-closed devolviendo {{ deny: ... }}.",
+            ))
+    return findings
+
+
+def audit_mod_source(path: Path, rel: str) -> List[ModFinding]:
+    """Audita estáticamente un módulo TypeScript/JavaScript de mods."""
+    try:
+        text = path.read_text(encoding=UTF8, errors="replace")
+    except OSError as exc:
+        return [ModFinding("mod_unreadable", SEV_HIGH, rel, f"No se pudo leer: {exc}")]
+
+    findings: List[ModFinding] = []
+    if _DYNAMIC_IMPORT_RE.search(text):
+        findings.append(ModFinding(
+            "mod_dynamic_import", SEV_HIGH, rel,
+            "Uso prohibido de import() dinámico en un mod.",
+        ))
+    if _SHADOW_ON_RE.search(text):
+        findings.append(ModFinding(
+            "mod_shadowed_on", SEV_HIGH, rel,
+            "Se sombrea el identificador reservado 'on' en el mod.",
+        ))
+    if _NODE_EFFECT_IMPORT_RE.search(text):
+        findings.append(ModFinding(
+            "mod_direct_effect_import", SEV_HIGH, rel,
+            "Import directo de módulo de efectos de Node; usar exclusivamente la API '$'.",
+        ))
+    for match in _SECRET_ENV_RE.finditer(text):
+        expr = match.group(0)
+        if _SECRET_NAME_RE.search(expr):
+            findings.append(ModFinding(
+                "mod_secret_env_read", SEV_HIGH, rel,
+                f"Lectura de variable de entorno sensible prohibida: {expr}.",
+            ))
+    findings.extend(_check_on_calls(text, rel))
+    return findings
+
+
+def discover_mod_files(repo_root: Path) -> List[Path]:
+    """Localiza todos los hooks/register.{ts,js} dentro del repositorio."""
+    root = Path(repo_root).resolve()
+    found: List[Path] = []
+    for ext in ("ts", "js"):
+        for candidate in sorted(root.rglob(f"register.{ext}")):
+            if candidate.parent.name != "hooks":
+                continue
+            if any(part in _SKIP_DIRS for part in candidate.relative_to(root).parts):
+                continue
+            found.append(candidate)
+    return found
+
+
+def audit_mods(repo_root: Path) -> List[ModFinding]:
+    """Audita todos los mods descubiertos en ``repo_root``."""
+    root = Path(repo_root).resolve()
+    findings: List[ModFinding] = []
+    for mod_file in discover_mod_files(root):
+        rel = mod_file.relative_to(root).as_posix()
+        findings.extend(audit_mod_source(mod_file, rel))
+    return findings
+
+
+def _parse_version(raw: str) -> Optional[Tuple[int, int, int]]:
+    match = _VERSION_RE.search(raw or "")
+    if not match:
+        return None
+    return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+
+
+def _probe_claude_version(claude_bin: str) -> Optional[Tuple[int, int, int]]:
+    try:
+        proc = subprocess.run(  # noqa: S603
+            [claude_bin, "--version"],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return _parse_version(f"{proc.stdout}\n{proc.stderr}")
+
+
+def detect_tools() -> Dict[str, Any]:
+    """Detecta ``claude`` (>= v2.1.287), ``node`` y ``tsc`` sin fallar."""
+    claude_bin = shutil.which("claude")
+    claude_ver = _probe_claude_version(claude_bin) if claude_bin else None
+    claude_ok = bool(claude_bin and claude_ver and claude_ver >= MIN_CLAUDE_VERSION)
+    return {
+        "claude": claude_bin,
+        "claude_version": ".".join(map(str, claude_ver)) if claude_ver else None,
+        "claude_supported": claude_ok,
+        "node": shutil.which("node"),
+        "tsc": shutil.which("tsc"),
+    }
+
+
+def _run_tool(argv: Sequence[str], cwd: Path) -> Tuple[bool, str]:
+    try:
+        proc = subprocess.run(  # noqa: S603
+            list(argv), cwd=str(cwd), capture_output=True, text=True, timeout=60, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    output = (proc.stdout + proc.stderr).strip()
+    return proc.returncode == 0, output
+
+
+def _read_json(path: Path) -> Dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding=UTF8))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def doctor_mods_notes(claude_home: Optional[Path]) -> Tuple[List[str], List[str]]:
+    """Comprueba gobernanza recomendada de mods en ~/.claude/settings.json (DOC-18)."""
+    if claude_home is None:
+        return [], []
+    settings = _read_json(Path(claude_home) / "settings.json")
+    installed = _read_json(Path(claude_home) / _K_PLUGINS / "installed_plugins.json")
+    plugins = installed.get(_K_PLUGINS) if isinstance(installed.get(_K_PLUGINS), dict) else {}
+    has_mods_plugin = any("mods" in str(name).lower() for name in plugins)
+    has_sec_default = any(SEC_DEFAULT_PLUGIN in str(name).lower() for name in plugins)
+    allow_managed = bool(settings.get(KEY_ALLOW_MANAGED_MODS))
+
+    warnings: List[str] = []
+    infos: List[str] = []
+    if has_mods_plugin and not allow_managed:
+        warnings.append(
+            f"Mods instalados sin '{KEY_ALLOW_MANAGED_MODS}': considera activar esta política en entornos gestionados."
+        )
+    if has_mods_plugin and not has_sec_default:
+        infos.append(f"Recomendado instalar '{SEC_DEFAULT_PLUGIN}' al habilitar mods TypeScript.")
+    return warnings, infos
+
+
+def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[str, Any]:
+    """Ejecuta auditoría estática y, si hay herramientas, validación/tests TS."""
+    root = Path(repo_root).resolve()
+    target = (pack_dir or root / MODS_PACK_REL).resolve()
+    findings = audit_mods(root)
+    if findings:
+        return {
+            "status": "FAIL",
+            "reason": f"{len(findings)} hallazgo(s) estático(s) de seguridad en mods.",
+            _K_FINDINGS: [asdict(f) for f in findings],
+            "steps": [],
+        }
+
+    tools = detect_tools()
+    steps: List[Dict[str, Any]] = []
+    if not target.is_dir():
+        return {"status": "SKIP", "reason": f"Paquete de mods no encontrado ({target}).", _K_FINDINGS: [], "steps": []}
+
+    if tools["claude_supported"]:
+        for cmd_name in ("validate", "test"):
+            ok, out = _run_tool([str(tools["claude"]), "plugin", cmd_name, str(target)], root)
+            steps.append({"step": f"claude plugin {cmd_name}", "ok": ok, "output": out[:400]})
+    if tools["tsc"] and (target / "tsconfig.json").is_file():
+        ok, out = _run_tool([str(tools["tsc"]), "--noEmit", "-p", str(target / "tsconfig.json")], root)
+        steps.append({"step": "tsc --noEmit", "ok": ok, "output": out[:400]})
+
+    if not steps:
+        reason = (
+            "Herramientas opcionales ausentes (requiere claude >= v2.1.287 y/o tsc); "
+            "auditoría estática OK."
+        )
+        return {"status": "SKIP", "reason": reason, _K_FINDINGS: [], "steps": [], "tools": tools}
+
+    failed = [s for s in steps if not s["ok"]]
+    return {
+        "status": "FAIL" if failed else "OK",
+        "reason": f"Falló: {', '.join(s['step'] for s in failed)}" if failed else "Mods validados.",
+        _K_FINDINGS: [],
+        "steps": steps,
+        "tools": tools,
+    }
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Valida gobernanza estática y runtime de mods TS (RF-10).")
+    parser.add_argument("--repo", default=".", help="Raíz del repositorio.")
+    parser.add_argument("--check", action="store_true", help="Devuelve 1 ante fallos.")
+    parser.add_argument("--json", action="store_true", help="Emite salida JSON.")
+    args = parser.parse_args(argv)
+
+    result = run_mods_checks(Path(args.repo))
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        status = result["status"]
+        print(f"[mods] {status}: {result['reason']}")
+        for item in result[_K_FINDINGS]:
+            print(f"- [{item['severity']}] ({item['check']}) {item['path']} - {item['message']}")
+    return 1 if result["status"] == "FAIL" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
