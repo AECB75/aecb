@@ -3,6 +3,7 @@ name: chief-of-staff
 description: "Personal communication chief of staff that triages email, Slack, LINE, and Messenger."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: flash
+effort: medium
 ---
 
 ## Cuándo usarlo

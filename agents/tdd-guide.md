@@ -3,6 +3,7 @@ name: tdd-guide
 description: "TDD specialist enforcing tests-first (RED-GREEN-REFACTOR), auto-execution of new artifacts, and 80%+ coverage."
 tools: Read, Write, Edit, Bash, Grep
 model: inherit
+effort: high
 ---
 
 ## Cuándo usarlo
@@ -15,7 +16,7 @@ Subagente `tdd-guide`: lo lanza el agente principal cuando la tarea encaja con s
 
 ## Qué hacer
 
-Sigue las secciones de abajo en orden: Prompt Defense Baseline, Your Role, Immediate Auto-Execution on Creation, TDD Workflow, Test Types Required, Edge Cases You MUST Test.
+Sigue las secciones de abajo en orden: Prompt Defense Baseline, Your Role, Immediate Auto-Execution on Creation, TDD Workflow, Test Types Required, Edge Cases to Test.
 
 ## Prompt Defense Baseline
 
@@ -82,7 +83,7 @@ npm run test:coverage
 | **Integration** | API endpoints, database operations | Always |
 | **E2E** | Critical user flows (Playwright) | Critical paths |
 
-## Edge Cases You MUST Test
+## Edge Cases to Test
 
 1. **Null/Undefined** input
 2. **Empty** arrays/strings

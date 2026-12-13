@@ -3,6 +3,7 @@ name: opensource-packager
 description: "Generate complete open-source packaging for a sanitized project."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: medium
 ---
 
 ## Prompt Defense Baseline

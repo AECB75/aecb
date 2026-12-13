@@ -1,6 +1,6 @@
 ---
 name: aecb-doctor
-description: "Diagnose aecb in Antigravity (DOC-01..20); --harness all checks every harness."
+description: "Diagnose aecb in Antigravity (DOC-01..21); --harness all checks every harness."
 metadata:
   origin: AECB
 ---
@@ -57,4 +57,4 @@ pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 aecb-doctor --fix     # arre
 
 ## Paridad
 
-Claude Code: comando `/aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01` a `DOC-21` (`doctor_core.py`; `DOC-19` retirado).
+Claude Code: comando `/aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01..DOC-18, DOC-20, DOC-21` (`doctor_core.py`; `DOC-19` retirado).

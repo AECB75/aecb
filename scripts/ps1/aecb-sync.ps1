@@ -84,7 +84,7 @@ $PhaseConfig = @{
         Skills = @(
             "docker-patterns", "deployment-patterns", "kubernetes-patterns",
             "network-config-validation",
-            "network-interface-health", "security-scan", "safety-guard", "sre-reliability"
+            "network-interface-health", "safety-guard", "sre-reliability"
         )
         Agents = @(
             "network-architect.md", "network-config-reviewer.md",

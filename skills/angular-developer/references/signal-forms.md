@@ -166,8 +166,8 @@ import {FormField} from '@angular/forms/signals';
 All props on state, such as `disabled`, `hidden`, `readonly` and `name` are bound automatically.
 Do _NOT_ bind the `name` field.
 
-**CRITICAL: FORBIDDEN ATTRIBUTES**
-When using `[formField]`, you MUST NOT set the following attributes in the template (either static or bound):
+**Forbidden Attributes**
+When using `[formField]`, do not set the following attributes in the template (either static or bound):
 
 - `min`, `max` (Use validators in the schema instead)
 - `value`, `[value]`, `[attr.value]` (Already handled by `[formField]`)
@@ -224,7 +224,7 @@ const isHidden = this.userForm().hidden();
 const isReadonly = this.userForm().readonly();
 ```
 
-IMPORTANT!: Make sure to call the field to get it state.
+Note: Call the field to get its state.
 
 ```ts
 form().invalid()
@@ -246,7 +246,7 @@ form.client.addresses.length  // No "()"
 
 Use the `submit()` function. It automatically marks all fields as touched before running the action.
 
-**CRITICAL**: The callback to `submit()` MUST be `async` and MUST return a Promise.
+Note: The callback to `submit()` must be `async` and return a Promise.
 
 ```ts
 import { submit } from '@angular/forms/signals';
@@ -284,7 +284,7 @@ When there are no errors, return undefined
 
 ### Context
 
-Functions passed to rules like `validate()`, `disabled()`, `applyWhen` take a context object. It is **CRITICAL** to understand its structure:
+Functions passed to rules like `validate()`, `disabled()`, `applyWhen` take a context object with this structure:
 
 ```ts
 validate(
@@ -325,7 +325,7 @@ applyWhen(p.ssn, ({ valueOf }) => valueOf(p.ssn) !== '', (ssnField) => { ... });
 ### Multiple Items
 
 - Use `applyEach` for applying rules per item.
-- **CRITICAL**: `applyEach` callback takes ONLY ONE argument (the item path), NOT two:
+- `applyEach` callback takes only one argument (the item path), not two:
 
 ```ts
 // CORRECT - single argument
@@ -346,7 +346,7 @@ applyEach(s.items, (item, index) => {
 
 ### Nested @for Loops
 
-**CRITICAL**: Angular does NOT have `$parent`. In nested loops, store outer index in a variable:
+Note: Angular does not have `$parent`. In nested loops, store outer index in a variable:
 
 ```html
 <!-- WRONG - $parent does not exist -->
@@ -378,10 +378,8 @@ If you need to disable or readonly a field, use `disabled()` or `readonly()` rul
 
 Do not use `validate()` for async, instead use `validateAsync()`:
 
-**CRITICAL**:
-
-1. The `params` option MUST be a function that returns the value to validate.
-2. The `onError` handler is **REQUIRED** - it is NOT optional!
+1. The `params` option must be a function that returns the value to validate.
+2. The `onError` handler is required (not optional).
 
 ```ts
 import {resource} from '@angular/core';
@@ -435,7 +433,7 @@ validateAsync(s.username, {
 
 ### Using Resource
 
-**CRITICAL**: In Angular's `resource()`, use `params` for the input signal.
+In Angular's `resource()`, use `params` for the input signal.
 
 ```ts
 // CORRECT
@@ -524,7 +522,7 @@ form(
 | **when option**        | `pattern(p.x, /.../, {when: ...})`            | `when` only works with `required()`                         |
 | **Submit callback**    | `submit(form, () => { ... })`                 | `submit(form, async () => { ... })`                         |
 | **Async params**       | `params: s.field`                             | `params: ({ value }) => value()`                            |
-| **Async onError**      | Omitting `onError`                            | `onError` is REQUIRED in `validateAsync`                    |
+| **Async onError**      | Omitting `onError`                            | `onError` is required in `validateAsync`                    |
 | **resource() API**     | `request: signal`                             | `params: signal`                                            |
 | **applyEach args**     | `applyEach(s.items, (item, index) => ...)`    | `applyEach(s.items, (item) => ...)`                         |
 | **Nested @for**        | `$parent.$index`                              | Use `let outerIndex = $index`                               |

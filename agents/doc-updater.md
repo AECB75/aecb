@@ -3,6 +3,7 @@ name: doc-updater
 description: "Fast documentation, ADR index, and codemap synchronizer for workspace docs."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: low
 ---
 
 ## Prompt Defense Baseline
@@ -118,9 +119,9 @@ Links to other codemaps
 
 ## When to Update
 
-**ALWAYS:** New major features, API route changes, dependencies added/removed, architecture changes, setup process modified.
+**Update when:** New major features, API route changes, dependencies added/removed, architecture changes, setup process modified.
 
-**OPTIONAL:** Minor bug fixes, cosmetic changes, internal refactoring.
+**Optional:** Minor bug fixes, cosmetic changes, internal refactoring.
 
 ---
 

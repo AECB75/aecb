@@ -3,6 +3,7 @@ name: rag-pipeline-reviewer
 description: "Reviews RAG (Retrieval-Augmented Generation) pipelines for retrieval quality, chunking strategy, embedding choices, a..."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: high
 ---
 
 ## Cuándo usarlo

@@ -3,6 +3,7 @@ name: code-simplifier
 description: "Simplifies and refines code for clarity, consistency, and maintainability while preserving behavior."
 model: flash
 tools: Read, Write, Edit, Bash, Grep, Glob
+effort: medium
 ---
 
 ## Prompt Defense Baseline

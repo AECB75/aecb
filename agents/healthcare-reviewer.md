@@ -3,6 +3,7 @@ name: healthcare-reviewer
 description: "Reviews healthcare application code for clinical safety, CDSS accuracy, PHI compliance, and medical data integrity."
 tools: Read, Grep, Glob
 model: flash
+effort: high
 ---
 
 ## Prompt Defense Baseline

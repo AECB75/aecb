@@ -19,7 +19,7 @@ This is an audit-first operator skill. The job is to produce an evidence-backed 
 
 Pull these AECB-native skills into the workflow when relevant:
 
-- `workspace-surface-audit` for connector, MCP, hook, and app inventory
+- `workspace-health-audit` for connector, MCP, hook, and app inventory
 - `knowledge-ops` when the audit needs to reconcile live repo truth with durable context
 - `github-ops` when the answer depends on CI, scheduled workflows, issues, or PR automation
 - `aecb-tools-cost-audit` when the real problem is webhook fanout, queued jobs, or billing burn in the sibling app repo

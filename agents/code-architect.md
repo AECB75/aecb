@@ -3,6 +3,7 @@ name: code-architect
 description: "Designs feature architectures by analyzing existing codebase patterns and conventions, then providing implementation..."
 model: inherit
 tools: Read, Grep, Glob, Bash
+effort: high
 ---
 
 ## Prompt Defense Baseline

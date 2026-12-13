@@ -196,11 +196,9 @@ Needs approval before apply: <yes/no>
 
 ## Related Surfaces
 
-- `/project-init`: stack-aware onboarding plan for a target repo
-- `/harness-audit`: deterministic readiness scorecard
-- `/skill-health`: skill quality review
-- `/skill-create`: generate a new skill from local git history
-- `/security-scan`: inspect Claude/OpenCode configuration security
+- `python3 scripts/py/harness_audit.py --check`: deterministic harness readiness audit
+- `python3 scripts/py/prompt_audit.py --check`: prompt hygiene and reference audit
+- `/security-scan`: inspect Claude/OpenCode configuration security (`security-review` skill)
 
 ## Paridad
 

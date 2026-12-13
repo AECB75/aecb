@@ -588,6 +588,7 @@ def check_repo(ctx: EccContext) -> core.CheckResult:
         detail = f"{len(report.missing)} faltan, {len(report.changed)} distintos, {len(report.extra)} sobrantes"
         return core.result("DOC-14", core.STATUS_WARN, f"Espejo de claude desincronizado ({detail}).", *parity.discrepancies[:5], fix=sync_fix(ctx))
     problems = list(parity.discrepancies)
+    problems.extend(core.audit_prompts(ctx.repo_root))
     if not git_hooks_installed(ctx.repo_root):
         problems.append(core.MSG_NO_GIT_HOOKS)
     if problems:

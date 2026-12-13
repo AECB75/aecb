@@ -3,6 +3,7 @@ name: fastapi-reviewer
 description: "Read-only FastAPI reviewer checking Pydantic v2 schemas, Depends() DI, async I/O, and security."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: medium
 ---
 
 ## Cuándo usarlo

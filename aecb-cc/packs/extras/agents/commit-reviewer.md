@@ -3,6 +3,7 @@ name: commit-reviewer
 description: "Reviews a staged diff and drafts a Conventional Commits-compliant message matching the repository's actual history no..."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: low
 ---
 
 ## Cuándo usarlo

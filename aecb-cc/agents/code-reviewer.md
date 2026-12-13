@@ -3,6 +3,7 @@ name: code-reviewer
 description: "Read-only code & SonarQube reviewer auditing S3776 complexity, S1192 literals, SOLID, and regressions (>80% conf)."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: medium
 ---
 
 ## Cuándo usarlo
@@ -40,7 +41,7 @@ When invoked:
 
 ## Confidence-Based Filtering
 
-**IMPORTANT**: Do not flood the review with noise. Apply these filters:
+Do not flood the review with noise. Apply these filters:
 
 - **Report** if you are >80% confident it is a real issue
 - **Skip** stylistic preferences unless they violate project conventions
@@ -126,7 +127,7 @@ team actually change this in review?" If no, skip.
 
 ### Security (CRITICAL)
 
-These MUST be flagged — they can cause real damage:
+Flag these security issues — they can cause real damage:
 
 - **Hardcoded credentials** — API keys, passwords, tokens, connection strings in source
 - **SQL injection** — String concatenation in queries instead of parameterized queries

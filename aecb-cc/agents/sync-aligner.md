@@ -3,6 +3,7 @@ name: sync-aligner
 description: "Workspace maintenance subagent running sync-clean-align.ps1, updating docs, and ensuring zero drift."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: low
 ---
 
 ## Prompt Defense Baseline

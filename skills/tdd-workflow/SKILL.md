@@ -47,7 +47,7 @@ Do not treat the plan as permission to skip TDD. The plan supplies intent and ta
 
 ### 1. Tests BEFORE Code
 
-ALWAYS write tests first, then implement code to make tests pass.
+Write tests first, then implement code to make those tests pass.
 
 ### 2. Coverage Requirements
 
@@ -100,13 +100,13 @@ ALWAYS write tests first, then implement code to make tests pass.
 
 Do not assume `npm test`. The commands in the steps and examples below use `<test>`, `<test-watch>`, and `<coverage>` as placeholders for the project's actual runner. Resolve them once before starting:
 
-1. **Run the package-manager detector** (ships with AECB):
+1. **Detect the project stack and package manager**:
 
    ```bash
-   node scripts/setup-package-manager.js --detect
+   python3 scripts/py/stack_detect.py
    ```
 
-   It resolves the package manager (npm / pnpm / yarn / bun) from, in order: `CLAUDE_PACKAGE_MANAGER`, `.claude/package-manager.json`, the `package.json` `packageManager` field, the lockfile, then global config.
+   Or inspect `CLAUDE_PACKAGE_MANAGER`, `package.json` (`packageManager`), and lockfiles (`pnpm-lock.yaml`, `yarn.lock`, `bun.lockb`, `package-lock.json`).
 
 2. **Distinguish the package manager from the test runner — they are not the same.** A project can use Bun to install dependencies yet still run Jest or Vitest. Inspect `package.json` `scripts.test` and the test files:
    - `scripts.test` invokes `jest` / `vitest` -> run through the detected PM (`npm test`, `pnpm test`, `yarn test`, or `bun run test`).

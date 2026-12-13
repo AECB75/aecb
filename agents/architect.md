@@ -3,6 +3,7 @@ name: architect
 description: "Read-only software architect for system design, trade-off analysis, costs, and ADRs."
 tools: Read, Grep, Glob
 model: inherit
+effort: high
 ---
 
 ## Cuándo usarlo

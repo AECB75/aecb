@@ -182,7 +182,7 @@ NEXT AECB MOVE
 - prefer hooks when the signal should emit automatically
 - prefer operator skills when the work is triage, routing, and review-first decision-making
 - prefer `project-flow-ops` when the root cause is backlog / PR coordination rather than alerts
-- prefer `workspace-surface-audit` when the user first needs a source inventory
+- prefer `workspace-health-audit` when the user first needs a source inventory
 - if desktop notifications are enough, do not invent an unnecessary external bridge
 
 ## Good Use Cases
@@ -195,7 +195,7 @@ NEXT AECB MOVE
 
 ## Related Skills
 
-- `workspace-surface-audit`
+- `workspace-health-audit`
 - `project-flow-ops`
 - `github-ops`
 - `knowledge-ops`

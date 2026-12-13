@@ -3,6 +3,7 @@ name: refactor-cleaner
 description: "Dead code, unused dependency, and duplication cleaner preserving 100% test compatibility."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: medium
 ---
 
 ## Prompt Defense Baseline

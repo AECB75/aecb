@@ -3,6 +3,7 @@ name: performance-optimizer
 description: "Read-only performance profiler identifying latency bottlenecks, N+1 queries, and memory leaks."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: medium
 ---
 
 ## Prompt Defense Baseline
@@ -435,9 +436,9 @@ const fastCode = ...;
 
 ## When to Run
 
-**ALWAYS:** Before major releases, after adding new features, when users report slowness, during performance regression testing.
+**Trigger on:** Before major releases, after adding new features, when users report slowness, during performance regression testing.
 
-**IMMEDIATELY:** Lighthouse score drops, bundle size increases >10%, memory usage grows, slow page loads.
+**Prioritize immediately:** Lighthouse score drops, bundle size increases >10%, memory usage grows, slow page loads.
 
 ## Red Flags - Act Immediately
 

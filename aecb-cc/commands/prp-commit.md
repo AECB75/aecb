@@ -69,33 +69,26 @@ If nothing staged, stop: "No files matched your description."
 
 ## Phase 3 — COMMIT
 
-Craft a single-line commit message in imperative mood:
+Craft a multi-line commit message compliant with `rules/AGENTS.md` (header plus mandatory explanatory body):
 
+```text
+[type]-[projects]: <concise title>
+
+- Why: problem solved or capability added
+- What: concrete modules/changes touched
 ```
-{type}: {description}
-```
 
-Types:
-
-- `feat` — New feature or capability
-- `fix` — Bug fix
-- `refactor` — Code restructuring without behavior change
-- `docs` — Documentation changes
-- `test` — Adding or updating tests
-- `chore` — Build, config, dependencies
-- `perf` — Performance improvement
-- `ci` — CI/CD changes
+Allowed types: `feat`, `fix`, `refactor`, `infra`, `chore`, `docs`, `test`.
 
 Rules:
 
-- Imperative mood ("add feature" not "added feature")
-- Lowercase after the type prefix
-- No period at the end
-- Under 72 characters
-- Describe WHAT changed, not HOW
+- Imperative mood in the title (no trailing period, <= 72 chars)
+- Never use a bare `<type>: <description>` header without `[type]-[projects]` and explanatory body
+- Validate before committing:
 
 ```bash
-git commit -m "{type}: {description}"
+python3 scripts/py/format_commit.py --validate "$MSG" --strict
+git commit -m "$MSG"
 ```
 
 ---
@@ -104,14 +97,14 @@ git commit -m "{type}: {description}"
 
 Report to user:
 
-```
+```text
 Committed: {hash_short}
-Message:   {type}: {description}
+Message:   [type]-[projects]: {title}
 Files:     {count} file(s) changed
 
 Next steps:
   - git push           → push to remote
-  - /prp-pr            → create a pull request
+  - /pr                → create a pull request
   - /code-review       → review before pushing
 ```
 

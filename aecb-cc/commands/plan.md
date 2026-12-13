@@ -19,7 +19,7 @@ Run inline by default. Do not call the Task tool or any subagent by default. Thi
 1. **Restate Requirements** - Clarify what needs to be built
 2. **Identify Risks** - Surface potential issues and blockers
 3. **Create Step Plan** - Break down implementation into phases
-4. **Wait for Confirmation** - MUST receive user approval before proceeding
+4. **Wait for Confirmation** - Receive user approval before proceeding
 
 ## When to Use
 
@@ -182,7 +182,7 @@ Assistant:
 
 ## Important Notes
 
-**CRITICAL**: This command will **NOT** write any code until you explicitly confirm the plan with "yes" or "proceed" or similar affirmative response.
+This command does not write code until you confirm the plan with "yes", "proceed", or a similar affirmative response.
 
 If you want changes, respond with:
 
@@ -198,7 +198,7 @@ After planning:
 - Use the `tdd-workflow` skill to implement with test-driven development
 - Use `/build-fix` if build errors occur
 - Use `/code-review` to review completed implementation
-- Use `/pr` or `/prp-pr` to open a pull request
+- Use `/pr` to open a pull request
 
 > **Need requirements first?** Use `/plan-prd` for a lean PRD at `.claude/prds/{name}.prd.md`.
 >

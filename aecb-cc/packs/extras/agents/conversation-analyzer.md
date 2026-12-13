@@ -3,6 +3,7 @@ name: conversation-analyzer
 description: "Use this agent when analyzing conversation transcripts to find behaviors worth preventing with hooks."
 model: flash
 tools: Read, Grep
+effort: low
 ---
 
 ## Prompt Defense Baseline

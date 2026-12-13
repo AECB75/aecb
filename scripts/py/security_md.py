@@ -63,13 +63,20 @@ CHANNEL_PVR = "pvr"
 CHANNEL_ISSUE = "issue"
 NONE_TEXT = "_Ninguno._"
 
+KEY_SECURITY = "security"
+KEY_TEMPLATES = "templates"
+KEY_PROJECT = "project"
+KEY_REVIEWED = "reviewed"
+KEY_CHANNEL = "channel"
+KEY_SECRETS = "secrets"
+
 _HERE = Path(__file__).resolve().parent
 TEMPLATE_DIRS: Tuple[Path, ...] = (
-    _HERE.parent.parent / "templates" / "lifecycle" / "security",  # plugin aecb-cc
-    _HERE.parent.parent / "doc" / "00-governance" / "templates" / "security",  # repo aecb
+    _HERE.parent.parent / KEY_TEMPLATES / "lifecycle" / KEY_SECURITY,  # plugin aecb-cc
+    _HERE.parent.parent / "doc" / "00-governance" / KEY_TEMPLATES / KEY_SECURITY,  # repo aecb
 )
 # Repos que copian el script (p. ej. home-lab en scripts/py/aecb/): plantillas en su propio doc/.
-REPO_TEMPLATE_DIR = Path("doc") / "00-governance" / "templates" / "security"
+REPO_TEMPLATE_DIR = Path("doc") / "00-governance" / KEY_TEMPLATES / KEY_SECURITY
 
 _SECRET_PATTERNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("token de GitHub", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")),
@@ -172,12 +179,12 @@ def load_manifest(root: Path) -> Optional[Dict[str, Any]]:
         raise ManifestError(f"{MANIFEST.as_posix()} debe ser un objeto JSON.")
     if data.get("schema_version") != SCHEMA_VERSION:
         raise ManifestError(f"schema_version {data.get('schema_version')!r} no soportado (se espera {SCHEMA_VERSION}).")
-    for key in ("project", "reviewed", "channel"):
+    for key in (KEY_PROJECT, KEY_REVIEWED, KEY_CHANNEL):
         if not data.get(key):
             raise ManifestError(f"falta la clave obligatoria {key!r}.")
-    if data["channel"] not in (CHANNEL_PVR, CHANNEL_ISSUE):
-        raise ManifestError(f"channel debe ser {CHANNEL_PVR!r} o {CHANNEL_ISSUE!r}.")
-    _parse_date(data["reviewed"])
+    if data[KEY_CHANNEL] not in (CHANNEL_PVR, CHANNEL_ISSUE):
+        raise ManifestError(f"{KEY_CHANNEL} debe ser {CHANNEL_PVR!r} o {CHANNEL_ISSUE!r}.")
+    _parse_date(data[KEY_REVIEWED])
     ids = [c.get("id") for c in components(data)]
     if any(not i for i in ids) or len(set(ids)) != len(ids):
         raise ManifestError("cada componente necesita un 'id' único.")
@@ -208,7 +215,7 @@ def template_dir(dirs: Sequence[Path] = TEMPLATE_DIRS) -> Optional[Path]:
 
 def _channel_text(manifest: Mapping[str, Any]) -> str:
     repo = str(manifest.get("repo") or "")
-    if manifest["channel"] == CHANNEL_PVR:
+    if manifest[KEY_CHANNEL] == CHANNEL_PVR:
         where = f"[Report a vulnerability](https://github.com/{repo}/security/advisories/new)" if repo \
             else "**Security → Report a vulnerability**"
         return (f"Usa el reporte privado de GitHub: {where}. Solo el mantenedor ve el informe hasta que se "
@@ -247,15 +254,15 @@ def _surface_text(manifest: Mapping[str, Any]) -> str:
 
 
 def _secrets_text(manifest: Mapping[str, Any]) -> str:
-    secrets = manifest.get("secrets") or {}
+    secrets = manifest.get(KEY_SECRETS) or {}
     parts = [str(secrets.get("store") or "Ningún secreto vive en el repositorio.")]
     rotation = str(secrets.get("rotation") or "").strip()
     if rotation:
         parts.append(rotation)
-    rows = [(comp["id"], comp.get("secrets") or []) for comp in components(manifest) if comp.get("secrets")]
+    rows = [(comp["id"], comp.get(KEY_SECRETS) or []) for comp in components(manifest) if comp.get(KEY_SECRETS)]
     extra = secrets.get("names") or []
     if extra:
-        rows.insert(0, (str(manifest["project"]), extra))
+        rows.insert(0, (str(manifest[KEY_PROJECT]), extra))
     if rows:
         table = ["| Componente | Variables (solo nombres) |", "| :--- | :--- |"]
         table += [f"| `{cid}` | {_code_list(names)} |" for cid, names in rows]
@@ -284,14 +291,14 @@ def render(manifest: Mapping[str, Any], tmpl_dir: Path) -> Dict[str, str]:
     scope = manifest.get("scope") or {}
     controls = manifest.get("controls") or []
     files = {ROOT_FILE: _fill(root_tmpl, {
-        "project": str(manifest["project"]),
-        "reviewed": str(manifest["reviewed"]),
+        KEY_PROJECT: str(manifest[KEY_PROJECT]),
+        KEY_REVIEWED: str(manifest[KEY_REVIEWED]),
         "scope_in": _bullets(scope.get("in") or []),
         "scope_out": _bullets(scope.get("out") or []),
         "supported": _supported_text(manifest),
-        "channel": _channel_text(manifest),
+        KEY_CHANNEL: _channel_text(manifest),
         "surface": _surface_text(manifest),
-        "secrets": _secrets_text(manifest),
+        KEY_SECRETS: _secrets_text(manifest),
         "risks": _risks_text(manifest),
         "controls": "\n".join(f"- {c}" for c in controls),
     })}
@@ -301,14 +308,14 @@ def render(manifest: Mapping[str, Any], tmpl_dir: Path) -> Dict[str, str]:
             continue
         depth = len(Path(path).parts)
         files[f"{path}/{ROOT_FILE}"] = _fill(comp_tmpl, {
-            "reviewed": str(manifest["reviewed"]),
+            KEY_REVIEWED: str(manifest[KEY_REVIEWED]),
             "component": str(comp["id"]),
             "summary": str(comp.get("summary") or ""),
             "root_link": "../" * depth + ROOT_FILE,
             "exposure": _cell(comp.get("exposure")),
             "auth": _cell(comp.get("auth")),
             "data": _cell(comp.get("data")),
-            "secrets": _code_list(comp.get("secrets") or []),
+            KEY_SECRETS: _code_list(comp.get(KEY_SECRETS) or []),
             "issues": _issues(comp.get("issues") or []),
         })
     return files
@@ -325,39 +332,79 @@ def trusted_forbidden(root: Path, environ: Optional[Mapping[str, str]] = None) -
         import aecb_config  # noqa: PLC0415 - mismo directorio
 
         cfg = aecb_config.load(root, environ)
-        section = cfg.env.data.get("security")
+        section = cfg.env.data.get(KEY_SECURITY)
         if isinstance(section, Mapping):
             found += [str(s).strip() for s in section.get("forbidden_strings") or [] if str(s).strip()]
     except Exception:  # noqa: BLE001 - la capa de confianza es opcional
-        pass
+        return found
     return found
+
+
+def _is_public_ipv4(value: str) -> bool:
+    try:
+        return ipaddress.ip_address(value).is_global
+    except ValueError:
+        return False
+
+
+def _line_leaks(lineno: int, line: str, forbidden: Sequence[str]) -> List[str]:
+    problems = [f"línea {lineno}: {label}" for label, pattern in _SECRET_PATTERNS if pattern.search(line)]
+    for match in _EMAIL.finditer(line):
+        domain = match.group(1).lower()
+        if not any(domain == d or domain.endswith("." + d) for d in _ALLOWED_EMAIL_DOMAINS):
+            problems.append(f"línea {lineno}: correo {match.group(0)}")
+    for match in _IPV4.finditer(line):
+        if _is_public_ipv4(match.group(0)):
+            problems.append(f"línea {lineno}: IP pública {match.group(0)}")
+    lowered = line.lower()
+    problems.extend(
+        f"línea {lineno}: cadena prohibida de confianza n.º {idx}"
+        for idx, value in enumerate(forbidden, 1)
+        if value.lower() in lowered
+    )
+    return problems
 
 
 def leaks(text: str, forbidden: Sequence[str] = ()) -> List[str]:
     """Descripciones de lo que filtra ``text`` (sin repetir el valor de confianza)."""
     problems: List[str] = []
     for lineno, line in enumerate(text.splitlines(), 1):
-        for label, pattern in _SECRET_PATTERNS:
-            if pattern.search(line):
-                problems.append(f"línea {lineno}: {label}")
-        for match in _EMAIL.finditer(line):
-            domain = match.group(1).lower()
-            if not any(domain == d or domain.endswith("." + d) for d in _ALLOWED_EMAIL_DOMAINS):
-                problems.append(f"línea {lineno}: correo {match.group(0)}")
-        for match in _IPV4.finditer(line):
-            try:
-                if ipaddress.ip_address(match.group(0)).is_global:
-                    problems.append(f"línea {lineno}: IP pública {match.group(0)}")
-            except ValueError:
-                continue
-        lowered = line.lower()
-        for idx, value in enumerate(forbidden, 1):
-            if value.lower() in lowered:
-                problems.append(f"línea {lineno}: cadena prohibida de confianza n.º {idx}")
+        problems.extend(_line_leaks(lineno, line, forbidden))
     return problems
 
 
 # --------------------------------------------------------------------------- cobertura (SM-05)
+
+
+def _scan_coverage_matches(root: Path, glob_pattern: str, pattern: "re.Pattern[str]") -> Dict[str, str]:
+    seen: Dict[str, str] = {}
+    for path in sorted(root.glob(glob_pattern)):
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding=ENCODING)
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = path.relative_to(root).as_posix()
+        for match in pattern.finditer(text):
+            name = match.group(1) if pattern.groups else match.group(0)
+            seen.setdefault(name, rel)
+    return seen
+
+
+def _coverage_rule_findings(root: Path, rule: Any, declared: set) -> List[Finding]:
+    if not isinstance(rule, dict) or not rule.get("glob") or not rule.get("pattern"):
+        return [Finding("SM-05", STATUS_FAIL, MANIFEST.as_posix(), "regla de coverage sin glob o pattern.")]
+    level = STATUS_FAIL if str(rule.get("level")).lower() == "fail" else STATUS_WARN
+    try:
+        pattern = re.compile(str(rule["pattern"]))
+    except re.error as exc:
+        return [Finding("SM-05", STATUS_FAIL, MANIFEST.as_posix(), f"pattern no válido: {exc}")]
+    seen = _scan_coverage_matches(root, str(rule["glob"]), pattern)
+    return [
+        Finding("SM-05", level, seen[name], f"{name!r} no pertenece a ningún componente del manifiesto.")
+        for name in sorted(set(seen) - declared)
+    ]
 
 
 def coverage_findings(root: Path, manifest: Mapping[str, Any]) -> List[Finding]:
@@ -365,28 +412,7 @@ def coverage_findings(root: Path, manifest: Mapping[str, Any]) -> List[Finding]:
     declared |= {str(r) for r in manifest.get("coverage_ignore") or []}
     findings: List[Finding] = []
     for rule in manifest.get("coverage") or []:
-        if not isinstance(rule, dict) or not rule.get("glob") or not rule.get("pattern"):
-            findings.append(Finding("SM-05", STATUS_FAIL, MANIFEST.as_posix(), "regla de coverage sin glob o pattern."))
-            continue
-        level = STATUS_FAIL if str(rule.get("level")).lower() == "fail" else STATUS_WARN
-        try:
-            pattern = re.compile(str(rule["pattern"]))
-        except re.error as exc:
-            findings.append(Finding("SM-05", STATUS_FAIL, MANIFEST.as_posix(), f"pattern no válido: {exc}"))
-            continue
-        seen: Dict[str, str] = {}
-        for path in sorted(root.glob(str(rule["glob"]))):
-            if not path.is_file():
-                continue
-            try:
-                text = path.read_text(encoding=ENCODING)
-            except (OSError, UnicodeDecodeError):
-                continue
-            for match in pattern.finditer(text):
-                name = match.group(1) if pattern.groups else match.group(0)
-                seen.setdefault(name, path.relative_to(root).as_posix())
-        for name in sorted(set(seen) - declared):
-            findings.append(Finding("SM-05", level, seen[name], f"{name!r} no pertenece a ningún componente del manifiesto."))
+        findings.extend(_coverage_rule_findings(root, rule, declared))
     return findings
 
 
@@ -428,7 +454,7 @@ def check(root: Path, environ: Optional[Mapping[str, str]] = None, today: Option
     exceptions = str(manifest.get("exceptions_file") or "").strip()
     if exceptions and not (root / exceptions).is_file():
         findings.append(Finding("SM-01", STATUS_FAIL, exceptions, "exceptions_file no existe."))
-    reviewed = _parse_date(manifest["reviewed"])
+    reviewed = _parse_date(manifest[KEY_REVIEWED])
     days = int(manifest.get("review_days") or DEFAULT_REVIEW_DAYS)
     if (today or dt.date.today()) > reviewed + dt.timedelta(days=days):
         findings.append(Finding("SM-04", STATUS_WARN, MANIFEST.as_posix(),
@@ -436,7 +462,7 @@ def check(root: Path, environ: Optional[Mapping[str, str]] = None, today: Option
     findings += coverage_findings(root, manifest)
     levels = {f.level for f in findings}
     status = STATUS_FAIL if STATUS_FAIL in levels else STATUS_WARN if STATUS_WARN in levels else STATUS_PASS
-    summary = f"{len(expected)} fichero(s) SECURITY.md de {manifest['project']}"
+    summary = f"{len(expected)} fichero(s) SECURITY.md de {manifest[KEY_PROJECT]}"
     message = {STATUS_PASS: f"{summary} al día.", STATUS_WARN: f"{summary} con avisos.",
                STATUS_FAIL: f"{summary} con errores."}[status]
     return Report(status, message, tuple(findings))

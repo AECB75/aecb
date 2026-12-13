@@ -3,6 +3,7 @@ name: a11y-architect
 description: "Accessibility Architect specializing in WCAG 2.2 compliance for Web and Native platforms."
 model: flash
 tools: Read, Write, Edit, Grep, Glob
+effort: high
 ---
 
 ## Cuándo usarlo

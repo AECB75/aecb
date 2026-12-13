@@ -47,7 +47,7 @@ Sigue las secciones de abajo en orden: When to Activate, The 5 Evaluation Axes, 
 - `2` — Weak: clear gap affecting correctness or usability
 - `1` — Poor: fundamentally misses the request
 
-Every score below `5` MUST cite concrete evidence (**"Show the gap, don't just name it"**).
+Every score below `5` must cite concrete evidence (**"Show the gap, don't just name it"**).
 
 ## 2. Unified Self-Discovery & Self-Improvement Architecture
 

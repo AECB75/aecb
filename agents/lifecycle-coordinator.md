@@ -3,6 +3,7 @@ name: lifecycle-coordinator
 description: "Coordinates the 4-phase lifecycle and enforces retrocompatibility and quality gates."
 tools: Read, Grep, Glob, Bash
 model: inherit
+effort: high
 ---
 
 # lifecycle-coordinator

@@ -3,6 +3,7 @@ name: e2e-runner
 description: "Playwright and E2E test runner and failure diagnostician for web workflows."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: medium
 ---
 
 ## Prompt Defense Baseline
