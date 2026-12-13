@@ -33,7 +33,7 @@ Rules:
 - Omit ordering constraints for skills where only PRESENCE matters
 - Mark steps as required: false only if the skill says "optionally" or "if applicable"
 - 3-7 steps is ideal. Don't over-decompose
-- IMPORTANT: Quote all YAML string values containing colons with double quotes
+- Quote all YAML string values containing colons with double quotes
   Good: description: "Use conventional commit format (type: description)"
   Bad: description: Use conventional commit format (type: description)
 

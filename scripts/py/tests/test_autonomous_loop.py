@@ -125,3 +125,64 @@ def test_no_manifest_creates_no_progress(tmp_path: Path) -> None:
     assert res.stop_reason == al.STOP_NO_MANIFEST
     assert res.progress_path is None
     assert not (tmp_path / AGENTS_DIR / PROGRESS_NAME).exists()
+
+
+def test_timing_signals_placeholders_env_and_aecb_config_defaults(tmp_path: Path) -> None:
+    fl_path = _setup_repo(tmp_path)
+    gov = tmp_path / ".governance"
+    gov.mkdir(parents=True)
+    (gov / "aecb.json").write_text(
+        json.dumps({"autonomous_loop": {"max_iters": 2, "step_timeout_s": 17.5}}),
+        encoding="utf-8",
+    )
+    out_file = tmp_path / "loop_probe.json"
+    probe_py = tmp_path / "probe.py"
+    probe_py.write_text(
+        "import json, os, sys\n"
+        "from pathlib import Path\n"
+        f"Path({str(out_file)!r}).write_text(json.dumps({{\n"
+        "    'args': sys.argv[1:],\n"
+        "    'elapsed': os.environ.get('AECB_LOOP_ELAPSED_S'),\n"
+        "    'remaining': os.environ.get('AECB_LOOP_REMAINING_S'),\n"
+        "    'iter': os.environ.get('AECB_LOOP_ITER'),\n"
+        "    'max_iters': os.environ.get('AECB_LOOP_MAX_ITERS'),\n"
+        "}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    fl.add_feature(fl_path, "F-T1", "Signal test", ["ok"], [sys.executable, "-c", "print('ok')"])
+    ticks = iter([100.0, 112.5])
+    cfg = al.LoopConfig(
+        max_minutes=10.0,
+        agent_cmd=(
+            sys.executable,
+            str(probe_py),
+            "{elapsed_s}",
+            "{remaining_s}",
+            "{remaining_min}",
+            "{iter}",
+            "{max_iters}",
+        ),
+        run_init_first=False,
+    )
+    res = al.run_loop(tmp_path, cfg, environ={}, clock=lambda: next(ticks))
+    assert res.stop_reason == al.STOP_ALL_PASSED
+    assert res.history[0].agent_rc == 0
+    data = json.loads(out_file.read_text(encoding="utf-8"))
+    assert data["args"] == ["12.5", "587.5", "9.8", "1", "2"]
+    assert data["elapsed"] == "12.5"
+    assert data["remaining"] == "587.5"
+    assert data["iter"] == "1"
+    assert data["max_iters"] == "2"
+
+    # Also verify config max_iters caps execution when feature always fails
+    fl_fail = tmp_path / AGENTS_DIR / "fail_fl.json"
+    fl.init_list(fl_fail, "epic-cfg")
+    fl.add_feature(fl_fail, "F-C1", "Fail", ["no"], [sys.executable, "-c", "raise SystemExit(1)"])
+    res_cap = al.run_loop(
+        tmp_path,
+        al.LoopConfig(max_consecutive_failures=10, run_init_first=False, feature_list_override=fl_fail),
+        environ={},
+    )
+    assert res_cap.stop_reason == al.STOP_MAX_ITERS
+    assert res_cap.iterations_run == 2
+

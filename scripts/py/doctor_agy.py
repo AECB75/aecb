@@ -502,6 +502,7 @@ def check_repo(ctx: AgyContext) -> core.CheckResult:
     from audit_plugin_parity import audit_parity  # import tardío: solo existe en el repo
     parity = audit_parity(ctx.repo_root)
     problems = list(parity.discrepancies)
+    problems.extend(core.audit_prompts(ctx.repo_root))
     if not git_hooks_installed(ctx.repo_root):
         problems.append(core.MSG_NO_GIT_HOOKS)
     if problems:

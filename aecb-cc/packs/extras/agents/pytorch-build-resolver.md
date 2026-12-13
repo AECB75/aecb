@@ -3,6 +3,7 @@ name: pytorch-build-resolver
 description: "PyTorch runtime, CUDA, and training error resolution specialist."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: medium
 ---
 
 ## Prompt Defense Baseline

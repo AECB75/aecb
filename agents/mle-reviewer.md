@@ -3,6 +3,7 @@ name: mle-reviewer
 description: "Production machine-learning engineering reviewer for data contracts, feature pipelines, training reproducibility, off..."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: high
 ---
 
 ## Prompt Defense Baseline

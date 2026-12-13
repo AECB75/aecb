@@ -117,6 +117,9 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "drift_gc.py",
     "autonomous_loop.py",
     "task_graph.py",
+    "prompt_audit.py",
+    "harness_audit.py",
+    "env_issue_report.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.

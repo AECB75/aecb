@@ -648,6 +648,17 @@ def _audit_scoped_rules(root: Path) -> int:
     return len(issues)
 
 
+def _audit_prompts(root: Path) -> int:
+    try:
+        import prompt_audit  # noqa: PLC0415
+    except ImportError:
+        return 0
+    high = [item for item in prompt_audit.audit_repo(root) if item.severity == prompt_audit.SEV_HIGH]
+    for item in high[:20]:
+        logger.warning("  [PROMPT-AUDIT] %s:%d (%s) - %s", item.path, item.line, item.family, item.message)
+    return len(high)
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent.parent
@@ -700,6 +711,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     # 2.10 Post-mortems sin rellenar (#143): solo aviso
     _audit_postmortems(root)
+
+    # 2.11 Calidad de prompts y skills (RF-05)
+    total_violations += _audit_prompts(root)
 
     # 3. Artefactos muertos
     logger.info("\n=== [3/4] ARTEFACTOS MUERTOS O HUÉRFANOS ===")

@@ -3,6 +3,7 @@ name: security-reviewer
 description: "Read-only security auditor for secrets, injection, SSRF/XSS/CSRF, AuthN/AuthZ, and OWASP Top 10."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: high
 ---
 
 ## Prompt Defense Baseline
@@ -111,9 +112,9 @@ If you find a CRITICAL vulnerability:
 
 ## When to Run
 
-**ALWAYS:** New API endpoints, auth code changes, user input handling, DB query changes, file uploads, payment code, external API integrations, dependency updates.
+**Trigger on:** New API endpoints, auth code changes, user input handling, DB query changes, file uploads, payment code, external API integrations, dependency updates.
 
-**IMMEDIATELY:** Production incidents, dependency CVEs, user security reports, before major releases.
+**Prioritize immediately:** Production incidents, dependency CVEs, user security reports, before major releases.
 
 ## Success Metrics
 
@@ -129,7 +130,7 @@ For detailed vulnerability patterns, code examples, report templates, and PR rev
 
 ---
 
-**Remember**: Security is not optional. One vulnerability can cost users real financial losses. Be thorough, be paranoid, be proactive.
+Security regressions carry real operational and financial impact; report verified attack paths, blast radius, and concrete fixes.
 
 ## Paridad
 

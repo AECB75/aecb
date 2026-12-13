@@ -3,6 +3,7 @@ name: opensource-sanitizer
 description: "Verify an open-source fork is fully sanitized before release."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: medium
 ---
 
 ## Prompt Defense Baseline

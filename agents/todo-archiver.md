@@ -3,6 +3,7 @@ name: todo-archiver
 description: "Archives completed TODO.md items to the done folder and keeps active tasks in the common format."
 model: flash
 tools: Read, Write, Edit, Bash
+effort: low
 ---
 
 # todo-archiver

@@ -76,7 +76,7 @@ def sample_home(tmp_path: Path) -> Path:
     agy1 = home / ".gemini" / "antigravity" / "brain" / "sess-agy-1" / ".system_generated" / "logs" / "transcript.jsonl"
     _write(agy1, json.dumps({"step_index": 0, "content": "x" * 3800}) + "\n")
     agy2 = home / ".gemini" / "antigravity" / "brain" / "sess-agy-2" / ".system_generated" / "logs" / "transcript.jsonl"
-    _write(agy2, json.dumps({"step_index": 0, "content": "y" * 190000}) + "\n")
+    _write(agy2, json.dumps({"step_index": 0, "content": "y" * 500000}) + "\n")
 
     # Claude Code sessions (incluye carpeta con consumer_ref para validar sanitización)
     c1 = home / ".claude" / "projects" / "C--Workspace-projects-aecb" / "claude-sess-1.jsonl"

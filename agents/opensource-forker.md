@@ -3,6 +3,7 @@ name: opensource-forker
 description: "Fork any project for open-sourcing."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: flash
+effort: medium
 ---
 
 ## Prompt Defense Baseline

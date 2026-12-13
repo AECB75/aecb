@@ -114,7 +114,7 @@ jq '.permissions.allow -= ["Bash(git push)"]' ~/.claude/settings.local.json.bak 
 ## Related Skills
 
 - `skill-stocktake` — audits skill *quality*; config-gc audits skill *existence*. Run stocktake on what survives GC.
-- `workspace-surface-audit` — the additive counterpart: recommends what to install. config-gc is the subtractive half of the same lifecycle.
+- `workspace-health-audit` — the additive counterpart: recommends what to install and audits surface inventory. config-gc is the subtractive half of the same lifecycle.
 - `configure-aecb` — after installing skills with it, run config-gc to reconcile overlaps with your pre-existing setup.
 - `agent-self-evaluation` — unified self-improvement engine that produces instinct and memory files this skill later audits.
 - `security-review` — pairs well with the permissions channel.

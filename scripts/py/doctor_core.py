@@ -666,3 +666,16 @@ def validate_scoped_rules(rules_dir: Path) -> List[str]:
     import doctor_checks  # noqa: PLC0415
 
     return doctor_checks.validate_scoped_rules(rules_dir)
+
+
+def audit_prompts(repo_root: Path) -> List[str]:
+    """Audita prompts y skills en ``repo_root`` devolviendo hallazgos HIGH (RF-05)."""
+    try:
+        import prompt_audit  # noqa: PLC0415
+    except ImportError:
+        return []
+    return [
+        f"{item.path}:{item.line}: {item.message}"
+        for item in prompt_audit.audit_repo(repo_root)
+        if item.severity == prompt_audit.SEV_HIGH
+    ]

@@ -22,8 +22,48 @@ from typing import Optional, Sequence
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger: logging.Logger = logging.getLogger("session-token-monitor")
 
+import os as _os
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aecb_config  # noqa: E402
+
 CHARS_PER_TOKEN: float = 3.8
-DEFAULT_THRESHOLD: int = 45_000
+DEFAULT_CONTEXT_WINDOW: int = 200_000
+DEFAULT_WARN_PCT: int = 60
+DEFAULT_THRESHOLD: int = 120_000
+
+
+def _parse_optional_pos(value: Any, default: int, max_val: Optional[int] = None) -> Optional[int]:
+    if value is None:
+        return default
+    if isinstance(value, bool) or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    if parsed <= 0 or (max_val is not None and parsed > max_val):
+        return None
+    return parsed
+
+
+def resolve_threshold(
+    root: Optional[Path] = None,
+    explicit: Optional[int] = None,
+    environ: Optional[Dict[str, str]] = None,
+) -> int:
+    if explicit is not None and explicit > 0:
+        return int(explicit)
+    try:
+        cfg = aecb_config.load(start=root, environ=environ if environ is not None else _os.environ)
+    except Exception:
+        return DEFAULT_THRESHOLD
+    window = _parse_optional_pos(cfg.get("ui.context_window_size"), DEFAULT_CONTEXT_WINDOW)
+    pct = _parse_optional_pos(cfg.get("ui.context_warn_pct"), DEFAULT_WARN_PCT, max_val=100)
+    if window is None or pct is None:
+        return DEFAULT_THRESHOLD
+    calc = (window * pct) // 100
+    return calc if calc > 0 else DEFAULT_THRESHOLD
 KEY_TRANSCRIPT_PATH = "transcript_path"
 KEY_ESTIMATED_TOKENS = "estimated_tokens"
 
@@ -77,11 +117,13 @@ def _extract_step_chars(data: dict) -> int:
 
 def analyze_transcript(
     transcript_path: Optional[Path] = None,
-    threshold: int = DEFAULT_THRESHOLD,
+    threshold: Optional[int] = None,
+    root: Optional[Path] = None,
 ) -> SessionTokenReport:
     """
     Analiza un archivo transcript.jsonl y genera un reporte de telemetría de tokens.
     """
+    effective_threshold = resolve_threshold(root=root, explicit=threshold)
     target = transcript_path or _find_latest_transcript()
     if target is None or not target.is_file():
         return SessionTokenReport(
@@ -89,7 +131,7 @@ def analyze_transcript(
             steps=0,
             total_chars=0,
             estimated_tokens=0,
-            threshold=threshold,
+            threshold=effective_threshold,
             compact_recommended=False,
         )
 
@@ -113,14 +155,14 @@ def analyze_transcript(
         logger.debug("Error leyendo transcript %s: %s", target, err)
 
     estimated_tokens = math.ceil(total_chars / CHARS_PER_TOKEN)
-    compact_recommended = estimated_tokens > threshold
+    compact_recommended = estimated_tokens > effective_threshold
 
     return SessionTokenReport(
         transcript_path=str(target),
         steps=step_count,
         total_chars=total_chars,
         estimated_tokens=estimated_tokens,
-        threshold=threshold,
+        threshold=effective_threshold,
         compact_recommended=compact_recommended,
     )
 
@@ -172,8 +214,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--threshold",
         type=int,
-        default=DEFAULT_THRESHOLD,
-        help=f"Umbral de tokens para recomendar compactación (def: {DEFAULT_THRESHOLD}).",
+        default=None,
+        help=f"Umbral de tokens para recomendar compactación (def: {DEFAULT_THRESHOLD} o ui.context_*).",
+    )
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=None,
+        help="Raíz del repositorio para resolver ui.context_* desde aecb.json.",
     )
     parser.add_argument(
         "--json",
@@ -187,7 +235,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
 
     args = parser.parse_args(argv)
-    report = analyze_transcript(transcript_path=args.transcript, threshold=args.threshold)
+    effective = resolve_threshold(root=args.repo, explicit=args.threshold)
+    report = analyze_transcript(transcript_path=args.transcript, threshold=effective, root=args.repo)
     return _output_report(report, json_output=args.json, alert_only=args.alert_only)
 
 

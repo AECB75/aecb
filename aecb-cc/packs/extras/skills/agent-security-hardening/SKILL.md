@@ -178,8 +178,7 @@ Redact before values enter the logger, tracer, exception, or model context. Add 
 
 ## When NOT to Use
 
-- Use `security-review` for ordinary application authentication, authorization, SQL injection, XSS, CSRF, and API security.
-- Use `security-scan` for repository-wide automated vulnerability scanning.
+- Use `security-review` for ordinary application authentication, authorization, SQL injection, XSS, CSRF, and API security, or `/security-scan` for automated configuration scanning.
 - Use infrastructure-specific guidance for host, container, firewall, or cloud hardening.
 - Do not use this skill for penetration testing, exploit development, or unauthorized access.
 
@@ -187,7 +186,6 @@ Redact before values enter the logger, tracer, exception, or model context. Add 
 
 - `agent-harness-construction`
 - `security-review`
-- `security-scan`
 
 ## Paridad
 

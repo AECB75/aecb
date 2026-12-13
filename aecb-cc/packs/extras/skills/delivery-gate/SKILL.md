@@ -49,12 +49,7 @@ Over many sessions of "ship and forget," the human hasn't grown. This hook enfor
 
 ## Install
 
-From the AECB repository root:
-
-```bash
-mkdir -p ~/.claude/scripts
-cp skills/delivery-gate/hooks/quality-gate.py ~/.claude/scripts/
-```
+From the AECB plugin root (uses bundled `skills/delivery-gate/hooks/quality-gate.py`):
 
 Add to `~/.claude/settings.json`:
 
@@ -64,7 +59,7 @@ Add to `~/.claude/settings.json`:
     "Stop": [{
       "hooks": [{
         "type": "command",
-        "command": "python3 ~/.claude/scripts/quality-gate.py",
+        "command": "python3 \"${AECB_PLUGIN_ROOT}/skills/delivery-gate/hooks/quality-gate.py\"",
         "timeout": 5000
       }]
     }]

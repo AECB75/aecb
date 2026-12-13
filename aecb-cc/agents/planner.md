@@ -3,6 +3,7 @@ name: planner
 description: "Read-only implementation planner producing phased requirements, risks, and TDD steps."
 tools: Read, Grep, Glob
 model: inherit
+effort: high
 ---
 
 ## Cuándo usarlo

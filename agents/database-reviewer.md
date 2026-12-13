@@ -3,6 +3,7 @@ name: database-reviewer
 description: "Read-only PostgreSQL reviewer for SQL parameterization, JSONB indexing, pooling, and migrations."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: high
 ---
 
 ## Prompt Defense Baseline

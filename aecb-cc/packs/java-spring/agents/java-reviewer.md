@@ -3,6 +3,7 @@ name: java-reviewer
 description: "Read-only Java 25 & Spring Boot 4 reviewer enforcing records, immutability, DI, and security."
 tools: Read, Grep, Glob, Bash
 model: flash
+effort: medium
 ---
 
 ## Cuándo usarlo
@@ -96,7 +97,7 @@ If any CRITICAL security issue is found, stop and escalate to `security-reviewer
   - **[SPRING]**: `@Autowired` on fields is a code smell — constructor injection is required
   - **[QUARKUS]**: Bare field references expecting CDI — must use `@Inject` or constructor injection
 - **[QUARKUS] `@Singleton` vs `@ApplicationScoped`**: `@Singleton` beans are not proxied and break lazy initialization and interception — prefer `@ApplicationScoped` unless explicitly needed
-- **Business logic in controllers/resources**: Must delegate to the service layer immediately
+- **Business logic in controllers/resources**: Move business logic out of controllers/resources into the service layer
 - **`@Transactional` on wrong layer**: Must be on service layer, not controller/resource or repository
   - **[SPRING]**: Missing `@Transactional(readOnly = true)` on read-only service methods
   - **[QUARKUS]**: Missing `@Transactional` on mutating Panache calls — active-record `persist()`, `delete()`, `update()` outside a transactional context will fail

@@ -388,12 +388,23 @@ Recommended: Opus 5 for blueprint planning, Sonnet 5 for phase execution.
 
 ---
 
+## Cross-Skill Rule Distillation & Prompt Auditing
+
+Consolidated from legacy `rules-distill`: periodically extract recurring principles from skills/commands into global or path-scoped rules while pruning redundant boosters and stale references:
+
+1. **Inventory & Static Audit**: Run `python3 scripts/py/prompt_audit.py --check` and `python3 scripts/py/workspace_audit.py` to detect instruction boosters, obsolete reasoning scaffolds, broken script/command references, and rule contradictions.
+2. **Candidate Clustering**: Group principles repeated across 2+ domain skills (e.g., error-handling contracts, security invariants, validation boundaries) and inspect `.agents/env-issues.jsonl` (`env_issue_report.py list`) for recurring operational pitfalls.
+3. **Rule Synthesis**: Promote cross-cutting principles into concise entries in `rules/` (or path-scoped `.claude/rules/*.md` with valid `paths:` frontmatter), replacing duplicate explanations in individual skills with short cross-references.
+4. **Verify Size & Parity**: Re-run `python3 scripts/py/prompt_audit.py --check`, `python3 scripts/py/workspace_audit.py`, and `python3 scripts/py/sync_harness.py --check --repo-root .` to confirm clean budgets and zero broken links.
+
+---
+
 ## Related Components
 
 | Component | When to Reference |
 |-----------|------------------|
 | `configure-aecb` | User hasn't set up AECB yet |
-| `skill-stocktake` | Audit which components are installed (use instead of hardcoded catalog) |
+| `workspace-health-audit` | Audit installed skills, MCPs, and rule budgets |
 | `search-first` | Research phase in optimized prompts |
 | `blueprint` | EPIC-scope optimized prompts (invoke as skill, not command) |
 | `strategic-compact` | Long session context management |

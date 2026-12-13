@@ -19,9 +19,8 @@ Auditoría integral en **modo solo lectura**, agnóstica de stack y de coste `$0
 
 | Skill | Cuándo delegar o complementar |
 | --- | --- |
-| `workspace-health-audit` | Higiene puntual de `.agents/` y limpieza (`--clean --optimize`) |
+| `workspace-health-audit` | Higiene de `.agents/`, inventario de capacidades/MCPs/`.env*` y limpieza |
 | `production-audit` | Veredicto de salida a producción (`0-100`, pagos, auth, rollback) |
-| `workspace-surface-audit` | Inventario de capacidades locales, MCPs, `.env*` y conectores |
 | `agent-architecture-audit` | Depuración de regresión en sistemas LLM/agentes de 12 capas |
 | `repo-scan` | Clasificación de código C++/móvil embebido de terceros |
 

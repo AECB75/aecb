@@ -187,7 +187,7 @@ export default defineConfig(({ mode }) => {
 
 Any variable prefixed with `VITE_` is **statically inlined into the client bundle at build time**. Minification, base64 encoding, and disabling source maps do NOT hide it. A determined attacker can extract any `VITE_` var from the shipped JavaScript.
 
-**Rule:** Only public values (API URLs, feature flags, public keys) go in `VITE_` vars. Secrets (API tokens, database URLs, private keys) MUST live server-side behind an API or serverless function.
+**Rule:** Only public values (API URLs, feature flags, public keys) go in `VITE_` vars. Secrets (API tokens, database URLs, private keys) must live server-side behind an API or serverless function.
 
 #### The `loadEnv('')` Trap
 
@@ -312,7 +312,7 @@ When `vite dev` feels slow, start with `vite --profile`, interact with the app, 
 When publishing an npm package, use `build.lib`. Two footguns matter more than config detail:
 
 1. **Types are not emitted** — add `vite-plugin-dts` or run `tsc --emitDeclarationOnly` separately.
-2. **Peer dependencies MUST be externalized** — unlisted peers get bundled into your library, causing duplicate-runtime errors in consumers.
+2. **Peer dependencies must be externalized** — unlisted peers get bundled into your library, causing duplicate-runtime errors in consumers.
 
 ```typescript
 // vite.config.ts

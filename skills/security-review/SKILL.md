@@ -521,7 +521,7 @@ test('enforces rate limits', async () => {
 
 ## Pre-Deployment Security Checklist
 
-Before ANY production deployment:
+Before any production deployment:
 
 - [ ] **Secrets**: No hardcoded secrets, all in env vars
 - [ ] **Input Validation**: All user inputs validated
@@ -540,6 +540,18 @@ Before ANY production deployment:
 - [ ] **CORS**: Properly configured
 - [ ] **File Uploads**: Validated (size, type)
 - [ ] **Wallet Signatures**: Verified (if blockchain)
+
+## Agent Configuration & Surface Security Scanning
+
+When auditing `.claude/` or `.gemini/` agent harnesses, MCP configurations, hooks, and permissions (formerly covered by `security-scan` / `/security-scan`):
+
+1. **Scope Targets**: Inspect `CLAUDE.md`, `AGENTS.md`, `hooks.json`, `settings.json`, `.mcp.json`, skills, and agent prompts without exposing real credentials.
+2. **Audit Categories & Severity Scale**:
+   - **Secrets Exposure** (`CRITICAL`): Hardcoded API keys, tokens, or credentials in configs, MCP env blocks, or prompts.
+   - **Permission & Guard Hygiene** (`HIGH` / `CRITICAL`): Overly broad allow-lists, fail-open critical `PreToolUse` guards lacking `onFailure: "block"` / `--fail-closed-guards`, or unsafe hook command interpolation.
+   - **MCP & Supply-Chain Risk** (`HIGH` / `MEDIUM`): Unpinned third-party servers, suspicious remote URLs, or missing allowlists/checksum verification.
+   - **Prompt Injection & Hygiene** (`MEDIUM` / `LOW`): Unsanitized external inputs, shadow overrides, or obsolete permissions.
+3. **Deterministic Local Checks**: Pair AgentShield (`npx ecc-agentshield scan`) with repository gates (`python3 scripts/py/security_audit.py` and `python3 scripts/py/harness_audit.py --check`), then report concrete file/line findings with severity ratings and safe remediation patches (`--fix` only when explicitly verified).
 
 ## Resources
 

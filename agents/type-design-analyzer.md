@@ -3,6 +3,7 @@ name: type-design-analyzer
 description: "Analyze type design for encapsulation, invariant expression, usefulness, and enforcement."
 model: flash
 tools: Read, Grep, Glob
+effort: medium
 ---
 
 ## Prompt Defense Baseline

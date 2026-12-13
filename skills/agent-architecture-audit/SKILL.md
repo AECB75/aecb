@@ -16,7 +16,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 
 ## When to Activate
 
-**MANDATORY for:**
+**Use when:**
 
 - Releasing any agent or LLM-powered application to production
 - Shipping features with tool calling, memory, or multi-step workflows

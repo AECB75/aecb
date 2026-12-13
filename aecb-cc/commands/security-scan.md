@@ -1,5 +1,5 @@
 ---
-description: Run AgentShield against agent, hook, MCP, permission and secret surfaces. In conversation, prefer the security-scan skill.
+description: Run AgentShield against agent, hook, MCP, permission and secret surfaces. In conversation, prefer the security-review skill.
 agent: aecb:security-reviewer
 subtask: true
 ---
@@ -10,7 +10,7 @@ Run AgentShield against the current project or a target path, then turn the find
 
 ## Cuándo usarlo
 
-Run AgentShield against agent, hook, MCP, permission and secret surfaces. In conversation, prefer the security-scan skill.
+Run AgentShield against agent, hook, MCP, permission and secret surfaces. In conversation, prefer the security-review skill.
 
 ## Qué hacer
 
@@ -89,7 +89,7 @@ Use AgentShield in GitHub Actions for enforced gates:
 
 ## Links
 
-- Skill: `skills/security-scan/SKILL.md`
+- Skill: `skills/security-review/SKILL.md`
 - Agent: `agents/security-reviewer.md`
 - Scanner: <https://github.com/affaan-m/agentshield>
 
@@ -102,4 +102,4 @@ $ARGUMENTS:
 
 ## Paridad
 
-Antigravity: skill `security-scan` de `aecb`, con el mismo flujo.
+Antigravity: skill `security-review` de `aecb`, con el mismo flujo.

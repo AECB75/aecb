@@ -3,6 +3,7 @@ name: network-config-reviewer
 description: "Read-only auditor for router, OpenVPN, CoreDNS, Apache, and firewall configurations."
 tools: Read, Grep
 model: flash
+effort: medium
 ---
 
 ## Cuándo usarlo

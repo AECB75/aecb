@@ -65,7 +65,7 @@ case "$PHASE" in
     AGENTS=(planner.md architect.md tdd-guide.md code-reviewer.md security-reviewer.md build-error-resolver.md silent-failure-hunter.md refactor-cleaner.md doc-updater.md todo-archiver.md sync-aligner.md lifecycle-coordinator.md)
     ;;
   network-infra)
-    SKILLS=(docker-patterns deployment-patterns kubernetes-patterns network-config-validation network-interface-health security-scan safety-guard sre-reliability)
+    SKILLS=(docker-patterns deployment-patterns kubernetes-patterns network-config-validation network-interface-health safety-guard sre-reliability)
     AGENTS=(network-architect.md network-config-reviewer.md network-troubleshooter.md)
     ;;
   java-spring)

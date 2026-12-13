@@ -4,7 +4,7 @@ The Angular CLI (`ng`) is the primary tool for managing an Angular workspace. Al
 
 ## 1. Managing Dependencies
 
-**ALWAYS use `ng add` for Angular libraries** instead of `npm install`. `ng add` installs the package AND runs initialization schematics (e.g., configuring `angular.json`, updating root providers).
+**Always use `ng add` for Angular libraries** instead of `npm install`. `ng add` installs the package AND runs initialization schematics (e.g., configuring `angular.json`, updating root providers).
 
 ```bash
 ng add @angular/material
