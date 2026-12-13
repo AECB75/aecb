@@ -1,6 +1,7 @@
 ---
 name: git-workflow
 description: "Manage trunk-based branches, rebases, PR hygiene, and release tags."
+disable-model-invocation: true
 ---
 
 # Git Workflow Patterns

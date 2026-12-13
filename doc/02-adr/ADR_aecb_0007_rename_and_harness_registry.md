@@ -27,9 +27,9 @@ lo genérico con lo propio de Antigravity en la raíz.
    [`audit_plugin_parity.py`](../../scripts/py/audit_plugin_parity.py) valida el registro.
 4. **Un solo doctor** [`/aecb-doctor`](../04-operations/runbooks/MANUAL_aecb_doctor.md) con `--harness <id>|all`
    sobre implementaciones `doctor_<id>.py` y el catálogo común `DOC-01..19`.
-5. **Migración que avisa antes de actuar**: [`aecb_migrate.py`](../../scripts/py/aecb_migrate.py) enseña el plan y
-   pide confirmación (sin terminal no toca nada). La llaman `install.ps1`/`install.sh`, `aecb-sync --repo` y
-   `DOC-19 --fix`. Es el único fichero que nombra al proyecto anterior; la auditoría de paridad falla si otro lo hace.
+5. **Migración que avisa antes de actuar**: `aecb_migrate.py` (retirado el 2026-12-13 en `#236`) enseñaba el plan y
+   pedía confirmación (sin terminal no tocaba nada). La llamaban `install.ps1`/`install.sh`, `aecb-sync --repo` y
+   `DOC-19 --fix`. Era el único fichero que nombraba al proyecto anterior; la auditoría de paridad fallaba si otro lo hacía.
 6. Versión mayor **`6.0.0`** en todos los manifiestos.
 
 ## Consequences

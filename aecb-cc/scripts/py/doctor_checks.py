@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -207,3 +208,165 @@ def run_doctor_main(
         print(f"[aecb-doctor] Error interno: {exc}", file=sys.stderr)
         return core.EXIT_INTERNAL
     return core.finish(report, parsed)
+
+
+_ERR_UNCLOSED_QUOTES = "comillas sin cerrar en 'paths:'"
+_ERR_EMPTY_PATH_ITEM = "elemento vacío en 'paths:'"
+_ERR_YAML_MALFORMED = "frontmatter YAML malformado"
+_ERR_TAB_INDENT = "indentación con tabulador en frontmatter YAML"
+
+
+def _strip_yaml_quotes(raw: str) -> Optional[str]:
+    val = raw.strip()
+    if not val:
+        return ""
+    if val[0] in ("'", '"'):
+        if len(val) < 2 or val[-1] != val[0]:
+            return None
+        return val[1:-1].strip()
+    clean = val.split("#", 1)[0].strip()
+    if "'" in clean or '"' in clean:
+        return None
+    return "" if clean.lower() in ("null", "~") else clean
+
+
+def _split_yaml_inline_items(inner: str) -> Optional[List[str]]:
+    items: List[str] = []
+    buf: List[str] = []
+    quote: Optional[str] = None
+    braces = 0
+    for ch in inner:
+        if quote:
+            if ch == quote:
+                quote = None
+            buf.append(ch)
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch == "{":
+            braces += 1
+        elif ch == "}":
+            braces -= 1
+        elif ch == "," and braces == 0:
+            items.append("".join(buf))
+            buf.clear()
+            continue
+        buf.append(ch)
+    if quote is not None or braces != 0:
+        return None
+    items.append("".join(buf))
+    return items
+
+
+def _parse_inline_paths(raw: str) -> Tuple[Optional[List[str]], Optional[str]]:
+    trimmed = raw.strip()
+    if not trimmed.startswith("["):
+        return None, "'paths:' debe ser una lista YAML de globs"
+    if not trimmed.endswith("]"):
+        return None, "lista inline 'paths:' sin cierre ']'"
+    inner = trimmed[1:-1].strip()
+    if not inner:
+        return [], None
+    tokens = _split_yaml_inline_items(inner)
+    if tokens is None:
+        return None, _ERR_YAML_MALFORMED
+    parsed: List[str] = []
+    for tok in tokens:
+        cleaned = _strip_yaml_quotes(tok)
+        if cleaned is None:
+            return None, _ERR_UNCLOSED_QUOTES
+        if not cleaned:
+            return None, _ERR_EMPTY_PATH_ITEM
+        parsed.append(cleaned)
+    return parsed, None
+
+
+def _parse_block_paths(lines: Sequence[str], start_idx: int) -> Tuple[Optional[List[str]], Optional[str]]:
+    items: List[str] = []
+    for raw_line in lines[start_idx + 1:]:
+        line = raw_line.rstrip("\r")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line.startswith("\t"):
+            return None, _ERR_TAB_INDENT
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.strip()
+        if indent == 0 and not stripped.startswith("-"):
+            break
+        if not stripped.startswith("-"):
+            return None, f"línea inválida en lista 'paths:': '{stripped[:40]}'"
+        after = stripped[1:]
+        if after and not after[0].isspace():
+            return None, f"falta espacio tras '-' en 'paths:': '{stripped[:40]}'"
+        cleaned = _strip_yaml_quotes(after)
+        if cleaned is None:
+            return None, _ERR_UNCLOSED_QUOTES
+        if not cleaned:
+            return None, _ERR_EMPTY_PATH_ITEM
+        items.append(cleaned)
+    return items, None
+
+
+def _strip_inline_comment(raw: str) -> str:
+    quote: Optional[str] = None
+    for idx, ch in enumerate(raw):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "#" and (idx == 0 or raw[idx - 1].isspace()):
+            return raw[:idx].strip()
+    return raw.strip()
+
+
+def _validate_frontmatter_syntax(lines: Sequence[str]) -> Optional[str]:
+    for raw_line in lines:
+        line = raw_line.rstrip("\r")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line.startswith("\t"):
+            return _ERR_TAB_INDENT
+        if line[0] not in (" ", "-") and ":" not in line:
+            return _ERR_YAML_MALFORMED
+    return None
+
+
+def _validate_scoped_rule_file(path: Path, rel: str) -> List[str]:
+    text = core.read_text(path)
+    if not text.strip():
+        return [f"'{rel}': el fichero de regla está vacío."]
+    first = text.splitlines()[0].strip()
+    if first != "---":
+        return []
+    match = core.FRONTMATTER_REGEX.match(text)
+    if not match:
+        return [f"'{rel}': frontmatter YAML sin cierre '---'."]
+    lines = match.group(1).splitlines()
+    syntax_err = _validate_frontmatter_syntax(lines)
+    if syntax_err:
+        return [f"'{rel}': {syntax_err}."]
+    paths_idx = next((i for i, ln in enumerate(lines) if re.match(r"^paths\s*:", ln)), None)
+    if paths_idx is None:
+        if any(re.match(r"^\s+paths\s*:", ln) for ln in lines):
+            return [f"'{rel}': clave 'paths:' debe ir en el nivel raíz del frontmatter."]
+        return []
+    after_colon = _strip_inline_comment(lines[paths_idx].split(":", 1)[1])
+    items, err = _parse_inline_paths(after_colon) if after_colon else _parse_block_paths(lines, paths_idx)
+    if err:
+        return [f"'{rel}': {err}."]
+    if not items:
+        return [f"'{rel}': 'paths:' debe contener una lista no vacía de globs."]
+    return []
+
+
+def validate_scoped_rules(rules_dir: Path) -> List[str]:
+    """Valida reglas Markdown en ``rules_dir`` que declaran frontmatter ``paths:``."""
+    if not rules_dir.is_dir():
+        return []
+    problems: List[str] = []
+    for rule_file in sorted(rules_dir.rglob("*.md")):
+        rel = rule_file.relative_to(rules_dir).as_posix()
+        problems.extend(_validate_scoped_rule_file(rule_file, rel))
+    return problems
+

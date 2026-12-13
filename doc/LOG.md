@@ -87,7 +87,7 @@
 ## 2026-12-03: 6.0.0 Rename a `aecb`, registro `harnesses.json` y migración sin legado (#163, #164)
 
 1. **Arquitectura `aecb` 6.0.0** ([ADR-0007](02-adr/ADR_aecb_0007_rename_and_harness_registry.md)): raíz genérica no instalable, registro [`harnesses.json`](../harnesses.json) validado por [`harness_registry.py`](../scripts/py/harness_registry.py) y espejado con [`sync_harness.py`](../scripts/py/sync_harness.py).
-2. **Doctor único y migración**: `/aecb-doctor --harness agy|claude|all` con `DOC-19` y [`aecb_migrate.py`](../scripts/py/aecb_migrate.py) (`M-1..M-7`, plan con confirmación). Versión `6.0.0` alineada en todos los manifiestos.
+2. **Doctor único y migración**: `/aecb-doctor --harness agy|claude|all` con `DOC-19` y `aecb_migrate.py` (`M-1..M-7`, plan con confirmación; retirados en `#236`). Versión `6.0.0` alineada en todos los manifiestos.
 
 ---
 

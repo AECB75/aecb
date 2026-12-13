@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards worktree,private,manifest --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -66,7 +66,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -76,7 +76,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -86,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -96,7 +96,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private --fail-closed-guards all",
             "timeout": 5
           }
         ]
@@ -106,7 +106,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format agy --agent agy --guards private --fail-closed-guards all",
             "timeout": 5
           }
         ]

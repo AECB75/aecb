@@ -54,8 +54,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "P=$(command -v python || command -v python3); \"$P\" \"${CLAUDE_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format claude --agent claude",
-            "timeout": 5
+            "command": "P=$(command -v python || command -v python3); \"$P\" \"${CLAUDE_PLUGIN_ROOT}/scripts/py/hook_pretool.py\" --format claude --agent claude --fail-closed-guards all",
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       }
@@ -98,7 +99,8 @@
           {
             "type": "command",
             "command": "P=$(command -v python || command -v python3); \"$P\" \"${CLAUDE_PLUGIN_ROOT}/scripts/py/session_gate.py\" --hook --format claude",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       }

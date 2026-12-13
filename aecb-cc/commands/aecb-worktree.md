@@ -1,5 +1,6 @@
 ---
 description: Claude's fixed git worktree (<repo>-claude) - status, init and recycle after the PR is merged.
+disable-model-invocation: true
 ---
 
 # aecb-worktree

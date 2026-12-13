@@ -38,8 +38,8 @@ Opción **C**, que toma lo mejor de A y B:
    `mcp_proxy.registry` o existe `<AECB_ENV_DIR>/aecb/mcp-registry.json`. La capa de proyecto nunca lo activa.
 5. **Dos transportes, un servidor**: `stdio` en local y HTTP *stateless* (`llm.server.transport=http`) como conector
    remoto, con Bearer obligatorio, `127.0.0.1` por defecto y sin `paths`.
-6. **Renombrado completo** del conector anterior a `llm` (`AECB_LLM_*`, `.git/llm/`, `llm.*`), con migración que avisa
-   antes de actuar y se puede deshacer ([`aecb_migrate_llm.py`](../../scripts/py/aecb_migrate_llm.py), `--restore`).
+6. **Renombrado completo** del conector anterior a `llm` (`AECB_LLM_*`, `.git/llm/`, `llm.*`), con migración que avisaba
+   antes de actuar y se podía deshacer (`aecb_migrate_llm.py`, `--restore`, retirado en `#236`).
 7. **Señales para crecer**, medidas con `aecb_llm.py usage` (`top5_hit_rate`, `searches_per_call`):
    - Activar el proxy con el primer MCP sensible, con varios usuarios o con un harness sin carga bajo demanda.
    - BM25 hasta ~30 herramientas en el catálogo; búsqueda híbrida solo si `top5_hit_rate` cae. Sin RAG antes.

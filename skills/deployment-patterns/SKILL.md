@@ -1,6 +1,7 @@
 ---
 name: deployment-patterns
 description: "Zero-downtime deployment, health checks, rollback, and CI/CD release pipelines. Not for local dev scripting."
+disable-model-invocation: true
 metadata:
   origin: AECB
 ---

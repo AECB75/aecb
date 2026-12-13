@@ -101,9 +101,18 @@ case "${TARGET}" in
     fi
     if [ -n "${DESTINATION}" ]; then
       echo "[+] Copying project template (CLAUDE.md + .claude/) to: ${DESTINATION}"
-      mkdir -p "${DESTINATION}"
+      mkdir -p "${DESTINATION}/.claude"
       cp -f "${SOURCE_DIR}/project-template/CLAUDE.md" "${DESTINATION}/"
-      cp -rf "${SOURCE_DIR}/project-template/.claude" "${DESTINATION}/"
+      while IFS= read -r -d '' src_file; do
+        rel="${src_file#"${SOURCE_DIR}/project-template/.claude/"}"
+        dst_file="${DESTINATION}/.claude/${rel}"
+        if [ "${rel}" = "settings.json" ] && [ -e "${dst_file}" ]; then
+          echo "[i] Preserving existing ${dst_file}"
+          continue
+        fi
+        mkdir -p "$(dirname "${dst_file}")"
+        cp -f "${src_file}" "${dst_file}"
+      done < <(find "${SOURCE_DIR}/project-template/.claude" -type f -print0)
     fi
     echo "[OK] aecb-cc (Claude Code) ready."
     ;;

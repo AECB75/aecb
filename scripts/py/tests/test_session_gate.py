@@ -74,19 +74,84 @@ def test_hook_blocks_once_and_avoids_infinite_loop_on_stop_hook_active(tmp_path:
     _seed_pending_feature(root)
     monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
 
-    # 1. Primer Stop -> bloquea devolviendo JSON {"decision": "block", "reason": ...}
+    # 1. Primer Stop en formato agy -> bloquea devolviendo JSON {"decision": "block", "reason": ...} + exit 0
     payload1 = json.dumps({"cwd": str(root), "stop_hook_active": False})
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload1))
-    assert sg.main(["--hook", "--format", "claude"]) == 0
+    assert sg.main(["--hook", "--format", "agy"]) == 0
     out1 = json.loads(capsys.readouterr().out)
     assert out1["decision"] == "block" and "F-01" in out1["reason"]
 
-    # 2. Reintento con stop_hook_active=True -> no vuelve a bloquear en bucle
+    # 2. Reintento con stop_hook_active=True -> degrada a warn (stderr + exit 0, sin JSON block)
     payload2 = json.dumps({"cwd": str(root), "stop_hook_active": True})
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload2))
     assert sg.main(["--hook", "--format", "agy"]) == 0
-    out2 = capsys.readouterr().out
-    assert '"block"' not in out2
+    captured2 = capsys.readouterr()
+    assert '"block"' not in captured2.out
+    assert "F-01" in captured2.err
+
+
+def test_resolve_stop_block_cap_defaults_and_validation() -> None:
+    assert sg.resolve_stop_block_cap({}) == 8
+    assert sg.resolve_stop_block_cap({sg.ENV_STOP_BLOCK_CAP: ""}) == 8
+    assert sg.resolve_stop_block_cap({sg.ENV_STOP_BLOCK_CAP: "0"}) == 8
+    assert sg.resolve_stop_block_cap({sg.ENV_STOP_BLOCK_CAP: "-3"}) == 8
+    assert sg.resolve_stop_block_cap({sg.ENV_STOP_BLOCK_CAP: "no-num"}) == 8
+    assert sg.resolve_stop_block_cap({sg.ENV_STOP_BLOCK_CAP: "2"}) == 2
+    assert sg.resolve_stop_block_cap({sg.ENV_STOP_BLOCK_CAP: "12"}) == 12
+
+
+def test_claude_hook_exits_2_until_default_cap_and_resets_on_allow(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = _git_repo(tmp_path)
+    fl_path = _seed_pending_feature(root)
+    monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
+    monkeypatch.delenv(sg.ENV_STOP_BLOCK_CAP, raising=False)
+    count_file = root / sg.STOP_COUNT_REL
+
+    for attempt in range(1, sg.DEFAULT_STOP_BLOCK_CAP + 1):
+        payload = json.dumps({"cwd": str(root), "stop_hook_active": attempt > 1})
+        monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload))
+        assert sg.main(["--hook", "--format", "claude"]) == 2
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "F-01" in captured.err
+        assert count_file.read_text(encoding="utf-8").strip() == str(attempt)
+
+    # Al alcanzar el cap (8), con stop_hook_active=True degrada a warn (stderr + exit 0)
+    payload_cap = json.dumps({"cwd": str(root), "stop_hook_active": True})
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_cap))
+    assert sg.main(["--hook", "--format", "claude"]) == 0
+    captured_cap = capsys.readouterr()
+    assert captured_cap.out == ""
+    assert "F-01" in captured_cap.err
+
+    # Al pasar verify -> allow y reinicia .stop_block_count a 0
+    assert fl.verify_feature(fl_path, "F-01", root).passed is True
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_cap))
+    assert sg.main(["--hook", "--format", "claude"]) == 0
+    assert count_file.read_text(encoding="utf-8").strip() == "0"
+
+
+def test_claude_hook_custom_cap_2_and_invalid_cap_fallback(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = _git_repo(tmp_path)
+    _seed_pending_feature(root)
+    monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
+    monkeypatch.setenv(sg.ENV_STOP_BLOCK_CAP, "2")
+
+    for active in (False, True):
+        monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"cwd": str(root), "stop_hook_active": active})))
+        assert sg.main(["--hook", "--format", "claude"]) == 2
+        assert "F-01" in capsys.readouterr().err
+
+    # 3er intento con cap=2 -> exit 0 (warn)
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"cwd": str(root), "stop_hook_active": True})))
+    assert sg.main(["--hook", "--format", "claude"]) == 0
+    assert "F-01" in capsys.readouterr().err
+
+    # Valor inválido en ENV cae de forma segura a 8 (bloqueo #3 vuelve a salir con 2)
+    monkeypatch.setenv(sg.ENV_STOP_BLOCK_CAP, "invalid")
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"cwd": str(root), "stop_hook_active": True})))
+    assert sg.main(["--hook", "--format", "claude"]) == 2
+    assert "F-01" in capsys.readouterr().err
 
 
 def test_corrupt_feature_list_and_cli_handoff(tmp_path: Path) -> None:

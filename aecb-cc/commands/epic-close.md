@@ -1,5 +1,6 @@
 ---
 description: Close an epic in the shared backlog once all its tasks are done.
+disable-model-invocation: true
 ---
 
 # epic-close
