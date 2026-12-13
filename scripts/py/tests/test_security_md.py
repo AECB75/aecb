@@ -165,12 +165,12 @@ def test_missing_exceptions_file_fails(tmp_path: Path) -> None:
 
 
 def _tf(root: Path) -> None:
-    tf = root / "cluster" / "tofu" / "main.tf"
+    tf = root / "platform" / "tofu" / "main.tf"
     tf.parent.mkdir(parents=True)
     tf.write_text('"traefik.http.routers.api.rule" = "x"\n"traefik.http.routers.nuevo.rule" = "y"\n', encoding="utf-8")
 
 
-COVERAGE = {"glob": "cluster/tofu/**/*.tf", "pattern": r"traefik\.http\.routers\.([A-Za-z0-9_-]+)\.rule"}
+COVERAGE = {"glob": "platform/tofu/**/*.tf", "pattern": r"traefik\.http\.routers\.([A-Za-z0-9_-]+)\.rule"}
 
 
 def test_coverage_warns_on_undeclared_router(tmp_path: Path) -> None:

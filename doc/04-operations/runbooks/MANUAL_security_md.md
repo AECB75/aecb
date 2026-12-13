@@ -69,7 +69,7 @@ En un repo consumidor, usa el script del plugin (`<PLUGIN>/scripts/py/security_m
   "risks": ["..."],
   "issues": [459],
   "controls": ["..."],
-  "coverage": [{"glob": "cluster/tofu/**/*.tf", "pattern": "traefik\\.http\\.routers\\.([A-Za-z0-9_-]+)\\.rule", "level": "warn"}],
+  "coverage": [{"glob": "platform/tofu/**/*.tf", "pattern": "traefik\\.http\\.routers\\.([A-Za-z0-9_-]+)\\.rule", "level": "warn"}],
   "coverage_ignore": []
 }
 ```

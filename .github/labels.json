@@ -46,7 +46,7 @@
     "AECB75/home-lab": {
       "areas": [
         {"name": "area:citadel", "description": "Subproyecto services/citadel"},
-        {"name": "area:cluster", "description": "Subproyecto cluster"},
+        {"name": "area:platform", "description": "Subproyecto platform (antes cluster)"},
         {"name": "area:core", "description": "Subproyecto home-lab-core"},
         {"name": "area:doc-viewer", "description": "Subproyecto app/doc-viewer"},
         {"name": "area:docs", "description": "Documentación y gobernanza v2"},
