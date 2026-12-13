@@ -1,0 +1,58 @@
+<!-- security-md: v1 · revisado: {{reviewed}} · generado por security_md.py desde .governance/security-surface.json: no editar a mano -->
+
+# Política de seguridad de `{{project}}`
+
+## 1. Alcance
+
+Cubre:
+
+{{scope_in}}
+
+No cubre:
+
+{{scope_out}}
+
+## 2. Versiones soportadas
+
+{{supported}}
+
+## 3. Cómo reportar una vulnerabilidad
+
+{{channel}}
+
+Incluye el componente, la ruta o el fichero, los pasos para reproducirlo y el impacto que esperas.
+
+**No incluyas** secretos, tokens, contraseñas, dominios o IPs reales, ni datos personales. Si la prueba los necesita, descríbelos («un JWT válido de un usuario sin rol») en lugar de pegarlos.
+
+## 4. Qué esperar
+
+| Severidad (CVSS 4.0) | Acuse | Corrección o mitigación |
+| :--- | :--- | :--- |
+| Crítica | 72 h | 7 días |
+| Alta | 72 h | 30 días |
+| Media | 72 h | 90 días |
+| Baja | 72 h | Backlog |
+
+Los plazos son orientativos: el proyecto lo mantiene una sola persona. Cada hallazgo confirmado se clasifica con OWASP Top 10:2025 y CWE y se registra en `SECURITY_BACKLOG.md`. La corrección se publica antes que los detalles.
+
+## 5. Superficie expuesta
+
+{{surface}}
+
+## 6. Secretos
+
+{{secrets}}
+
+Si un secreto se filtra: rótalo primero, revoca las sesiones o tokens que firmaba, y después abre el reporte por el canal de la sección 3 sin incluir su valor.
+
+## 7. Riesgos aceptados y hallazgos abiertos
+
+{{risks}}
+
+## 8. Controles automáticos
+
+- Hooks de aecb en cada sesión de agente: guardia de cadena de suministro y comandos peligrosos (`PreToolUse`).
+- `security_audit.py`, `supply_chain_audit.py` y `sast_adapters.py` (pasos de `ci_local`).
+- `security_governance.py`: política `.governance/aecb-security.json` y `EXCEPTIONS.md` (DOC-18).
+- `security_md.py check`: este fichero existe, coincide con su manifiesto, no filtra datos y está revisado (DOC-21).
+{{controls}}

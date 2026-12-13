@@ -2,7 +2,7 @@
 """
 Núcleo común de los doctors de aecb (doctor_core.py).
 
-Define el catálogo único de checks DOC-01..DOC-20 (DOC-19 retirado) que comparten
+Define el catálogo único de checks DOC-01..DOC-21 (DOC-19 retirado) que comparten
 /aecb-doctor (Antigravity) y /aecb-doctor (Claude Code), el modelo de
 resultados, el runner con límite de tiempo por check, la salida humana y
 JSON, los códigos de salida y el plan de arreglos (--fix) con confirmación.
@@ -101,6 +101,7 @@ DOC_CATALOG: Tuple[CheckSpec, ...] = (
     CheckSpec("DOC-17", "Configuración externa", SCOPE_PROJECT),
     CheckSpec("DOC-18", "Política de seguridad", SCOPE_PROJECT),
     CheckSpec("DOC-20", "Addons opcionales (aecb-*)", SCOPE_PROJECT),
+    CheckSpec("DOC-21", "SECURITY.md del repo", SCOPE_PROJECT),
 )
 CATALOG_IDS: Tuple[str, ...] = tuple(spec.check_id for spec in DOC_CATALOG)
 _CATALOG_BY_ID: Dict[str, CheckSpec] = {spec.check_id: spec for spec in DOC_CATALOG}

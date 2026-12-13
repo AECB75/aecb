@@ -50,4 +50,4 @@ Tras instalar o actualizar el plugin, o cuando un hook, comando o skill no hace 
 
 ## Paridad
 
-Antigravity: skill `aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01` a `DOC-18` (`doctor_core.py`).
+Antigravity: skill `aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01` a `DOC-21` (`doctor_core.py`; `DOC-19` retirado).

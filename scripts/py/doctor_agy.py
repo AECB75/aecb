@@ -3,7 +3,7 @@
 /aecb-doctor: diagnóstico de la instalación de aecb en Google Antigravity / Gemini (aecb_doctor.py).
 
 Revisa el plugin global (~/.gemini/config/plugins/aecb-agy), el repo aecb de origen
-y el proyecto actual con el catálogo común DOC-01..DOC-20 de doctor_core.py,
+y el proyecto actual con el catálogo común DOC-01..DOC-21 de doctor_core.py,
 el mismo que usa /aecb-doctor en Claude Code (paridad 1:1).
 
 Solo lectura por defecto. Con --fix propone arreglos seguros y los aplica tras
@@ -524,6 +524,11 @@ def check_security_policy(ctx) -> core.CheckResult:
     return checks.check_security_policy(ctx.project_dir)
 
 
+def check_security_md(ctx) -> core.CheckResult:
+    """DOC-21: SECURITY.md generado desde .governance/security-surface.json."""
+    return checks.check_security_md(ctx.project_dir)
+
+
 def _agy_llm_registered(_addon: Path, home: Optional[Path] = None) -> str:
     """``yes`` si Antigravity registra ``llm`` apuntando a una carpeta del addon que existe."""
     import aecb_llm_locate as locate  # noqa: PLC0415
@@ -569,6 +574,7 @@ REGISTRY: Dict[str, core.CheckFunc] = {
     "DOC-17": check_external_config,
     "DOC-18": check_security_policy,
     "DOC-20": check_addons,
+    "DOC-21": check_security_md,
 }
 
 

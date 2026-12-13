@@ -57,4 +57,4 @@ pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 aecb-doctor --fix     # arre
 
 ## Paridad
 
-Claude Code: comando `/aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01` a `DOC-18` (`doctor_core.py`).
+Claude Code: comando `/aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01` a `DOC-21` (`doctor_core.py`; `DOC-19` retirado).

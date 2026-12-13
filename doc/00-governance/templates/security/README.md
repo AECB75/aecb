@@ -9,6 +9,7 @@ Plantilla del plugin. Cópiala a `doc/00-governance/security/` (clave `security_
 | `EXCEPTIONS.md` | Excepciones a controles o CVE, con caducidad, control compensatorio y aprobación separada | `supply_chain_audit.py`, `DOC-18` |
 | `VERIFICATION_MATRIX.md` | Puerta `release-gate`: candidato, controles y decisión de salida | `security_governance.py release-gate` |
 | `SECURITY_BACKLOG.md` | Hallazgos confirmados y su estado | revisión manual |
+| `SECURITY.md.tmpl` y `SECURITY.component.md.tmpl` | Plantillas canónicas del `SECURITY.md` raíz y de cada componente; no se copian, las rellena `security_md.py write` desde `.governance/security-surface.json` | `security_md.py check`, `DOC-21` |
 | `evidences/` | Evidencias sanitizadas (informes SCA, SBOM, hashes) | `security_audit.py` |
 
 ## Política (`.governance/aecb-security.json`)

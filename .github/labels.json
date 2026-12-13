@@ -16,6 +16,7 @@
     {"name": "status:deferred", "color": "6F42C1", "description": "Aplazada sin fecha", "aliases": ["aplazada"]},
     {"name": "agent:claude", "color": "D97757", "description": "La lleva Claude Code"},
     {"name": "agent:agy", "color": "4285F4", "description": "La lleva Antigravity"},
+    {"name": "security", "color": "B60205", "description": "Vulnerabilidad o reporte de seguridad (canal de SECURITY.md en repos privados)"},
     {"name": "duplicate", "color": "CFD3D7", "description": "Ya existe otra issue o PR igual"},
     {"name": "invalid", "color": "E4E669", "description": "No procede"},
     {"name": "wontfix", "color": "FFFFFF", "description": "No se hará"},

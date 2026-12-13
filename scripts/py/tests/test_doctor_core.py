@@ -35,7 +35,7 @@ def _registry(**overrides):
 # --------------------------------------------------------------------------- #
 def test_catalog_has_unique_sequential_ids():
     # DOC-19 (restos de la instalación anterior) se retiró con aecb_migrate.py.
-    assert core.CATALOG_IDS == tuple(f"DOC-{n:02d}" for n in range(1, 21) if n != 19)
+    assert core.CATALOG_IDS == tuple(f"DOC-{n:02d}" for n in range(1, 22) if n != 19)
     assert json.loads(core.catalog_json())[0] == {"id": "DOC-01", "name": "Runtime del harness", "scope": core.SCOPE_INSTALL}
 
 

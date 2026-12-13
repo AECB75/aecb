@@ -142,6 +142,8 @@ def default_steps(root: Path) -> List[Step]:
              needs=(_plugin_script(root, "sast_adapters.py"),)),
         Step("security_governance", (PY, _plugin_script(root, "security_governance.py"), "check", "--repo", str(root)),
              needs=(_plugin_script(root, "security_governance.py"),)),
+        Step("security_md", (PY, _plugin_script(root, "security_md.py"), "check", "--repo", str(root)),
+             needs=(_plugin_script(root, "security_md.py"),)),
         Step("arch", (PY, _plugin_script(root, "arch_fitness.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "arch_fitness.py"),)),
         Step("e2e", _configured_cmd(root, "ci.e2e_cmd"), fast=False),

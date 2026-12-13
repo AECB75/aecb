@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-13: `SECURITY.md` como Código en Todos los Proyectos (`DOC-21`)
+
+1. **Master aprobó la propuesta (D1–D5)**: cada repo genera su `SECURITY.md` desde `.governance/security-surface.json` con las plantillas canónicas `SECURITY.md.tmpl` y `SECURITY.component.md.tmpl`; home-lab añade una ficha por componente. Épica [#237](https://github.com/AECB75/aecb/issues/237).
+2. **`security_md.py write|check`** con las reglas `SM-01` a `SM-05` (presencia, deriva, fugas, caducidad y cobertura de routers); nuevo check `DOC-21` en los dos doctores y paso `security_md` en `ci_local`. Las cadenas prohibidas (dominio real) viven en la capa de confianza, no en el repo.
+3. **Canal de reporte**: aecb (público) usa *Private vulnerability reporting*; fractal y home-lab (privados) una issue con el nuevo label `security`. Manual: [`MANUAL_security_md.md`](04-operations/runbooks/MANUAL_security_md.md). Rollback (<2 min): `git revert` del PR.
+
+---
+
 ## 2026-12-13: Borrado de la Migración Heredada (`aecb_migrate*.py`, `DOC-19`)
 
 1. **Master: «borra todo lo legacy»**: se borran `aecb_migrate.py` y `aecb_migrate_llm.py` (raíz y espejo `aecb-cc`), sus tests, `MANUAL_aecb_migration.md` y `DGRM_aecb_plugin_migration_lifecycle.mmd`.

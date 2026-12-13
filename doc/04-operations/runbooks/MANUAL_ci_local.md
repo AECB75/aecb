@@ -56,6 +56,9 @@ gate también corre en un repo consumidor.
   es un `OK` ni bloquea.
 - `python scripts/py/security_governance.py check` (o `DOC-18` en los doctores) valida la
   política y las excepciones.
+- El paso `security_md` ejecuta `security_md.py check` (o `DOC-21`): el `SECURITY.md` del
+  repo existe, coincide con `.governance/security-surface.json`, no filtra datos y está revisado
+  ([manual](MANUAL_security_md.md)). Sin manifiesto da `WARN` y no bloquea.
 - El paso `sast` ejecuta [`sast_adapters.py`](../../../scripts/py/sast_adapters.py): delega el
   análisis OWASP en `semgrep`, `bandit`, `gosec`, `gitleaks` y `trivy config` si están instalados
   (sin ninguno, `SKIP`) y clasifica cada hallazgo por `owasp_2025`, `cwe` y `kind`
