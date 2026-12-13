@@ -5,6 +5,13 @@
 
 ---
 
+## 2026-12-13: Ciclo de Ingeniería Común `Ideas -> To-Do -> Testing -> Feature -> Bug Hunting -> Doc`
+
+1. **Plan maestro de Master (Fase I)**: todos los proyectos siguen el ciclo `Ideas -> To-Do -> Testing -> Feature -> Bug Hunting -> Doc`; las 4 fases documentales generan los artefactos de cada etapa. Regla en [`rules/AGENTS.md`](../rules/AGENTS.md), tabla en la skill `engineering-lifecycle`, diagrama Mermaid en el [`README.md`](../README.md) y sección 0 de [`MANUAL_WORKFLOW.md`](00-governance/MANUAL_WORKFLOW.md).
+2. **Prioridad de issues** `feat > others > security > docs` y **gate de despliegue**: tras cada despliegue en `sandbox` o `live` todas las cards deben responder; una card que falla bloquea el despliegue hasta arreglar la causa raíz de su endpoint. Rollback (<2 min): `git revert` del PR.
+
+---
+
 ## 2026-12-13: `SECURITY.md` como Código en Todos los Proyectos (`DOC-21`)
 
 1. **Master aprobó la propuesta (D1–D5)**: cada repo genera su `SECURITY.md` desde `.governance/security-surface.json` con las plantillas canónicas `SECURITY.md.tmpl` y `SECURITY.component.md.tmpl`; home-lab añade una ficha por componente. Épica [#237](https://github.com/AECB75/aecb/issues/237).
