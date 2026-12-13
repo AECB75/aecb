@@ -68,6 +68,8 @@ TEMPLATE_DIRS: Tuple[Path, ...] = (
     _HERE.parent.parent / "templates" / "lifecycle" / "security",  # plugin aecb-cc
     _HERE.parent.parent / "doc" / "00-governance" / "templates" / "security",  # repo aecb
 )
+# Repos que copian el script (p. ej. home-lab en scripts/py/aecb/): plantillas en su propio doc/.
+REPO_TEMPLATE_DIR = Path("doc") / "00-governance" / "templates" / "security"
 
 _SECRET_PATTERNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("token de GitHub", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")),
@@ -406,7 +408,7 @@ def check(root: Path, environ: Optional[Mapping[str, str]] = None, today: Option
         level = STATUS_WARN
         msg = f"Sin {MANIFEST.as_posix()}: el repo no declara su SECURITY.md."
         return Report(level, msg, (Finding("SM-01", level, MANIFEST.as_posix(), msg),))
-    folder = template_dir(tmpl_dirs)
+    folder = template_dir(tuple(tmpl_dirs) + (root / REPO_TEMPLATE_DIR,))
     if folder is None:
         return Report(STATUS_SKIP, "No se encuentran las plantillas SECURITY*.md.tmpl junto al script.")
     expected = render(manifest, folder)
@@ -444,7 +446,7 @@ def write(root: Path, tmpl_dirs: Sequence[Path] = TEMPLATE_DIRS) -> List[str]:
     manifest = load_manifest(root)
     if manifest is None:
         raise ManifestError(f"falta {MANIFEST.as_posix()}.")
-    folder = template_dir(tmpl_dirs)
+    folder = template_dir(tuple(tmpl_dirs) + (root / REPO_TEMPLATE_DIR,))
     if folder is None:
         raise ManifestError("no se encuentran las plantillas SECURITY*.md.tmpl junto al script.")
     written: List[str] = []
