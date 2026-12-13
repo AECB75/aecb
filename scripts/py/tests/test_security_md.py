@@ -198,6 +198,18 @@ def test_missing_templates_skip(tmp_path: Path) -> None:
     assert sm.check(root, environ=NO_ENV, today=TODAY, tmpl_dirs=(tmp_path / "nada",)).status == sm.STATUS_SKIP
 
 
+def test_templates_from_repo_doc(tmp_path: Path) -> None:
+    """Un repo que copia el script usa las plantillas de su doc/00-governance/templates/security/."""
+    root = _repo(tmp_path, _manifest())
+    dest = root / sm.REPO_TEMPLATE_DIR
+    dest.mkdir(parents=True)
+    for name in (sm.ROOT_TEMPLATE, sm.COMPONENT_TEMPLATE):
+        (dest / name).write_text((sm.template_dir() / name).read_text(encoding="utf-8"), encoding="utf-8")
+    nowhere = (tmp_path / "nada",)
+    sm.write(root, tmpl_dirs=nowhere)
+    assert sm.check(root, environ=NO_ENV, today=TODAY, tmpl_dirs=nowhere).status == sm.STATUS_PASS
+
+
 def test_cli_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
     root = _repo(tmp_path, _manifest())
     assert sm.main(["check", "--repo", str(root)]) == 1

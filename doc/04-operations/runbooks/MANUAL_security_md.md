@@ -32,7 +32,7 @@ python scripts/py/security_md.py write          # genera o actualiza los SECURIT
 python scripts/py/security_md.py check [--json] # SM-01..SM-05; exit 1 si hay FAIL
 ```
 
-En un repo consumidor, usa el script del plugin (`<PLUGIN>/scripts/py/security_md.py`).
+En un repo consumidor, usa el script del plugin (`<PLUGIN>/scripts/py/security_md.py`). Un repo que copia el script (home-lab lo hace en `scripts/py/aecb/`) copia también las dos plantillas a su `doc/00-governance/templates/security/`: el script las busca junto a sí y, si no, en ese directorio del repo.
 
 ## 3. Reglas
 
