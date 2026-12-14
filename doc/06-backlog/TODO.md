@@ -11,6 +11,71 @@
 
 ## 1. Backlog Activo
 
+## Épica: Mejoras derivadas de `claude.dev`, `claude.dev/mods/`, `claude.dev/terminal/` y `code.claude.com/docs/en/`
+
+> Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
+
+- [ ] **[feat]-[aecb,claude]: REVIEW.md por módulo, clasificador de riesgo de PR y bucle Incident -> Eval** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=feat-iss-01-review-md-por-m-dulo-clasificador-de-riesgo-de-p issue=247 -->
+  - Issue: [#247](https://github.com/AECB75/aecb/issues/247)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`
+- [ ] **[feat]-[aecb,claude]: Automatización post-PR (aecb pr-steward / /ship local $0)** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=feat-iss-02-automatizaci-n-post-pr-aecb-pr-steward-ship-loca issue=248 -->
+  - Issue: [#248](https://github.com/AECB75/aecb/issues/248)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`
+- [ ] **[feat]-[aecb,claude]: Arquitectura Quarantine-then-Act y bookmarks atómicos para automatizaciones** (`P1 (Alto / S-M)`)
+  <!-- aecb-task: id=feat-iss-03-arquitectura-quarantine-then-act-y-bookmarks-at issue=249 -->
+  - Issue: [#249](https://github.com/AECB75/aecb/issues/249)
+  - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `security`, `priority:1`
+- [ ] **[feat]-[aecb,claude]: Evals con split train/held-out, consistencia de grader y soporte claude plugin eval** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=feat-iss-04-evals-con-split-train-held-out-consistencia-de-g issue=250 -->
+  - Issue: [#250](https://github.com/AECB75/aecb/issues/250)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`
+- [ ] **[feat]-[aecb,claude]: Higiene de prompt caching, <system-reminder>, cache-safe forking y defer_loading MCP** (`P1 (Alto / S-M)`)
+  <!-- aecb-task: id=feat-iss-05-higiene-de-prompt-caching-system-reminder-cache issue=251 -->
+  - Issue: [#251](https://github.com/AECB75/aecb/issues/251)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`
+- [ ] **[feat]-[aecb,claude]: Protocolo effort-first (low -> high), patrón Advisor y reglas de parada explícitas** (`P1 (Alto / S)`)
+  <!-- aecb-task: id=feat-iss-06-protocolo-effort-first-low-high-patr-n-advisor-y issue=252 -->
+  - Issue: [#252](https://github.com/AECB75/aecb/issues/252)
+  - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `priority:1`
+- [ ] **[feat]-[aecb-cc]: Ampliación aecb-mods (next-steps, /diff, $.store) y gobernanza admin (allowManagedModsOnly, disableSideloadFlags)** (`P2 (Medio / M)`)
+  <!-- aecb-task: id=feat-iss-07-ampliaci-n-aecb-mods-next-steps-diff-store-y-gob issue=253 -->
+  - Issue: [#253](https://github.com/AECB75/aecb/issues/253)
+  - Etiquetas: `type:feat`, `harness:claude`, `area:infra`, `security`, `priority:2`
+- [ ] **[feat]-[aecb,claude]: Hooks avanzados — SessionStart compact, ConfigChange, CwdChanged/$CLAUDE_ENV_FILE y TeammateIdle/TaskCompleted** (`P2 (Medio / M)`)
+  <!-- aecb-task: id=feat-iss-08-hooks-avanzados-sessionstart-compact-configchang issue=254 -->
+  - Issue: [#254](https://github.com/AECB75/aecb/issues/254)
+  - Etiquetas: `type:feat`, `harness:both`, `area:infra`, `priority:2`
+- [ ] **[feat]-[aecb-cc]: Seguridad declarativa — .claude/security-patterns.yaml, threat-model SARIF y autoMode hard_deny/soft_deny** (`P2 (Medio / M)`)
+  <!-- aecb-task: id=feat-iss-09-seguridad-declarativa-claude-security-patterns-y issue=255 -->
+  - Issue: [#255](https://github.com/AECB75/aecb/issues/255)
+  - Etiquetas: `type:feat`, `harness:claude`, `area:infra`, `security`, `priority:2`
+- [ ] **[feat]-[aecb,claude]: Sección ## Gotchas en skills, progressive disclosure (>250L) y plugin relevance signals** (`P2 (Medio / S)`)
+  <!-- aecb-task: id=feat-iss-10-secci-n-gotchas-en-skills-progressive-disclosure issue=256 -->
+  - Issue: [#256](https://github.com/AECB75/aecb/issues/256)
+  - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `priority:2`
+- [ ] **[feat]-[aecb,claude]: Tests diferenciales, property-based testing y modo chaos loop en autonomous_loop.py** (`P2 (Medio / M)`)
+  <!-- aecb-task: id=feat-iss-11-tests-diferenciales-property-based-testing-y-mod issue=257 -->
+  - Issue: [#257](https://github.com/AECB75/aecb/issues/257)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:2`
+- [ ] **[feat]-[aecb,claude]: 6 patrones de Dynamic Workflows, presupuesto de tokens y respaldo SQLite opcional para backlog.py** (`P2 (Medio / M-L)`)
+  <!-- aecb-task: id=feat-iss-12-6-patrones-de-dynamic-workflows-presupuesto-de-t issue=258 -->
+  - Issue: [#258](https://github.com/AECB75/aecb/issues/258)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:2`
+- [ ] **[feat]-[aecb,claude]: Checkpointing/rewind, memoria de subagentes, worktree sparsePaths y tope de profundidad** (`P2 (Medio / M)`)
+  <!-- aecb-task: id=feat-iss-13-checkpointing-rewind-memoria-de-subagentes-workt issue=259 -->
+  - Issue: [#259](https://github.com/AECB75/aecb/issues/259)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:2`
+- [ ] **[feat]-[aecb,claude]: Telemetría OpenTelemetry enriquecida, statusline OSC 8/refreshInterval y flag --html en auditores** (`P3 (Bajo / S-M)`)
+  <!-- aecb-task: id=feat-iss-14-telemetr-a-opentelemetry-enriquecida-statusline issue=260 -->
+  - Issue: [#260](https://github.com/AECB75/aecb/issues/260)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:3`
+- [ ] **[feat]-[aecb-cc]: Automatización recurrente (/loop con loop.md), plugin validate --strict en CI y configuración por stdin** (`P3 (Bajo / S)`)
+  <!-- aecb-task: id=feat-iss-15-automatizaci-n-recurrente-loop-con-loop-md-plugi issue=261 -->
+  - Issue: [#261](https://github.com/AECB75/aecb/issues/261)
+  - Etiquetas: `type:feat`, `harness:claude`, `area:infra`, `priority:3`
+
 ## Épica: Auditoría integral 2026-12-06 (integridad, legacy, paridad, docs y rendimiento) (cerrada 2026-12-06 por agy)
 
 > Remediación integral P0–P3 derivada de la auditoría solo lectura sobre `origin/main @ 4380896` (post-PR #212): desbloqueo de `ci_local.py`, cierre de bypasses en guardas y wrappers multi-OS, paridad real `aecb-agy` ↔ `aecb-cc` ↔ `aecb-llm` ↔ `aecb-secdev`, eliminación de código muerto/duplicado, optimización de tests/endpoints y sincronización documental.
