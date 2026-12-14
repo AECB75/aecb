@@ -87,6 +87,7 @@ bash scripts/sh/aecb.sh sync-ideas-todo
 | **Autodescubrimiento y automejora** | `scripts/ps1/aecb.ps1 self-improve` | `scripts/sh/aecb.sh self-improve` | [`self_improve.py`](../../scripts/py/self_improve.py) |
 | **Gestión de instintos doble nivel** | `scripts/ps1/aecb.ps1 instinct-manager` | `scripts/sh/aecb.sh instinct-manager` | [`instinct_manager.py`](../../scripts/py/instinct_manager.py) |
 | **Revisión previa e integración PR** | `scripts/ps1/aecb.ps1 complete-task-pr` | `scripts/sh/aecb.sh complete-task-pr` | [`complete_task_pr.py`](../../scripts/py/complete_task_pr.py) |
+| **Seguimiento y remediación post-PR** | `scripts/ps1/aecb.ps1 pr-steward` | `scripts/sh/aecb.sh pr-steward` | [`pr_steward.py`](../../scripts/py/pr_steward.py) |
 | **Promoción Multi-Tier / CD** | `scripts/ps1/git-flow-helper.ps1` | `scripts/sh/git-flow-helper.sh` | *(Tags `vX.Y.Z-sandbox` / `vX.Y.Z`)* |
 
 ---

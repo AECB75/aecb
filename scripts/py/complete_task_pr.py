@@ -483,10 +483,8 @@ def publish(plan: Plan, root: Path, run: Runner) -> str:
     return number
 
 
-def merge_and_sync(plan: Plan, number: str, root: Path, run: Runner) -> None:
-    """Solo con --merge: squash, borrar la rama y dejar el checkout al día."""
-    if run(["gh", "pr", "merge", number, "--squash", "--delete-branch"], root)[0] != 0:
-        raise PhaseError(f"No se pudo fusionar la PR #{number} (¿checks o revisiones pendientes?).")
+def _post_merge_cleanup(plan: Plan, number: str, root: Path, run: Runner) -> None:
+    """Actualiza GitHub Projects, limpia active-issue.json y recicla worktree o vuelve a target."""
     _sync_gh_projects(plan, number, "done", root, run)
     (root / ACTIVE_ISSUE_REL).unlink(missing_ok=True)
     role = run([PY, _script("agent_worktree.py"), "where"], root)[1].strip()
@@ -501,6 +499,43 @@ def merge_and_sync(plan: Plan, number: str, root: Path, run: Runner) -> None:
     run(["git", "branch", "-D", plan.branch], root)
 
 
+def merge_and_sync(plan: Plan, number: str, root: Path, run: Runner) -> None:
+    """Solo con --merge: squash, borrar la rama y dejar el checkout al día."""
+    if run(["gh", "pr", "merge", number, "--squash", "--delete-branch"], root)[0] != 0:
+        raise PhaseError(f"No se pudo fusionar la PR #{number} (¿checks o revisiones pendientes?).")
+    _post_merge_cleanup(plan, number, root, run)
+
+
+def _run_steward_after_publish(
+    args: argparse.Namespace,
+    plan: Plan,
+    number: str,
+    root: Path,
+    runners: Tuple[Runner, Runner, Callable[[str], str]],
+) -> int:
+    import pr_steward  # noqa: PLC0415
+    import pr_steward_ops  # noqa: PLC0415
+
+    run, gate_run, ask = runners
+    auto = workflow_mode.is_auto(root)
+    auto_merge = bool(args.merge or (auto and not args.skip_gate))
+    overrides: Dict[str, object] = {"auto_merge": auto_merge, "base_branch": plan.target}
+    if getattr(args, "steward_max_iters", 0) > 0:
+        overrides["max_iters"] = args.steward_max_iters
+    if getattr(args, "steward_spend_cap", -1.0) >= 0.0:
+        overrides["spend_cap_usd"] = args.steward_spend_cap
+    cfg = pr_steward_ops.resolve_config(root, overrides=overrides)
+    hooks = pr_steward.StewardHooks(run=run, gate_run=gate_run, ask=ask)
+    res = pr_steward.run_steward(root, pr_number=int(number), config=cfg, hooks=hooks)
+    print(f"[pr-steward] {res.stop_reason} (PR #{number}, mode={res.workflow_mode}): {res.detail}")
+    if res.merged:
+        _post_merge_cleanup(plan, number, root, run)
+        return 0
+    if res.exit_code != 0:
+        raise PhaseError(f"pr-steward detuvo la PR #{number} ({res.stop_reason}): {res.detail}")
+    return 0
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fase 4: revisión, gate, commit, push y PR (merge según el modo).")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
@@ -512,6 +547,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--yes", action="store_true", help="No pedir confirmación.")
     parser.add_argument("--merge", action="store_true", help="Fusionar la PR (solo si una persona lo pide).")
     parser.add_argument("--skip-gate", action="store_true", help="No ejecutar el gate (ya pasó en pre-push).")
+    parser.add_argument("--steward", action="store_true", help="Ejecutar seguimiento post-PR (pr-steward) tras publicar.")
+    parser.add_argument("--steward-max-iters", type=int, default=0, help="Tope de iteraciones para --steward.")
+    parser.add_argument("--steward-spend-cap", type=float, default=-1.0, help="Tope de gasto USD para --steward.")
     return parser.parse_args(argv)
 
 
@@ -533,6 +571,8 @@ def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: 
     prepare_tree(plan, root, run)
     number = publish(plan, root, run)
     print(f"[OK] PR #{number} lista para revisión.")
+    if getattr(args, "steward", False):
+        return _run_steward_after_publish(args, plan, number, root, (run, gate_run, ask))
     auto_merge = auto and not args.skip_gate
     if args.merge or auto_merge:
         merge_and_sync(plan, number, root, run)
@@ -541,7 +581,7 @@ def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: 
     elif auto:
         print("[i] modo auto sin gate en esta ejecución (--skip-gate): la PR no se fusiona sola.")
     else:
-        print("[i] Sin auto-merge (modo manual): la PR la fusiona una persona (o vuelve a ejecutar con --merge si te lo pide).")
+        print(f"[i] Sin auto-merge (modo manual): la PR la fusiona una persona (seguimiento: aecb pr-steward inspect --pr {number}).")
     return 0
 
 
