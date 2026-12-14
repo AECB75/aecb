@@ -103,6 +103,9 @@ case "${TARGET}" in
       echo "[+] Copying project template (CLAUDE.md + .claude/) to: ${DESTINATION}"
       mkdir -p "${DESTINATION}/.claude"
       cp -f "${SOURCE_DIR}/project-template/CLAUDE.md" "${DESTINATION}/"
+      if [ -f "${SOURCE_DIR}/project-template/REVIEW.md" ] && [ ! -e "${DESTINATION}/REVIEW.md" ]; then
+        cp -f "${SOURCE_DIR}/project-template/REVIEW.md" "${DESTINATION}/"
+      fi
       while IFS= read -r -d '' src_file; do
         rel="${src_file#"${SOURCE_DIR}/project-template/.claude/"}"
         dst_file="${DESTINATION}/.claude/${rel}"

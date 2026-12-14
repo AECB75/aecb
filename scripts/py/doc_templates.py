@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -48,6 +49,13 @@ TRAILING_SECTIONS = ("Criterios de aceptación", "Paridad", "Preguntas abiertas"
 # Issues, PR y tareas de TODO.md comparten estas secciones, en este orden (#93).
 WORK_ITEM_SECTIONS = ("Motivación", "Criterios de aceptación", "Paridad", "Artefactos")
 GITHUB_TEMPLATES = (".github/pull_request_template.md", ".github/ISSUE_TEMPLATE")
+REVIEW_MD_NAME = "REVIEW.md"
+REVIEW_MD_SECTIONS = ("Bloqueantes", "Nits ignorables", "Evidencia exigida")
+REVIEW_TEMPLATE_REL = Path("aecb-cc") / "project-template" / REVIEW_MD_NAME
+_REVIEW_IGNORED_DIRS = frozenset({
+    ".git", "node_modules", ".pytest_cache", "__pycache__",
+    ".venv", "venv", "target", "dist", ".angular",
+})
 _HEADING = re.compile(r"^## (?:\d+\.\s*)?(?P<title>.+?)\s*$", re.MULTILINE)
 
 # Plantillas que trae el plugin: en aecb viven en doc/; en claude, en templates/lifecycle/.
@@ -125,6 +133,54 @@ def check_github(repo_root: Path) -> Dict[str, List[str]]:
     return report
 
 
+def check_review_md(text: str) -> List[str]:
+    """Valida secciones clave (Bloqueantes, Nits ignorables, Evidencia exigida) en un REVIEW.md."""
+    if not text.strip():
+        return ["el archivo REVIEW.md está vacío"]
+    matches = list(_HEADING.finditer(text))
+    problems: List[str] = []
+    for wanted in REVIEW_MD_SECTIONS:
+        lowered = wanted.lower()
+        idx = next((i for i, m in enumerate(matches) if m.group("title").strip().lower().startswith(lowered)), -1)
+        if idx < 0:
+            problems.append(f"falta la sección '{wanted}'")
+            continue
+        start = matches[idx].end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        if not text[start:end].strip():
+            problems.append(f"la sección '{wanted}' está vacía")
+    return problems
+
+
+def find_review_files(repo_root: Path) -> List[Path]:
+    """Localiza todos los REVIEW.md del repositorio ignorando cachés y dependencias."""
+    found: List[Path] = []
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _REVIEW_IGNORED_DIRS)
+        if REVIEW_MD_NAME in filenames:
+            found.append(Path(dirpath) / REVIEW_MD_NAME)
+    return sorted(found)
+
+
+def check_reviews(repo_root: Path) -> Dict[str, List[str]]:
+    """Valida los contratos REVIEW.md por módulo y la plantilla de aecb-cc/project-template/."""
+    report: Dict[str, List[str]] = {}
+    tpl_dir = repo_root / "aecb-cc" / "project-template"
+    tpl_file = repo_root / REVIEW_TEMPLATE_REL
+    if tpl_dir.is_dir() and not tpl_file.is_file():
+        report[REVIEW_TEMPLATE_REL.as_posix()] = [f"falta la plantilla {REVIEW_TEMPLATE_REL.as_posix()}"]
+    for path in find_review_files(repo_root):
+        try:
+            content = path.read_text(encoding=ENCODING)
+        except OSError as exc:
+            report[path.relative_to(repo_root).as_posix()] = [f"no se pudo leer: {exc}"]
+            continue
+        problems = check_review_md(content)
+        if problems:
+            report[path.relative_to(repo_root).as_posix()] = problems
+    return report
+
+
 def find_template(name: str, preferred: Path, extra: Iterable[Path] = PLUGIN_TEMPLATE_DIRS) -> Optional[Path]:
     """La plantilla del repo si existe; si no, la que trae el plugin."""
     for folder in (preferred, *extra):
@@ -188,7 +244,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_check.add_argument("--repo", type=Path, default=Path.cwd(), help="Repo cuyas plantillas de issues y PR se comprueban.")
     args = parser.parse_args(argv)
     folder = args.folder or next((d for d in PLUGIN_TEMPLATE_DIRS if d.is_dir()), PLUGIN_TEMPLATE_DIRS[0])
-    report = {**check_dir(folder), **check_github(args.repo)}
+    report = {**check_dir(folder), **check_github(args.repo), **check_reviews(args.repo)}
     for name, problems in report.items():
         for problem in problems:
             print(f"[FAIL] {name}: {problem}")

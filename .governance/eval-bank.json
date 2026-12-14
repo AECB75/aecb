@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "fix_scripts_hook_post_write_npx_fallback",
+      "kind": "incident",
+      "source": "fix/scripts/hook-post-write-npx-fallback",
+      "summary": "En equipos Windows donde `markdownlint` no estaba instalado de forma global en `PATH`, `scripts/py/hook_post_write.py` llamaba únicamente a `shutil.which(\"markdownlint\")` y salía silenciosamente sin formatear los ficheros `.md` recién escritos o editados.",
+      "split": "held-out",
+      "commit": "",
+      "postmortem": "doc/05-post-mortems/PM_fix_scripts_hook_post_write_npx_fallback_20261203_215514.md",
+      "affected_files": [
+        ".markdownlint.json",
+        "aecb-cc/scripts/py/hook_post_write.py",
+        "scripts/py/hook_post_write.py",
+        "scripts/py/tests/test_sync_harness.py"
+      ],
+      "created_utc": "2026-12-14T06:30:38Z",
+      "assertions": [
+        {
+          "type": "file_exists",
+          "path": "doc/05-post-mortems/PM_fix_scripts_hook_post_write_npx_fallback_20261203_215514.md"
+        },
+        {
+          "type": "pattern_present",
+          "path": "scripts/py/hook_post_write.py",
+          "pattern": "def resolve_linter_cmd("
+        },
+        {
+          "type": "pattern_present",
+          "path": "scripts/py/tests/test_sync_harness.py",
+          "pattern": "test_post_write_resolve_linter_cmd_fallbacks"
+        }
+      ]
+    }
+  ]
+}
