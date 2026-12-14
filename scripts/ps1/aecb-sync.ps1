@@ -77,7 +77,7 @@ $PhaseConfig = @{
             "planner.md", "architect.md", "tdd-guide.md", "code-reviewer.md",
             "security-reviewer.md", "build-error-resolver.md", "silent-failure-hunter.md",
             "refactor-cleaner.md", "doc-updater.md", "todo-archiver.md",
-            "sync-aligner.md", "lifecycle-coordinator.md"
+            "sync-aligner.md", "lifecycle-coordinator.md", "quarantine-reader.md"
         )
     }
     "network-infra" = @{

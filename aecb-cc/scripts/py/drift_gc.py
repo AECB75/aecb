@@ -14,15 +14,17 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import bookmarks  # noqa: E402
 from docs_map import DOCS_MAP_REL, validate_docs_map_targets  # noqa: E402
 from file_lock import file_lock, write_atomic  # noqa: E402
 import install_manifest as im  # noqa: E402
@@ -31,7 +33,13 @@ import workspace_audit as wa  # noqa: E402
 
 ENCODING = "utf-8"
 REPORT_REL = Path(".agents") / "gc-report.json"
-AGENT_JSON_NAMES: Tuple[str, ...] = ("feature_list.json", "task_graph.json")
+_K_TOTAL = "total_findings"
+_K_HYGIENE = "hygiene"
+_K_UNFILLED = "unfilled_postmortems"
+_K_DOCS_ISSUES = "docs_map_issues"
+_K_MANIFEST = "manifest_drift"
+_K_CORRUPT = "corrupt_agent_files"
+AGENT_JSON_NAMES: Tuple[str, ...] = ("feature_list.json", "task_graph.json", "bookmarks.json")
 
 
 def _rel_list(paths: Sequence[Path], root: Path) -> List[str]:
@@ -88,13 +96,27 @@ def scan_drift(root: Path) -> Dict[str, Any]:
     return {
         "schema_version": 1,
         "generated_at": stamp,
-        "total_findings": total,
-        "hygiene": {"backups": backups, "caches": caches, "empty_dirs": empty_dirs},
-        "unfilled_postmortems": unfilled,
-        "docs_map_issues": docs_issues,
-        "manifest_drift": {"modified": modified, "missing": missing, "orphans": orphans},
-        "corrupt_agent_files": corrupt_agents,
+        _K_TOTAL: total,
+        _K_HYGIENE: {"backups": backups, "caches": caches, "empty_dirs": empty_dirs},
+        _K_UNFILLED: unfilled,
+        _K_DOCS_ISSUES: docs_issues,
+        _K_MANIFEST: {"modified": modified, "missing": missing, "orphans": orphans},
+        _K_CORRUPT: corrupt_agents,
     }
+
+
+def _report_cursor(report: Mapping[str, Any]) -> str:
+    """Calcula un cursor determinista e idempotente sobre los hallazgos de deriva."""
+    stable = {
+        _K_TOTAL: report.get(_K_TOTAL, 0),
+        _K_HYGIENE: report.get(_K_HYGIENE, {}),
+        _K_UNFILLED: report.get(_K_UNFILLED, []),
+        _K_DOCS_ISSUES: report.get(_K_DOCS_ISSUES, []),
+        _K_MANIFEST: report.get(_K_MANIFEST, {}),
+        _K_CORRUPT: report.get(_K_CORRUPT, []),
+    }
+    raw = json.dumps(stable, sort_keys=True, ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(raw.encode(ENCODING)).hexdigest()[:24]
 
 
 def run_gc(root: Path) -> Tuple[Path, Dict[str, Any]]:
@@ -105,6 +127,12 @@ def run_gc(root: Path) -> Tuple[Path, Dict[str, Any]]:
     payload = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
     with file_lock(target.with_suffix(".lock")):
         write_atomic(target, payload)
+    bookmarks.advance_bookmark(
+        repo_root,
+        bookmarks.SOURCE_DRIFT_GC,
+        _report_cursor(report),
+        metadata={_K_TOTAL: report[_K_TOTAL], "report": REPORT_REL.as_posix()},
+    )
     return target, report
 
 
@@ -121,7 +149,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.json:
         print(json.dumps(report, ensure_ascii=False))
     else:
-        print(f"[drift-gc] {report['total_findings']} hallazgos -> {target}")
+        print(f"[drift-gc] {report[_K_TOTAL]} hallazgos -> {target}")
     return 0
 
 

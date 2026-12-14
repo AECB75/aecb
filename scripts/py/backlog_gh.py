@@ -5,11 +5,12 @@ Sincronización bidireccional con GitHub Issues, alta de tareas y gestión de é
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import re
 import sys
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -21,6 +22,7 @@ from backlog_store import (  # noqa: E402
     Backlog, BacklogError, Context, Repo, Task,
     effective_status, load_state, parse_backlog, run_gh, slugify, utc_now, validate_id,
 )
+import bookmarks  # noqa: E402
 from file_lock import write_atomic  # noqa: E402
 
 
@@ -362,6 +364,25 @@ def _sync_import_open(
     return imported
 
 
+def _gh_issue_token(item: Mapping[str, Any]) -> str:
+    num = int(item.get("number") or 0)
+    state = str(item.get("state") or "").upper()
+    updated = str(item.get("updatedAt") or "").strip()
+    return f"{num}:{state}:{updated}" if updated else f"{num}:{state}"
+
+
+def _gh_cursor(gh_issues: Sequence[Mapping[str, Any]], created: Sequence[int]) -> Tuple[str, List[str]]:
+    tokens = [_gh_issue_token(item) for item in gh_issues if item.get("number")]
+    tokens.extend(f"{num}:OPEN" for num in created)
+    deduped = list(dict.fromkeys(tokens))
+    max_num = max(
+        [int(item["number"]) for item in gh_issues if item.get("number")] + list(created),
+        default=0,
+    )
+    digest = hashlib.sha256("\n".join(sorted(deduped)).encode(ENCODING)).hexdigest()[:16]
+    return f"max:{max_num}:{digest}", deduped
+
+
 def op_gh_sync(
     ctx: Context,
     create_missing: bool = False,
@@ -369,18 +390,33 @@ def op_gh_sync(
     import_open: bool = False,
     epic: Optional[str] = None,
     sync_bodies: bool = True,
+    incremental: bool = False,
 ) -> Dict[str, Any]:
     """Sincroniza bidireccionalmente tareas de TODO.md con GitHub Issues (#N)."""
     import backlog_issue_body as bib  # noqa: PLC0415
 
     gh_issues = _resolve_hook("_fetch_gh_issues", _fetch_gh_issues)(ctx.cwd)
     by_num = {int(item["number"]): item for item in gh_issues if item.get("number")}
+    active_issues: Sequence[Dict[str, Any]] = gh_issues
+    if incremental:
+        prev = bookmarks.get_bookmark(ctx.repo.root, bookmarks.SOURCE_BACKLOG_GH_SYNC)
+        seen_tokens = set(prev.seen_ids) if prev is not None else set()
+        active_issues = [item for item in gh_issues if _gh_issue_token(item) not in seen_tokens]
+    active_by_num = {int(item["number"]): item for item in active_issues if item.get("number")}
     link_ctx = bib.resolve_repo_link_context(ctx.repo.root) if (create_missing or sync_bodies) else None
     closed = _sync_close_done(ctx, by_num) if close_done else []
     created = _sync_create_missing(ctx, link_ctx=link_ctx) if create_missing else []
-    updated = _sync_update_placeholder_bodies(ctx, by_num, link_ctx) if sync_bodies else []
-    imported = _sync_import_open(ctx, gh_issues, epic) if import_open else []
+    updated = _sync_update_placeholder_bodies(ctx, active_by_num, link_ctx) if sync_bodies else []
+    imported = _sync_import_open(ctx, active_issues, epic) if import_open else []
     linked = [t.issue for t in ctx.backlog().tasks if t.issue]
+    cursor, seen_ids = _gh_cursor(gh_issues, created)
+    bookmarks.advance_bookmark(
+        ctx.repo.root,
+        bookmarks.SOURCE_BACKLOG_GH_SYNC,
+        cursor,
+        seen_ids=seen_ids,
+        metadata={"linked": len(linked), "created": len(created), "updated": len(updated), "closed": len(closed), "imported": len(imported)},
+    )
     return {"linked": linked, "created": created, "updated": updated, "closed": closed, "imported": imported}
 
 

@@ -73,9 +73,13 @@ IGNORED_DIRS: frozenset[str] = frozenset({
 CACHE_DIRS: frozenset[str] = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"})
 BAK_REGEX: re.Pattern[str] = re.compile(r"\.(bak|old|orig|tmp|swp)$", re.IGNORECASE)
 READ_ONLY_AGENT_REGEX: re.Pattern[str] = re.compile(
-    r"(architect|planner|reviewer|troubleshooter|hunter|analyzer|evaluator|scout)",
+    r"(architect|planner|reviewer|troubleshooter|hunter|analyzer|evaluator|scout|quarantine|reader)",
     re.IGNORECASE,
 )
+QUARANTINED_AGENT_REGEX: re.Pattern[str] = re.compile(r"quarantine", re.IGNORECASE)
+QUARANTINE_ALLOWED_TOOLS: frozenset[str] = frozenset({
+    "read", "grep", "glob", "read_file", "view_file", "grep_search", "find_by_name", "list_dir",
+})
 WRITE_TOOLS_REGEX: re.Pattern[str] = re.compile(r"(write_to_file|replace_file_content|write_file|edit_file)")
 FRONTMATTER_REGEX: re.Pattern[str] = re.compile(r"^---\s*\r?\n(.*?)\r?\n---", re.DOTALL)
 
@@ -251,6 +255,34 @@ def audit_skills(skills_dir: Path) -> Tuple[int, int, List[str]]:
     return count, total_chars, violations
 
 
+def _tools_block(frontmatter: str) -> str:
+    """Extrae únicamente el valor del campo ``tools:`` (inline o lista YAML), ignorando ``disallowedTools:``."""
+    collected: List[str] = []
+    in_tools = False
+    for line in frontmatter.splitlines():
+        if not in_tools:
+            if re.match(r"^tools:\s*", line):
+                collected.append(line.split(":", 1)[1].strip())
+                in_tools = True
+        elif re.match(r"^\s*-\s+", line) or not line.strip():
+            collected.append(line.strip())
+        else:
+            break
+    return "\n".join(part for part in collected if part)
+
+
+def _check_quarantined_tools(name: str, tools_text: str) -> List[str]:
+    tokens = [
+        tok.strip().lstrip("-").strip().strip("'\"")
+        for tok in re.split(r"[,\s]+", tools_text)
+        if tok.strip() and tok.strip() != "-"
+    ]
+    if not tokens:
+        return [f"Quarantined agent '{name}' must declare an explicit read-only tools allowlist"]
+    bad = [tok for tok in tokens if tok.lower() not in QUARANTINE_ALLOWED_TOOLS]
+    return [f"Quarantined agent '{name}' exposes non-read-only tool '{tok}'" for tok in bad]
+
+
 def check_agent(name: str, frontmatter: str) -> Tuple[int, List[str]]:
     violations: List[str] = []
     desc = frontmatter_field(frontmatter, DESC_KEY) or ""
@@ -258,13 +290,16 @@ def check_agent(name: str, frontmatter: str) -> Tuple[int, List[str]]:
         violations.append(f"Agent '{name}' is missing description in frontmatter")
     elif len(desc) > MAX_AGENT_DESC:
         violations.append(f"Agent '{name}' description is {len(desc)} chars (>{MAX_AGENT_DESC} max)")
-    
+
     model = frontmatter_field(frontmatter, MODEL_KEY)
     if model is not None and model not in ALLOWED_MODELS:
         violations.append(f"Agent '{name}' uses non-optimal model '{model}' (expected 'flash' or 'inherit')")
-    
-    if READ_ONLY_AGENT_REGEX.search(name) and WRITE_TOOLS_REGEX.search(frontmatter):
+
+    tools_text = _tools_block(frontmatter)
+    if READ_ONLY_AGENT_REGEX.search(name) and WRITE_TOOLS_REGEX.search(tools_text):
         violations.append(f"Read-only agent '{name}' has write tools in frontmatter")
+    if QUARANTINED_AGENT_REGEX.search(name):
+        violations.extend(_check_quarantined_tools(name, tools_text))
     return len(desc), violations
 
 

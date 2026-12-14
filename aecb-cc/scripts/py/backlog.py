@@ -217,6 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--import-open", action="store_true", help="Importa GitHub Issues abiertas hacia TODO.md.")
     p.add_argument("--no-sync-bodies", action="store_true", help="No actualizar issues abiertas con placeholder <rutas>.")
     p.add_argument("--epic", default=None, help="Épica destino al importar issues abiertas.")
+    p.add_argument("--incremental", action="store_true", help="Omitir issues ya registradas sin cambios en .agents/bookmarks.json.")
     p.add_argument("--check", action="store_true", help="Solo informa de las diferencias issues ↔ TODO.md (exit 1 si hay).")
 
     p = sub.add_parser(CMD_SESSION_CONTEXT, help="Devuelve el contexto mínimo de una tarea para abrir nueva sesión.")
@@ -286,6 +287,7 @@ def _dispatch_simple(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[
             args.import_open,
             args.epic,
             sync_bodies=not getattr(args, "no_sync_bodies", False),
+            incremental=getattr(args, "incremental", False),
         )
         msg = (
             f"GH Sync: vinculadas={len(res['linked'])}, creadas={len(res['created'])}, "

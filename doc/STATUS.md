@@ -52,7 +52,7 @@ Detalle en [`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/M
 | Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
 | Skills | 161 en `skills/` | 15 en núcleo (`generic`); packs opcionales `aecb-<perfil>`: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
-| Subagentes | 47 en `agents/` | 12 en núcleo (`generic`); resto distribuido en `packs/` |
+| Subagentes | 48 en `agents/` | 13 en núcleo (`generic`); resto distribuido en `packs/` |
 | Comandos slash | Equivalentes por skill (sin `commands/`) | 27 en `aecb-cc/commands/` |
 | Reglas Tier 1 | `rules/AGENTS.md` (8,182 bytes, ~2,154 tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |
 | Hooks activos | `PostToolUse`, `PreToolUse`, `SessionStart`, `Stop` | `Notification`, `PostToolUse`, `PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop` |
@@ -82,6 +82,7 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 | `v6.0.0` (`#235`, `#241`, `#244` + Bloque D) | 2026-12-13 | **Best Practices, Unhobbling & Mods** ([`PLAN_aecb_claude_best_practices_unhobbling_mods.md`](06-backlog/plans/PLAN_aecb_claude_best_practices_unhobbling_mods.md)): Bloque A (`paths:`, `disable-model-invocation: true`, `Stop` exit `2` + cap, `--fail-closed-guards all`, `onFailure: "block"`, `.claude/settings.json`), Bloque B (`prompt_audit.py`, `harness_audit.py`, `env_issue_report.py`, poda 165→161 skills, reloj en loops, umbral `60 %`), Bloque C (`aecb-mods` TS opt-in + `mods_check.py`) y Bloque D (`audit_eval.py`, `harnesses.json`). |
 | `v6.0.0` (`#247`) | 2026-12-14 | **`REVIEW.md` por módulo, Riesgo de PR y Bucle Incident -> Eval** ([`PLAN_aecb_review_md_risk_classifier_incident_eval.md`](06-backlog/plans/PLAN_aecb_review_md_risk_classifier_incident_eval.md)): plantilla `aecb-cc/project-template/REVIEW.md` + validador en `doc_templates.py`/`workspace_audit.py`, clasificador determinista `bajo\|medio\|alto` en `complete_task_pr.py` e integración `generate_postmortem.py` + `audit_eval.py` (`.governance/eval-bank.json`, `$0`). |
 | `v6.0.0` (`#248`) | 2026-12-14 | **Automatización post-PR (`aecb pr-steward` / `/ship` local `$0`)** ([`PLAN_aecb_pr_steward.md`](06-backlog/plans/PLAN_aecb_pr_steward.md)): motores `pr_steward_ops.py` y `pr_steward.py` (`inspect`, `run`, `stop`, `status`, `clear-stop`), integración opt-in `--steward` en `complete_task_pr.py`, límites `pr_steward.*` en `aecb_config.py`, comando `/pr-steward`, skill `aecb-agy/skills/pr-steward/` y plantilla `aecb-cc/project-template/.claude/skills/steward/SKILL.md`. |
+| `v6.0.0` (`#249`) | 2026-12-14 | **Arquitectura Quarantine-then-Act y bookmarks atómicos** ([`PLAN_aecb_quarantine_and_bookmarks.md`](06-backlog/plans/PLAN_aecb_quarantine_and_bookmarks.md)): subagentes lectores en cuarentena (`agents/quarantine-reader.md`, `aecb-secdev/agents/secdev-quarantine-reader.md`), auditoría estricta en `workspace_audit.py`, módulo stdlib `scripts/py/bookmarks.py` (`file_lock` + `write_atomic` en `.agents/bookmarks.json`) integrado en `drift_gc.py` y `backlog_gh.py` (`--incremental`), y documentación en `rules/AGENTS.md` y `secdev-appsec-controls`. |
 <!-- aecb-live-traceability:end -->
 
 ---
