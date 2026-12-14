@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-14: `REVIEW.md` por Módulo, Clasificador de Riesgo de PR y Bucle Incident -> Eval (#247)
+
+1. **Contrato `REVIEW.md` por módulo (`CA-01`)**: creada la plantilla genérica [`aecb-cc/project-template/REVIEW.md`](../aecb-cc/project-template/REVIEW.md) con secciones `Bloqueantes`, `Nits ignorables` (tope `5`) y `Evidencia exigida`, copia no destructiva en [`install.ps1`](../install.ps1) / [`install.sh`](../install.sh), y validación en [`doc_templates.py`](../scripts/py/doc_templates.py) y [`workspace_audit.py`](../scripts/py/workspace_audit.py).
+2. **Clasificador determinista de riesgo de PR (`CA-02`)**: [`complete_task_pr.py`](../scripts/py/complete_task_pr.py) clasifica el diff en `bajo|medio|alto` según rutas sensibles (`seguridad`, `auth`, `migraciones`, `infra`, `hooks/`), localiza los `REVIEW.md` aplicables por módulo e inserta `## Riesgo de revisión` en el cuerpo de la PR y en `--review-only`.
+3. **Bucle `Incident -> Eval` (`CA-03`)**: [`generate_postmortem.py`](../scripts/py/generate_postmortem.py) (`--register-eval`) y [`audit_eval.py`](../scripts/py/audit_eval.py) (`--register-incident`, `--register-postmortem`, `--register-revert`, `--regressions-only`) registran y validan incidentes y *reverts* en [`.governance/eval-bank.json`](../.governance/eval-bank.json) a coste `0 $`. Espejo `aecb-cc/` actualizado con [`sync_harness.py`](../scripts/py/sync_harness.py) y capacidades declaradas en [`harnesses.json`](../harnesses.json). Rollback (<2 min): `git revert` del PR.
+
+---
+
 ## 2026-12-13: Ciclo de Ingeniería Común `Ideas -> To-Do -> Testing -> Feature -> Bug Hunting -> Doc`
 
 1. **Plan maestro de Master (Fase I)**: todos los proyectos siguen el ciclo `Ideas -> To-Do -> Testing -> Feature -> Bug Hunting -> Doc`; las 4 fases documentales generan los artefactos de cada etapa. Regla en [`rules/AGENTS.md`](../rules/AGENTS.md), tabla en la skill `engineering-lifecycle`, diagrama Mermaid en el [`README.md`](../README.md) y sección 0 de [`MANUAL_WORKFLOW.md`](00-governance/MANUAL_WORKFLOW.md).

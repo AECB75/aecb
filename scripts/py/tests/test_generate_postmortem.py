@@ -122,3 +122,95 @@ def test_cli_postmortem_resolves_v2_and_legacy_fallback(tmp_path: Path):
     assert "Legacy PM fix/legacy-case" in pm_leg[0].read_text(encoding="utf-8")
 
 
+def test_cli_postmortem_registers_incident_in_eval_bank(tmp_path: Path):
+    """CA-03: generate_postmortem.py --register-eval registra el incidente en el banco de evals ($0)."""
+    import audit_eval
+
+    repo = tmp_path / "repo"
+    (repo / ".governance").mkdir(parents=True)
+    (repo / "doc" / "00-governance" / "templates").mkdir(parents=True)
+    (repo / "doc" / "05-post-mortems").mkdir(parents=True)
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "guard.py").write_text("def check_safe():\n    return True\n", encoding="utf-8")
+    (repo / "doc" / "00-governance" / "templates" / "TEMPLATE_POSTMORTEM.md").write_text(
+        "# PM {{BRANCH}}\n", encoding="utf-8"
+    )
+    (repo / ".governance" / "docs-map.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "paths": {
+                    "postmortems": "doc/05-post-mortems",
+                    "postmortem_template": "doc/00-governance/templates/TEMPLATE_POSTMORTEM.md",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    script_path = Path(__file__).resolve().parent.parent / "generate_postmortem.py"
+    # Dry-run no debe escribir en el banco
+    res_dry = subprocess.run(
+        [
+            sys.executable, str(script_path),
+            "--repo-root", str(repo),
+            "--branch", "fix/app/guard-bypass",
+            "--register-eval", "--dry-run",
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    assert res_dry.returncode == 0
+    assert not (repo / audit_eval.EVAL_BANK_REL).exists()
+
+    res = subprocess.run(
+        [
+            sys.executable, str(script_path),
+            "--repo-root", str(repo),
+            "--branch", "fix/app/guard-bypass",
+            "--register-eval",
+            "--eval-summary", "Evitar bypass en guard.py",
+            "--pattern-present", "src/guard.py::def check_safe",
+            "--pattern-absent", "src/guard.py::return False",
+        ],
+        capture_output=True, text=True, check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    bank = audit_eval.load_eval_bank(repo)
+    assert len(bank["cases"]) == 1
+    case = bank["cases"][0]
+    assert case["kind"] == "incident"
+    assert case["source"] == "fix/app/guard-bypass"
+    assert case["postmortem"].startswith("doc/05-post-mortems/PM_fix_app_guard_bypass_")
+    assert audit_eval.main(["--repo", str(repo), "--regressions-only", "--check"]) == 0
+
+    # Simular regresión reintroducida -> eval falla
+    (repo / "src" / "guard.py").write_text("def check_safe():\n    return False\n", encoding="utf-8")
+    assert audit_eval.main(["--repo", str(repo), "--regressions-only", "--check"]) == 1
+
+
+def test_generate_postmortem_in_process_main_and_validation(tmp_path: Path, capsys):
+    import generate_postmortem as gp
+    import audit_eval
+
+    assert gp.main(["--repo-root", str(tmp_path), "--branch", "feat/app/x"]) == 0
+    assert "Omitiendo" in capsys.readouterr().out
+
+    (tmp_path / "doc" / "post-mortem").mkdir(parents=True)
+    (tmp_path / "doc" / "post-mortem" / "TEMPLATE_POSTMORTEM.md").write_text("# PM {{BRANCH}}\n", encoding="utf-8")
+    (tmp_path / "mod.py").write_text("OK = True\n", encoding="utf-8")
+
+    assert gp.main(["--repo-root", str(tmp_path), "--branch", "fix/app/err", "--dry-run"]) == 0
+    assert "PM fix/app/err" in capsys.readouterr().out
+
+    assert gp.main([
+        "--repo-root", str(tmp_path),
+        "--branch", "fix/app/err",
+        "--register-eval",
+        "--pattern-present", "mod.py::OK = True",
+    ]) == 0
+    assert audit_eval.evaluate_regression_bank(tmp_path)["passed"] == 1
+
+    with pytest.raises(ValueError, match="Formato inválido"):
+        gp._parse_pattern_specs(["sin_separador"], "pattern_present")
+
+

@@ -648,6 +648,22 @@ def _audit_scoped_rules(root: Path) -> int:
     return len(issues)
 
 
+def audit_review_docs(root: Path) -> List[str]:
+    """Valida plantillas y contratos REVIEW.md por módulo."""
+    try:
+        import doc_templates  # noqa: PLC0415
+    except ImportError:
+        return []
+    return [f"{rel}: {issue}" for rel, issues in doc_templates.check_reviews(root).items() for issue in issues]
+
+
+def _audit_review_docs(root: Path) -> int:
+    issues = audit_review_docs(root)
+    for issue in issues[:20]:
+        logger.warning("  [REVIEW-MD] %s", issue)
+    return len(issues)
+
+
 def _audit_prompts(root: Path) -> int:
     try:
         import prompt_audit  # noqa: PLC0415
@@ -709,7 +725,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # 2.9 Reglas scoped con paths: en .claude/rules (RF-01)
     total_violations += _audit_scoped_rules(root)
 
-    # 2.10 Post-mortems sin rellenar (#143): solo aviso
+    # 2.10 Contratos REVIEW.md por módulo (#247)
+    total_violations += _audit_review_docs(root)
+
+    # 2.11 Post-mortems sin rellenar (#143): solo aviso
     _audit_postmortems(root)
 
     # 2.11 Calidad de prompts y skills (RF-05)

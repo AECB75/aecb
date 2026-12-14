@@ -127,7 +127,102 @@ def test_declared_checks_run_after_ci_local(tmp_path):
 def test_fix_branch_generates_postmortem(tmp_path):
     run = FakeRunner(branch="fix/aecb/roto")
     ctp.run_phase(_args(tmp_path, "--skip-gate"), run, run)
-    assert any("generate_postmortem.py" in " ".join(c) for c in run.calls)
+    assert any("generate_postmortem.py" in " ".join(c) and "--register-eval" in c for c in run.calls)
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected_level", "expected_cat"),
+    [
+        ([], "bajo", ""),
+        (["README.md", "doc/00-governance/the-security-guide.md", "scripts/py/tests/test_auth.py"], "bajo", ""),
+        (["src/utils/strings.py"], "bajo", ""),
+        (["src/a.py", "src/b.py", "src/c.py", "src/d.py"], "medio", "multi"),
+        (["pyproject.toml"], "medio", "config"),
+        (["src/auth/REVIEW.md"], "medio", "review"),
+        (["scripts/py/security_audit.py"], "alto", "seguridad"),
+        (["src/auth/login.py"], "alto", "auth"),
+        (["db/migrations/002_users.sql"], "alto", "migraciones"),
+        (["infra/k8s/deployment.yaml"], "alto", "infra"),
+        (["aecb-cc/hooks/hooks.json"], "alto", "hooks/"),
+        ([r"src\auth\jwt.py"], "alto", "auth"),
+        (["./scripts/py/hook_pretool.py"], "alto", "hooks/"),
+    ],
+)
+def test_classify_pr_risk_deterministic(paths, expected_level, expected_cat):
+    assessment = ctp.classify_pr_risk(paths)
+    assert assessment.level == expected_level
+    assert assessment.recommendation
+    if expected_cat:
+        assert any(expected_cat in cat for cat in assessment.categories)
+
+
+def test_build_plan_detects_diff_risk_and_review_md_into_pr_body(tmp_path):
+    (tmp_path / "REVIEW.md").write_text("# Root review\n", encoding="utf-8")
+    mod = tmp_path / "src" / "auth"
+    mod.mkdir(parents=True)
+    (mod / "REVIEW.md").write_text("# Auth review\n", encoding="utf-8")
+
+    class DiffRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            if argv[:3] == ["git", "diff", "--name-only"]:
+                return 0, "src/auth/login.py\nREADME.md\n"
+            return super().__call__(argv, cwd)
+
+    run = DiffRunner(dirty=" M aecb-cc/hooks/hooks.json")
+    plan = ctp.build_plan(tmp_path, run, TITLE, body="## 1. Motivación\n\nCustom.\n")
+    assert plan.risk.level == ctp.RISK_HIGH
+    assert "auth" in plan.risk.categories and "hooks/" in plan.risk.categories
+    assert "src/auth/REVIEW.md" in plan.risk.review_docs
+    assert "REVIEW.md" in plan.risk.review_docs
+    assert "## Riesgo de revisión" in plan.body
+    assert "alto" in plan.body and "src/auth/login.py" in plan.body
+    assert ctp.with_risk_assessment(plan.body, plan.risk) == plan.body
+    rendered = "\n".join(ctp.review_lines(plan))
+    assert "Riesgo PR:" in rendered and "alto" in rendered
+
+
+def test_collect_changed_paths_fallback_origin_and_renames(tmp_path):
+    class FallbackRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            if argv == ["git", "diff", "--name-only", "main...HEAD"]:
+                return 1, ""
+            if argv == ["git", "diff", "--name-only", "origin/main...HEAD"]:
+                return 0, "docs/a.md\n"
+            return super().__call__(argv, cwd)
+
+    run = FallbackRunner(dirty='R  "old name.py" -> "src/new_mod.py"\n M ./scripts/py/a.py')
+    paths = ctp.collect_changed_paths(tmp_path, run, "main")
+    assert paths == ["docs/a.md", "scripts/py/a.py", "src/new_mod.py"]
+
+    default_rendered = ctp.with_risk_assessment(ctp.default_body("feat/x/y", "main"), ctp.classify_pr_risk(["src/auth/x.py"]))
+    assert default_rendered.index(ctp.RISK_SECTION_HEADING) < default_rendered.index("## 6. Rollback")
+
+
+def test_complete_task_pr_runners_errors_and_worktree_merge(tmp_path, capsys):
+    code, out = ctp.default_runner([sys.executable, "-c", "print('hola')"], tmp_path)
+    assert code == 0 and out == "hola"
+    code_err, _ = ctp.default_runner(["__comando_inexistente_aecb__"], tmp_path)
+    assert code_err == 127
+
+    assert ctp.main(["--repo", str(tmp_path), "--review-only"]) == 1
+    assert "Error:" in capsys.readouterr().err
+
+    class WorktreeRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            if argv[-1:] == ["where"]:
+                return 0, "agy"
+            if "recycle" in argv:
+                return ctp.EXIT_DIRTY_WORKTREE, ""
+            return super().__call__(argv, cwd)
+
+    wrun = WorktreeRunner(pr="7")
+    assert ctp.run_phase(_args(tmp_path, "--merge", "--skip-gate"), wrun, wrun) == 0
+    assert "no se ha reciclado" in capsys.readouterr().out
+
+    with pytest.raises(ctp.PhaseError, match="git push"):
+        ctp.publish(ctp.Plan("feat/a/b", "main", TITLE, "body"), tmp_path, FakeRunner(fail=("git push",)))
+    with pytest.raises(ctp.PhaseError, match="gh pr create"):
+        ctp.publish(ctp.Plan("feat/a/b", "main", TITLE, "body"), tmp_path, FakeRunner(fail=("gh pr create",)))
 
 
 def test_launchers_are_thin_and_generic():

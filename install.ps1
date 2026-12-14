@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Instalador Multi-Distribución del Ecosistema Anything Everything Can Believe (`aecb-agy`, `aecb-cc`, `aecb-llm`, `aecb-secdev`).
 .DESCRIPTION
@@ -87,6 +87,11 @@ switch ($canonical) {
                 New-Item -ItemType Directory -Force -Path $Destination | Out-Null
             }
             Copy-Item -Path (Join-Path $templateDir "CLAUDE.md") -Destination $Destination -Force
+            $srcReview = Join-Path $templateDir "REVIEW.md"
+            $dstReview = Join-Path $Destination "REVIEW.md"
+            if ((Test-Path $srcReview) -and (-not (Test-Path $dstReview))) {
+                Copy-Item -Path $srcReview -Destination $dstReview -Force
+            }
             $srcClaudeDir = Join-Path $templateDir ".claude"
             $dstClaudeDir = Join-Path $Destination ".claude"
             if (-not (Test-Path $dstClaudeDir)) {

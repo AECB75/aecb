@@ -1,7 +1,7 @@
 # Estado de Salud y Métricas Operacionales | AECB / `aecb` Ecosystem
 
 > **Repositorio**: [ACB75/aecb](https://github.com/ACB75/aecb)
-> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-13
+> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-14
 > **Estado Operativo Global**: 🟢 **SALUDABLE (VERDE)**
 
 ---
@@ -15,7 +15,7 @@ activas: el presupuesto es 0 $ ([`MANUAL_ci_local.md`](04-operations/runbooks/MA
 | :--- | :--- | :---: |
 | `markdownlint` | `.markdownlint.json` en todo el repo (con fallback `npx`) | ✅ |
 | `pytest` | Suites unitarias (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/`, `skills/skill-comply/tests/`) | ✅ |
-| `workspace_audit` | Presupuesto de reglas (`<= 24 KB`), `docs-map.json`, descripciones ≤ 200 caracteres, esqueleto de workflows, `consumer_refs` | ✅ |
+| `workspace_audit` | Presupuesto de reglas (`<= 24 KB`), `docs-map.json`, descripciones ≤ 200 caracteres, esqueleto de workflows, `REVIEW.md`, `consumer_refs` | ✅ |
 | `sonar` | Reglas locales tipo SonarQube (`S104`, `S107`, `S108`, `S1192`, `S3776`...) | ✅ |
 | `security` | Secretos e inyecciones de comandos | ✅ |
 | `supply_chain` | Auditoría de cadena de suministro y lockfiles (`supply_chain_audit.py`) | ✅ |
@@ -24,7 +24,7 @@ activas: el presupuesto es 0 $ ([`MANUAL_ci_local.md`](04-operations/runbooks/MA
 | `arch` | Fitness arquitectónico (`arch_fitness.py`, opcional si no hay reglas) | ✅ |
 | `e2e` | Suite E2E declarada en `ci.e2e_cmd` (opcional) | ✅ |
 | `mutation` | Compuerta de mutación (`mutation_gate.py`, opcional) | ✅ |
-| `templates` | Documentos generados desde la plantilla base | ✅ |
+| `templates` | Documentos generados desde la plantilla base y contratos `REVIEW.md` por módulo (`doc_templates.py check`) | ✅ |
 | `mods` | Gobernanza estática y validación opcional de `aecb-mods` (`mods_check.py`, `SKIP` limpio sin `tsc`/`claude >= v2.1.287`) | ✅ |
 | `mirror` | `aecb-cc` sin deriva respecto a la raíz (`sync_harness.py --check`) | ✅ |
 | `parity` | Paridad `aecb-agy` ↔ `aecb-cc` y addons (`audit_plugin_parity.py`) | ✅ |
@@ -80,6 +80,7 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 | `v6.0.0` (`#205`–`#207` + Bloque D) | 2026-12-06 | **Madurez Harness Engineering (12/12)** ([`PLAN_aecb_harness_engineering_maturity.md`](06-backlog/plans/PLAN_aecb_harness_engineering_maturity.md)): Bloques A (`feature_list`, `session_init`, `session_gate`), B (`mutation_gate`, `arch_fitness`, E2E y fixtures), C (`codemod_gate`, `runtime_probe`, `drift_gc`) y D (`autonomous_loop`, `task_graph`). |
 | [**ADR-0009**](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md) · `v6.0.0` | 2026-12-06 | **Renombrado canónico `aecb-*` + `aecb-secdev`** ([`PLAN_aecb_req_secure_dev_plugin.md`](06-backlog/plans/PLAN_aecb_req_secure_dev_plugin.md)): `aecb-agy`, `aecb-cc` (+ 7 packs `aecb-<perfil>`), `aecb-llm` (MCP `aecb-llm`), nuevo addon autónomo `aecb-secdev/` (6 skills, 3 agentes RO, 6 módulos stdlib `$0`, 5 plantillas), `DOC-20`, OWASP 2025 y cierre de Idea 4. |
 | `v6.0.0` (`#235`, `#241`, `#244` + Bloque D) | 2026-12-13 | **Best Practices, Unhobbling & Mods** ([`PLAN_aecb_claude_best_practices_unhobbling_mods.md`](06-backlog/plans/PLAN_aecb_claude_best_practices_unhobbling_mods.md)): Bloque A (`paths:`, `disable-model-invocation: true`, `Stop` exit `2` + cap, `--fail-closed-guards all`, `onFailure: "block"`, `.claude/settings.json`), Bloque B (`prompt_audit.py`, `harness_audit.py`, `env_issue_report.py`, poda 165→161 skills, reloj en loops, umbral `60 %`), Bloque C (`aecb-mods` TS opt-in + `mods_check.py`) y Bloque D (`audit_eval.py`, `harnesses.json`). |
+| `v6.0.0` (`#247`) | 2026-12-14 | **`REVIEW.md` por módulo, Riesgo de PR y Bucle Incident -> Eval** ([`PLAN_aecb_review_md_risk_classifier_incident_eval.md`](06-backlog/plans/PLAN_aecb_review_md_risk_classifier_incident_eval.md)): plantilla `aecb-cc/project-template/REVIEW.md` + validador en `doc_templates.py`/`workspace_audit.py`, clasificador determinista `bajo\|medio\|alto` en `complete_task_pr.py` e integración `generate_postmortem.py` + `audit_eval.py` (`.governance/eval-bank.json`, `$0`). |
 <!-- aecb-live-traceability:end -->
 
 ---

@@ -38,7 +38,7 @@ import re
 import shlex
 import subprocess
 import sys
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -59,6 +59,71 @@ _ISSUE_IN_BRANCH = re.compile(r"(?:gh|issue)-(\d+)(?:-|$)")
 _COMPLETED = re.compile(r"^[\s*\-]*\[x\]", re.MULTILINE | re.IGNORECASE)
 _CLOSES = r"\b(closes|fixes|resolves)\s+#{n}\b"
 _TYPED_TITLE = re.compile(r"^\[[a-z]+\]-\[[^\]]+\]:\s")
+RISK_LOW = "bajo"
+RISK_MEDIUM = "medio"
+RISK_HIGH = "alto"
+RISK_SECTION_HEADING = "## Riesgo de revisión"
+_REVIEW_MD_FILE = "REVIEW.md"
+_SECTION_ROLLBACK = "## 6. Rollback"
+_MULTI_FILE_THRESHOLD = 4
+
+_HIGH_RISK_RULES: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+    ("hooks/", re.compile(r"(?:^|/)(?:hooks/.*|hooks\.json|hook_[^/]+\.py|\.git/hooks/.*)$")),
+    (
+        "seguridad",
+        re.compile(
+            r"(?:^|/)(?:security|seguridad|secdev|secrets?|crypto|kms|vault|firewall|tls|certs?|policy)"
+            r"(?:/|[._-]|$)|(?:^|/)\.governance/aecb-security\.json$|(?:^|/)security\.md$"
+            r"|(?:^|/)\.claude/settings[^/]*\.json$"
+        ),
+    ),
+    (
+        "auth",
+        re.compile(
+            r"(?:^|/)(?:auth|oauth|oidc|saml|jwt|rbac|acl|iam|sso|login|credentials?|permissions?)"
+            r"(?:/|[._-]|$)"
+        ),
+    ),
+    (
+        "migraciones",
+        re.compile(
+            r"(?:^|/)(?:migrations?|migraciones?|migrate|alembic|flyway|liquibase|schema)"
+            r"(?:/|[._-]|$)|(?:^|/)(?:db|sql|migrations?)/[^/]+\.sql$"
+        ),
+    ),
+    (
+        "infra",
+        re.compile(
+            r"(?:^|/)(?:infra|infrastructure|terraform|tofu|ansible|helm|k8s|kubernetes|docker|compose|"
+            r"traefik|nginx|caddy|systemd|deploy|deployment)(?:/|[._-]|$)"
+            r"|(?:^|/)(?:dockerfile[^/]*|containerfile[^/]*|docker-compose[^/]*|install\.(?:ps1|sh))$"
+            r"|(?:^|/)\.github/workflows/[^/]+\.ya?ml$|\.tfvars?$"
+        ),
+    ),
+)
+_TEST_PATH_RE = re.compile(
+    r"(?:^|/)(?:tests?|__tests__|spec)(?:/|$)|(?:^|/)(?:test_[^/]+|[^/]+_test|[^/]+\.(?:spec|test)\.[^/]+)$"
+)
+_DOC_PATH_RE = re.compile(
+    r"(?:^|/)(?:docs?|doc)(?:/|$)|(?:^|/)(?:readme|changelog|license)[^/]*\.md$"
+)
+_MEDIUM_CONFIG_RE = re.compile(
+    r"(?:^|/)(?:review\.md|agents\.md|claude\.md|harnesses\.json|pyproject\.toml|package\.json|"
+    r"package-lock\.json|go\.mod|pom\.xml|requirements[^/]*\.txt|\.governance/[^/]+\.json|\.claude/rules/[^/]+\.md)$"
+)
+_CORE_SCRIPT_RE = re.compile(r"(?:^|/)scripts/(?:py|ps1|sh)/[^/]+$")
+_RISK_RECOMMENDATIONS: Dict[str, str] = {
+    RISK_HIGH: (
+        "Revisión humana obligatoria enfocada en invariantes de seguridad, autorización, migraciones/hooks, "
+        "tests de regresión y plan de rollback (< 2 min)."
+    ),
+    RISK_MEDIUM: (
+        "Revisión estándar: verificar diseño, cobertura de pruebas, contratos REVIEW.md aplicables y ci_local.py en verde."
+    ),
+    RISK_LOW: (
+        "Revisión ligera: comprobar linters, enlaces/tests y criterios de aceptación sin bloquear por nits."
+    ),
+}
 
 Runner = Callable[[Sequence[str], Path], Tuple[int, str]]
 
@@ -81,6 +146,15 @@ def passthrough_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
         return 127, str(exc)
 
 
+@dataclass(frozen=True)
+class RiskAssessment:
+    level: str
+    categories: Tuple[str, ...] = ()
+    matched_paths: Tuple[str, ...] = ()
+    recommendation: str = _RISK_RECOMMENDATIONS[RISK_LOW]
+    review_docs: Tuple[str, ...] = ()
+
+
 @dataclass
 class Plan:
     branch: str
@@ -90,6 +164,7 @@ class Plan:
     issue: int = 0
     completed_todos: bool = False
     changes: List[str] = field(default_factory=list)
+    risk: RiskAssessment = field(default_factory=lambda: RiskAssessment(level=RISK_LOW))
 
 
 class PhaseError(Exception):
@@ -130,7 +205,7 @@ def default_body(branch: str, target: str) -> str:
         "## 3. Criterios de aceptación\n\n- [x] `python scripts/py/ci_local.py run` en verde.\n\n"
         "## 4. Paridad antigravity ↔ claude\n\n- [ ] Igual en los dos plugins o asimetría declarada.\n\n"
         "## 5. Artefactos\n\n- Ver los ficheros de la PR.\n\n"
-        f"## 6. Rollback\n\n- `git revert` del squash en `{target}`.\n"
+        f"{_SECTION_ROLLBACK}\n\n- `git revert` del squash en `{target}`.\n"
     )
 
 
@@ -151,6 +226,131 @@ def _todo_path(root: Path) -> Optional[Path]:
         return None
 
 
+def _normalize_rel(raw: str) -> str:
+    cleaned = raw.strip().strip('"').replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    return cleaned
+
+
+def _parse_status_path(line: str) -> str:
+    if len(line) < 4:
+        return ""
+    raw = line[3:].strip()
+    if " -> " in raw:
+        raw = raw.split(" -> ", 1)[1].strip()
+    return _normalize_rel(raw)
+
+
+def collect_changed_paths(root: Path, run: Runner, target: str = "main") -> List[str]:
+    """Recopila rutas únicas tocadas en la rama (diff frente a target + cambios locales)."""
+    code, diff_out = run(["git", "diff", "--name-only", f"{target}...HEAD"], root)
+    if code != 0 and not target.startswith("origin/"):
+        code, diff_out = run(["git", "diff", "--name-only", f"origin/{target}...HEAD"], root)
+    paths = [_normalize_rel(ln) for ln in (diff_out if code == 0 else "").splitlines() if ln.strip()]
+    _, status_out = run(["git", "status", "--short"], root)
+    paths.extend(_parse_status_path(ln) for ln in status_out.splitlines() if ln.strip())
+    return sorted({p for p in paths if p})
+
+
+def find_applicable_review_docs(root: Path, paths: Sequence[str]) -> List[str]:
+    """Localiza contratos REVIEW.md desde cada directorio tocado hasta la raíz."""
+    found: set[str] = set()
+    root_resolved = root.resolve()
+    root_review = root_resolved / _REVIEW_MD_FILE
+    if root_review.is_file():
+        found.add(_REVIEW_MD_FILE)
+    for raw in paths:
+        rel = _normalize_rel(raw)
+        if not rel:
+            continue
+        current = (root_resolved / rel).parent
+        while True:
+            candidate = current / _REVIEW_MD_FILE
+            if candidate.is_file():
+                found.add(candidate.relative_to(root_resolved).as_posix())
+            if current == root_resolved or root_resolved not in current.parents:
+                break
+            current = current.parent
+    return sorted(found)
+
+
+def _classify_single_path(norm: str) -> Tuple[str, Tuple[str, ...]]:
+    low = norm.lower()
+    leaf = low.rsplit("/", 1)[-1]
+    if leaf == "review.md":
+        return RISK_MEDIUM, ("contratos-review",)
+    if _TEST_PATH_RE.search(low) or _DOC_PATH_RE.search(low):
+        return RISK_LOW, ()
+    hits = tuple(cat for cat, pattern in _HIGH_RISK_RULES if pattern.search(low))
+    if hits:
+        return RISK_HIGH, hits
+    if _MEDIUM_CONFIG_RE.search(low):
+        return RISK_MEDIUM, ("configuración",)
+    if _CORE_SCRIPT_RE.search(low):
+        return RISK_MEDIUM, ("scripts-core",)
+    return "code", ()
+
+
+def classify_pr_risk(paths: Sequence[str], review_docs: Sequence[str] = ()) -> RiskAssessment:
+    """Clasifica determinísticamente el riesgo de una PR (bajo|medio|alto) según rutas tocadas."""
+    high_cats: List[str] = []
+    med_cats: List[str] = []
+    high_paths: List[str] = []
+    code_count = 0
+
+    for raw in paths:
+        norm = _normalize_rel(raw)
+        if not norm:
+            continue
+        tier, cats = _classify_single_path(norm)
+        if tier == RISK_HIGH:
+            high_paths.append(norm)
+            high_cats.extend(c for c in cats if c not in high_cats)
+        elif tier == RISK_MEDIUM:
+            med_cats.extend(c for c in cats if c not in med_cats)
+        elif tier == "code":
+            code_count += 1
+
+    if high_cats:
+        level, cats = RISK_HIGH, tuple(high_cats)
+    elif med_cats or code_count >= _MULTI_FILE_THRESHOLD:
+        if code_count >= _MULTI_FILE_THRESHOLD and "multi-fichero" not in med_cats:
+            med_cats.append("multi-fichero")
+        level, cats = RISK_MEDIUM, tuple(med_cats)
+    else:
+        level, cats = RISK_LOW, ()
+
+    return RiskAssessment(
+        level=level,
+        categories=cats,
+        matched_paths=tuple(high_paths[:10]),
+        recommendation=_RISK_RECOMMENDATIONS[level],
+        review_docs=tuple(review_docs),
+    )
+
+
+def with_risk_assessment(body: str, assessment: RiskAssessment) -> str:
+    """Inserta de forma idempotente el resumen de riesgo y REVIEW.md aplicables en el cuerpo de la PR."""
+    if RISK_SECTION_HEADING in body:
+        return body
+    signals = ", ".join(f"`{c}`" for c in assessment.categories) if assessment.categories else "`sin rutas sensibles`"
+    lines = [
+        RISK_SECTION_HEADING,
+        "",
+        f"- **Nivel**: `{assessment.level}` | **Señales**: {signals}",
+    ]
+    if assessment.matched_paths:
+        lines.append("- **Rutas sensibles**: " + ", ".join(f"`{p}`" for p in assessment.matched_paths))
+    lines.append(f"- **Recomendación**: {assessment.recommendation}")
+    if assessment.review_docs:
+        lines.append("- **Contratos `REVIEW.md` aplicables**: " + ", ".join(f"`{d}`" for d in assessment.review_docs))
+    section = "\n".join(lines) + "\n"
+    if _SECTION_ROLLBACK in body:
+        return body.replace(_SECTION_ROLLBACK, section + f"\n{_SECTION_ROLLBACK}", 1)
+    return f"{body.rstrip()}\n\n{section}"
+
+
 def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target: str = "main",
                issue: int = 0) -> Plan:
     branch = current_branch(root, run)
@@ -166,12 +366,18 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     todo = _todo_path(root)
     completed = bool(todo and todo.is_file() and _COMPLETED.search(todo.read_text(encoding=ENCODING)))
     _, status = run(["git", "status", "--short"], root)
+    touched = collect_changed_paths(root, run, target)
+    review_docs = find_applicable_review_docs(root, touched)
+    risk = classify_pr_risk(touched, review_docs)
+    rendered_body = with_closes(body or default_body(branch, target), number)
+    rendered_body = with_risk_assessment(rendered_body, risk)
     return Plan(branch=branch, target=target, title=title, issue=number, completed_todos=completed,
-                body=with_closes(body or default_body(branch, target), number),
-                changes=[line for line in status.splitlines() if line.strip()][:15])
+                body=rendered_body, changes=[line for line in status.splitlines() if line.strip()][:15],
+                risk=risk)
 
 
 def review_lines(plan: Plan) -> List[str]:
+    cats = ", ".join(plan.risk.categories) if plan.risk.categories else "estándar"
     lines = [
         "=======================================================",
         "       AVISO DE REVISIÓN MANUAL PREVIA A EJECUCIÓN     ",
@@ -179,6 +385,7 @@ def review_lines(plan: Plan) -> List[str]:
         f"Rama origen:  {plan.branch}",
         f"Rama destino: {plan.target}",
         f"Título:       {plan.title}",
+        f"Riesgo PR:    {plan.risk.level} ({cats})",
     ]
     if plan.issue:
         lines.append(f"Issue:        #{plan.issue}")
@@ -211,7 +418,7 @@ def prepare_tree(plan: Plan, root: Path, run: Runner) -> None:
     if plan.completed_todos:
         run([PY, _script("archive_todo.py"), "--repo-root", str(root), "--all-completed"], root)
     if plan.branch.startswith("fix/"):
-        run([PY, _script("generate_postmortem.py"), "--repo-root", str(root), "--branch", plan.branch], root)
+        run([PY, _script("generate_postmortem.py"), "--repo-root", str(root), "--branch", plan.branch, "--register-eval"], root)
     _, dirty = run(["git", "status", "--porcelain"], root)
     if dirty:
         run(["git", "add", "-A"], root)
