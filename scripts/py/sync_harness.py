@@ -92,6 +92,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "backlog_gh.py",
     "backlog_issue_body.py",
     "file_lock.py",
+    "bookmarks.py",
     "gh_projects_sync.py",
     "archive_todo.py",
     "sync_ideas_todo.py",

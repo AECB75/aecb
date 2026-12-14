@@ -56,14 +56,14 @@ OWN_WORKFLOWS = frozenset({
     "aecb-secdev/skills/secdev-code-dast-triage", "aecb-secdev/skills/secdev-supply-chain-ops",
     "aecb-secdev/skills/secdev-privacy-logging", "aecb-secdev/skills/secdev-qa-release-gate",
     "aecb-secdev/agents/secdev-appsec-reviewer", "aecb-secdev/agents/secdev-privacy-architect",
-    "aecb-secdev/agents/secdev-qa-evaluator",
+    "aecb-secdev/agents/secdev-qa-evaluator", "aecb-secdev/agents/secdev-quarantine-reader",
     "aecb-secdev/commands/secdev-check", "aecb-secdev/commands/secdev-triage", "aecb-secdev/commands/secdev-gate",
     "skills/agent-worktrees", "skills/shared-backlog",
     "skills/engineering-lifecycle", "skills/todo-lifecycle", "skills/gemini-deep-ops",
     "commands/aecb-doctor", "aecb-llm/commands/aecb-llm", "commands/aecb-todo", "commands/aecb-worktree",
     "commands/epic-claim", "commands/epic-close", "commands/epic-decompose", "commands/epic-sync",
     "commands/pr-steward",
-    "agents/lifecycle-coordinator", "agents/todo-archiver",
+    "agents/lifecycle-coordinator", "agents/quarantine-reader", "agents/todo-archiver",
 })
 
 

@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-14: Arquitectura Quarantine-then-Act y bookmarks atómicos (#249)
+
+1. **Subagentes lectores en cuarentena (`CA-01`)**: formalizados [`agents/quarantine-reader.md`](../agents/quarantine-reader.md) (sincronizado a `aecb-cc/agents/` e incluido en `aecb-sync.{ps1,sh}`) y [`aecb-secdev/agents/secdev-quarantine-reader.md`](../aecb-secdev/agents/secdev-quarantine-reader.md) con `tools: Read, Grep, Glob`, `disallowedTools` explícito para escritura/shell/red, `model: flash`, `effort: low` y salida estrictamente `untrusted`. Reforzado [`workspace_audit.py`](../scripts/py/workspace_audit.py) con `_tools_block(frontmatter)` para validar herramientas sin falsos positivos sobre `disallowedTools`.
+2. **Cursores atómicos e idempotentes (`CA-02`)**: creado [`scripts/py/bookmarks.py`](../scripts/py/bookmarks.py) (stdlib `0 $`) con `file_lock` + mutex intra-proceso + reintentos Windows NTFS + `write_atomic` + `redact_secrets` + recuperación ante `.agents/bookmarks.json` corrupto; integrado en [`drift_gc.py`](../scripts/py/drift_gc.py) (`drift_gc` y `AGENT_JSON_NAMES`) y [`backlog_gh.py`](../scripts/py/backlog_gh.py) / [`backlog.py`](../scripts/py/backlog.py) (`backlog_gh_sync` y `--incremental`), además de soportar la fuente `triage`.
+3. **Documentación, paridad y verificación (`CA-03`, `CA-04`)**: actualizados [`rules/AGENTS.md`](../rules/AGENTS.md), [`aecb-secdev/skills/secdev-appsec-controls/SKILL.md`](../aecb-secdev/skills/secdev-appsec-controls/SKILL.md) (con [`quarantine-then-act.md`](../aecb-secdev/skills/secdev-appsec-controls/references/quarantine-then-act.md)), [`aecb-secdev/commands/secdev-triage.md`](../aecb-secdev/commands/secdev-triage.md), los manifiestos de `aecb-secdev` y [`harnesses.json`](../harnesses.json). Verificado con [`test_bookmarks.py`](../scripts/py/tests/test_bookmarks.py), [`test_quarantine_and_bookmarks.py`](../scripts/py/tests/test_quarantine_and_bookmarks.py), `sonar_audit.py` Rating A y `sync_harness.py --check` `IN_SYNC`. Rollback (<2 min): `git revert` del PR + `sync_harness.py`.
+
+---
+
 ## 2026-12-14: Automatización post-PR (`aecb pr-steward` / `/ship` local `$0`) (#248)
 
 1. **Subcomando `aecb pr-steward` (`CA-01`, `CA-02`)**: añadidos [`pr_steward_ops.py`](../scripts/py/pr_steward_ops.py) y [`pr_steward.py`](../scripts/py/pr_steward.py) (espejados en `aecb-cc/scripts/py/`) e integración opt-in `--steward` en [`complete_task_pr.py`](../scripts/py/complete_task_pr.py). Inspeccionan PRs abiertas (`gh pr view/checks` + `gh api`), detectan fallos de `ci_local.py`, conflictos de rebase (`git merge-tree`) y comentarios pendientes, y respetan `workflow.mode` (`manual` propone y pregunta; `auto` corrige con tope `max_iters` y nunca fuerza merge con checks en rojo).

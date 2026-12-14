@@ -18,7 +18,9 @@
     "pr_risk_classifier",
     "incident_to_eval",
     "pr_steward",
-    "skill_overrides"
+    "skill_overrides",
+    "quarantine_reader",
+    "atomic_bookmarks"
   ],
   "harnesses": {
     "agy": {
@@ -74,6 +76,12 @@
         "skill_overrides": [
           "file:project-template/.claude/skills/steward/SKILL.md",
           "file:commands/pr-steward.md"
+        ],
+        "quarantine_reader": [
+          "file:agents/quarantine-reader.md"
+        ],
+        "atomic_bookmarks": [
+          "file:scripts/py/bookmarks.py"
         ]
       }
     }
@@ -97,7 +105,7 @@
       "dir": "aecb-secdev",
       "plugin_id": "aecb-secdev",
       "manifests": {"agy": "plugin.json", "claude": ".claude-plugin/plugin.json"},
-      "capabilities": ["secdev", "privacy_audit", "passive_http_audit", "log_schema_check"],
+      "capabilities": ["secdev", "privacy_audit", "passive_http_audit", "log_schema_check", "quarantine_reader"],
       "adr": "doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md",
       "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-secdev"}
     }
@@ -118,7 +126,9 @@
       "module_review_contract": "Plantilla base en aecb-cc/project-template/REVIEW.md; motores compartidos doc_templates.py y workspace_audit.py en scripts/py/.",
       "pr_risk_classifier": "Motor compartido en scripts/py/complete_task_pr.py (invocado vía CLI aecb).",
       "incident_to_eval": "Motores compartidos en scripts/py/generate_postmortem.py y audit_eval.py (invocados vía CLI aecb).",
-      "skill_overrides": "skillOverrides (ship-local: off, steward: off) es exclusivo de .claude/settings.json en Claude Code; Antigravity delega en pr-steward y hook_mode_guard.py."
+      "skill_overrides": "skillOverrides (ship-local: off, steward: off) es exclusivo de .claude/settings.json en Claude Code; Antigravity delega en pr-steward y hook_mode_guard.py.",
+      "quarantine_reader": "Subagente compartido agents/quarantine-reader.md en núcleo genérico (distribuido por aecb-sync) y secdev-quarantine-reader en aecb-secdev.",
+      "atomic_bookmarks": "Motor compartido en scripts/py/bookmarks.py (invocado vía CLI aecb, drift_gc.py y backlog.py)."
     }
   }
 }

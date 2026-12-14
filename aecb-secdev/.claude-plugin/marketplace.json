@@ -11,7 +11,7 @@
     {
       "name": "aecb-secdev",
       "source": "./",
-      "description": "Addon opcional agnóstico de desarrollo seguro SDLC para aecb: análisis de riesgo, AppSec OWASP 2025, privacidad, audit logs, HTTP pasivo y actas con coste 0 $.",
+      "description": "Addon opcional agnóstico de desarrollo seguro SDLC para aecb: análisis de riesgo, AppSec OWASP 2025, cuarentena de lectura untrusted, privacidad, audit logs, HTTP pasivo y actas con coste 0 $.",
       "version": "0.1.0",
       "author": {
         "name": "ACB75",
