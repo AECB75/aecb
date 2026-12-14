@@ -16,7 +16,9 @@
     "ts_mods_ui",
     "module_review_contract",
     "pr_risk_classifier",
-    "incident_to_eval"
+    "incident_to_eval",
+    "pr_steward",
+    "skill_overrides"
   ],
   "harnesses": {
     "agy": {
@@ -34,7 +36,8 @@
         "post_write_lint": ["hook:PostToolUse"],
         "stop_self_improve": ["hook:Stop"],
         "doctor": ["file:skills/aecb-doctor/SKILL.md"],
-        "ui": ["file:skills/aecb-ui/SKILL.md"]
+        "ui": ["file:skills/aecb-ui/SKILL.md"],
+        "pr_steward": ["file:skills/pr-steward/SKILL.md"]
       }
     },
     "claude": {
@@ -62,7 +65,16 @@
         "ts_mods_ui": ["file:packs/mods/hooks/register.ts"],
         "module_review_contract": ["file:project-template/REVIEW.md", "file:scripts/py/doc_templates.py"],
         "pr_risk_classifier": ["file:scripts/py/complete_task_pr.py"],
-        "incident_to_eval": ["file:scripts/py/generate_postmortem.py", "file:scripts/py/audit_eval.py"]
+        "incident_to_eval": ["file:scripts/py/generate_postmortem.py", "file:scripts/py/audit_eval.py"],
+        "pr_steward": [
+          "file:commands/pr-steward.md",
+          "file:scripts/py/pr_steward.py",
+          "file:project-template/.claude/skills/steward/SKILL.md"
+        ],
+        "skill_overrides": [
+          "file:project-template/.claude/skills/steward/SKILL.md",
+          "file:commands/pr-steward.md"
+        ]
       }
     }
   },
@@ -105,7 +117,8 @@
       "ts_mods_ui": "Antigravity no ejecuta hooks TypeScript ni renderiza AbovePrompt/Pane; fallback con aecb_statusline.py --plain --agent agy, force_ask y git diff.",
       "module_review_contract": "Plantilla base en aecb-cc/project-template/REVIEW.md; motores compartidos doc_templates.py y workspace_audit.py en scripts/py/.",
       "pr_risk_classifier": "Motor compartido en scripts/py/complete_task_pr.py (invocado vía CLI aecb).",
-      "incident_to_eval": "Motores compartidos en scripts/py/generate_postmortem.py y audit_eval.py (invocados vía CLI aecb)."
+      "incident_to_eval": "Motores compartidos en scripts/py/generate_postmortem.py y audit_eval.py (invocados vía CLI aecb).",
+      "skill_overrides": "skillOverrides (ship-local: off, steward: off) es exclusivo de .claude/settings.json en Claude Code; Antigravity delega en pr-steward y hook_mode_guard.py."
     }
   }
 }

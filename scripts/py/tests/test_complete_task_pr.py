@@ -233,8 +233,78 @@ def test_launchers_are_thin_and_generic():
 
 
 def test_engine_is_mirrored_in_aecb_claude():
-    for name in ("complete_task_pr.py", "generate_postmortem.py", "ci_local.py", "archive_todo.py", "validate_branch.py"):
+    for name in ("complete_task_pr.py", "generate_postmortem.py", "ci_local.py", "archive_todo.py", "validate_branch.py", "pr_steward.py", "pr_steward_ops.py"):
         assert (REPO_ROOT / "aecb-cc" / "scripts" / "py" / name).is_file(), name
+
+
+def test_complete_task_pr_with_steward_flag_runs_post_pr_checks(tmp_path, monkeypatch):
+    import workflow_mode as wm  # noqa: E402
+
+    monkeypatch.setenv(wm.ENV_VAR, wm.MODE_AUTO)
+
+    class StewardRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            if argv[:3] == ["gh", "pr", "view"] and any("statusCheckRollup" in a for a in argv):
+                return 0, json.dumps({
+                    "number": 7,
+                    "url": "https://github.com/o/r/pull/7",
+                    "title": TITLE,
+                    "state": "OPEN",
+                    "headRefName": self.branch,
+                    "baseRefName": "main",
+                    "mergeable": "MERGEABLE",
+                    "mergeStateStatus": "CLEAN",
+                    "reviewDecision": "APPROVED",
+                    "statusCheckRollup": [],
+                    "comments": [],
+                    "reviews": [],
+                })
+            if argv[:3] == ["gh", "pr", "checks"]:
+                return 0, "[]"
+            if argv[:2] == ["gh", "api"]:
+                return 0, "[]"
+            return super().__call__(argv, cwd)
+
+    run = StewardRunner(dirty=" M a.py")
+    args = ctp.parse_args(["--repo", str(tmp_path), "--title", TITLE, "--yes", "--steward", "--steward-max-iters", "2"])
+    assert ctp.run_phase(args, run, run) == 0
+    assert run.ran("gh", "pr", "view")
+    assert run.ran("gh", "pr", "merge", "7", "--squash", "--delete-branch")
+
+
+def test_complete_task_pr_steward_never_merges_when_checks_fail(tmp_path, monkeypatch):
+    import workflow_mode as wm  # noqa: E402
+
+    monkeypatch.setenv(wm.ENV_VAR, wm.MODE_AUTO)
+
+    class RedPrRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            if argv[:3] == ["gh", "pr", "view"] and any("statusCheckRollup" in a for a in argv):
+                return 0, json.dumps({
+                    "number": 7,
+                    "url": "https://github.com/o/r/pull/7",
+                    "title": TITLE,
+                    "state": "OPEN",
+                    "headRefName": self.branch,
+                    "baseRefName": "main",
+                    "mergeable": "MERGEABLE",
+                    "mergeStateStatus": "UNSTABLE",
+                    "reviewDecision": "",
+                    "statusCheckRollup": [],
+                    "comments": [],
+                    "reviews": [],
+                })
+            if argv[:3] == ["gh", "pr", "checks"]:
+                return 0, json.dumps([{"name": "ci", "state": "FAILURE", "bucket": "fail"}])
+            if argv[:2] == ["gh", "api"]:
+                return 0, "[]"
+            return super().__call__(argv, cwd)
+
+    run = RedPrRunner(dirty=" M a.py")
+    args = ctp.parse_args(["--repo", str(tmp_path), "--title", TITLE, "--yes", "--steward", "--steward-max-iters", "1"])
+    with pytest.raises(ctp.PhaseError, match="pr-steward"):
+        ctp.run_phase(args, run, run)
+    assert not run.ran("gh", "pr", "merge")
 
 
 def test_sh_wrapper_review_only_runs_engine():

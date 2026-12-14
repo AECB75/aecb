@@ -51,7 +51,7 @@ SKILL_GLOB = "*/SKILL.md"
 
 # Workflows propios de aecb: deben cumplir el esqueleto exacto (en español y en orden).
 OWN_WORKFLOWS = frozenset({
-    "aecb-agy/skills/aecb-doctor", "aecb-llm/skills/aecb-llm",
+    "aecb-agy/skills/aecb-doctor", "aecb-agy/skills/pr-steward", "aecb-llm/skills/aecb-llm",
     "aecb-secdev/skills/secdev-requirements-risk", "aecb-secdev/skills/secdev-appsec-controls",
     "aecb-secdev/skills/secdev-code-dast-triage", "aecb-secdev/skills/secdev-supply-chain-ops",
     "aecb-secdev/skills/secdev-privacy-logging", "aecb-secdev/skills/secdev-qa-release-gate",
@@ -62,6 +62,7 @@ OWN_WORKFLOWS = frozenset({
     "skills/engineering-lifecycle", "skills/todo-lifecycle", "skills/gemini-deep-ops",
     "commands/aecb-doctor", "aecb-llm/commands/aecb-llm", "commands/aecb-todo", "commands/aecb-worktree",
     "commands/epic-claim", "commands/epic-close", "commands/epic-decompose", "commands/epic-sync",
+    "commands/pr-steward",
     "agents/lifecycle-coordinator", "agents/todo-archiver",
 })
 

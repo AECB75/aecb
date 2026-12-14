@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-14: Automatización post-PR (`aecb pr-steward` / `/ship` local `$0`) (#248)
+
+1. **Subcomando `aecb pr-steward` (`CA-01`, `CA-02`)**: añadidos [`pr_steward_ops.py`](../scripts/py/pr_steward_ops.py) y [`pr_steward.py`](../scripts/py/pr_steward.py) (espejados en `aecb-cc/scripts/py/`) e integración opt-in `--steward` en [`complete_task_pr.py`](../scripts/py/complete_task_pr.py). Inspeccionan PRs abiertas (`gh pr view/checks` + `gh api`), detectan fallos de `ci_local.py`, conflictos de rebase (`git merge-tree`) y comentarios pendientes, y respetan `workflow.mode` (`manual` propone y pregunta; `auto` corrige con tope `max_iters` y nunca fuerza merge con checks en rojo).
+2. **Límites declarables y parada segura (`CA-03`)**: registrada la clave `pr_steward` en [`aecb_config.py`](../scripts/py/aecb_config.py) (`max_iters`, `spend_cap_usd` equivalente a `Steward spend cap`, `max_minutes`, `token_cap`, `step_timeout_s`, `auto_rebase`) y añadido `aecb pr-steward stop` (`clear-stop`, `status`) con escritura atómica en `.agents/` y `git rebase --abort` seguro sin mutar trabajo.
+3. **Paridad `aecb-agy` ↔ `aecb-cc` y pruebas (`CA-04`)**: creados [`aecb-agy/skills/pr-steward/SKILL.md`](../aecb-agy/skills/pr-steward/SKILL.md), [`aecb-cc/commands/pr-steward.md`](../aecb-cc/commands/pr-steward.md) y la plantilla [`aecb-cc/project-template/.claude/skills/steward/SKILL.md`](../aecb-cc/project-template/.claude/skills/steward/SKILL.md), declarando capacidades y asimetría `skillOverrides` (`ship-local: off`, `steward: off`) en [`harnesses.json`](../harnesses.json). Suite TDD en [`test_pr_steward.py`](../scripts/py/tests/test_pr_steward.py) con SonarQube Rating A (`0` violaciones) y `sync_harness.py --check` `IN_SYNC`. Rollback (<2 min): `git revert` del PR.
+
+---
+
 ## 2026-12-14: `REVIEW.md` por Módulo, Clasificador de Riesgo de PR y Bucle Incident -> Eval (#247)
 
 1. **Contrato `REVIEW.md` por módulo (`CA-01`)**: creada la plantilla genérica [`aecb-cc/project-template/REVIEW.md`](../aecb-cc/project-template/REVIEW.md) con secciones `Bloqueantes`, `Nits ignorables` (tope `5`) y `Evidencia exigida`, copia no destructiva en [`install.ps1`](../install.ps1) / [`install.sh`](../install.sh), y validación en [`doc_templates.py`](../scripts/py/doc_templates.py) y [`workspace_audit.py`](../scripts/py/workspace_audit.py).
