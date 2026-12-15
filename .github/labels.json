@@ -47,7 +47,7 @@
       "areas": [
         {"name": "area:citadel", "description": "Subproyecto services/citadel"},
         {"name": "area:platform", "description": "Subproyecto platform (antes cluster)"},
-        {"name": "area:core", "description": "Subproyecto home-lab-core"},
+        {"name": "area:core", "description": "Subproyecto homelab-core"},
         {"name": "area:doc-viewer", "description": "Subproyecto app/doc-viewer"},
         {"name": "area:docs", "description": "Documentación y gobernanza v2"},
         {"name": "area:gcp", "description": "Subproyecto app/gcp"},
@@ -56,7 +56,7 @@
         {"name": "area:kakebo", "description": "Subproyecto app/kakebo"},
         {"name": "area:net", "description": "Subproyecto net / Split-DNS / VPN"},
         {"name": "area:scripts", "description": "Automatización y scripts (ps1/sh/py/js)"},
-        {"name": "area:sdk", "description": "Subproyecto home-lab-sdk"},
+        {"name": "area:sdk", "description": "Subproyecto homelab-sdk"},
         {"name": "area:token-hill", "description": "Subproyecto app/token-hill"},
         {"name": "area:vault", "description": "Subproyecto services/vault"},
         {"name": "area:welcome", "description": "Subproyecto services/welcome"},
