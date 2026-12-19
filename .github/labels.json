@@ -45,6 +45,7 @@
     },
     "AECB75/home-lab": {
       "areas": [
+        {"name": "area:ai", "description": "Subproyecto ai (IA local: inferencia y clientes)"},
         {"name": "area:citadel", "description": "Subproyecto services/citadel"},
         {"name": "area:platform", "description": "Subproyecto platform (antes cluster)"},
         {"name": "area:core", "description": "Subproyecto homelab-core"},
