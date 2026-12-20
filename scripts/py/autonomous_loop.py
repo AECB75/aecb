@@ -51,11 +51,13 @@ import os as _os
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aecb_config  # noqa: E402
+import agent_runner as ar  # noqa: E402
 
 DEFAULT_MAX_ITERS = 5
 DEFAULT_MAX_MINUTES = 30.0
 DEFAULT_MAX_CONSECUTIVE_FAILURES = 2
 DEFAULT_TIMEOUT_S = 120.0
+DEFAULT_RUNNER = ar.MODE_CLI
 
 _ENV_ELAPSED = "AECB_LOOP_ELAPSED_S"
 _ENV_REMAINING = "AECB_LOOP_REMAINING_S"
@@ -64,22 +66,28 @@ _ENV_MAX_ITERS = "AECB_LOOP_MAX_ITERS"
 _K_ELAPSED = "elapsed_s"
 _K_REMAINING = "remaining_s"
 _K_MAX_ITERS = "max_iters"
+_K_LAST_USAGE = "last_turn_usage"
+_K_TOTAL_USAGE = "total_usage"
 
 
-def _resolve_loop_defaults(root: Path, environ: Optional[Mapping[str, str]] = None) -> Tuple[int, float]:
+def _resolve_loop_defaults(root: Path, environ: Optional[Mapping[str, str]] = None) -> Tuple[int, float, str]:
     max_iters = DEFAULT_MAX_ITERS
     step_timeout = DEFAULT_TIMEOUT_S
+    runner = DEFAULT_RUNNER
     try:
         cfg = aecb_config.load(start=root, environ=environ if environ is not None else _os.environ)
     except Exception:
-        return max_iters, step_timeout
+        return max_iters, step_timeout, runner
     raw_iters = cfg.get("autonomous_loop.max_iters")
     if isinstance(raw_iters, (int, float)) and not isinstance(raw_iters, bool) and int(raw_iters) >= 1:
         max_iters = int(raw_iters)
     raw_timeout = cfg.get("autonomous_loop.step_timeout_s")
     if isinstance(raw_timeout, (int, float)) and not isinstance(raw_timeout, bool) and float(raw_timeout) > 0:
         step_timeout = float(raw_timeout)
-    return max_iters, step_timeout
+    raw_runner = str(cfg.get("autonomous_loop.runner") or "").strip().lower()
+    if raw_runner in ar.VALID_MODES:
+        runner = raw_runner
+    return max_iters, step_timeout, runner
 
 
 def _timing_context(
@@ -93,6 +101,8 @@ def _timing_context(
         "iter": str(iteration),
         _K_MAX_ITERS: str(max_iters),
     }
+
+
 ARG_REPO = "--repo"
 
 
@@ -105,6 +115,9 @@ class LoopConfig:
     step_timeout_s: float = DEFAULT_TIMEOUT_S
     run_init_first: bool = True
     feature_list_override: Optional[Path] = None
+    runner: str = DEFAULT_RUNNER
+    cli_backend: str = ar.BACKEND_AGY_CLI
+    sdk: Any = None
 
 
 @dataclass(frozen=True)
@@ -129,6 +142,9 @@ class LoopResult:
     progress_path: Optional[str]
     history: Tuple[IterationLog, ...]
     detail: str = ""
+    runner_used: str = DEFAULT_RUNNER
+    last_turn_usage: Optional[Dict[str, Any]] = None
+    total_usage: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         data = asdict(self)
@@ -210,18 +226,74 @@ def _run_agent_cmd(
         return 127, ""
 
 
+def _format_usage_note(detail: str, last_usage: Optional[Dict[str, Any]], total_usage: Optional[Dict[str, Any]]) -> str:
+    parts = [detail] if detail else []
+    if last_usage:
+        parts.append(f"{_K_LAST_USAGE}={json.dumps(last_usage, ensure_ascii=False, sort_keys=True)}")
+    if total_usage:
+        parts.append(f"{_K_TOTAL_USAGE}={json.dumps(total_usage, ensure_ascii=False, sort_keys=True)}")
+    return " | ".join(parts)
+
+
+@dataclass
+class _RunState:
+    runner_used: str = DEFAULT_RUNNER
+    runner_obj: Any = None
+    last_usage: Optional[Dict[str, Any]] = None
+    total_usage: Optional[Dict[str, Any]] = None
+
+
 def _finish(stop_reason: str, root: Path, loaded: Optional[fl.FeatureList],
-            history: Sequence[IterationLog], detail: str, check_error: str = "") -> LoopResult:
-    prog = sg.write_progress(root, loaded, check_error=check_error, extra_note=detail)
+            history: Sequence[IterationLog], detail: str, check_error: str = "",
+            state: Optional[_RunState] = None) -> LoopResult:
+    st = state or _RunState()
+    note = _format_usage_note(detail, st.last_usage, st.total_usage)
+    prog = sg.write_progress(root, loaded, check_error=check_error, extra_note=note)
     passed, total = _counts(loaded)
-    return LoopResult(stop_reason, len(history), passed, total, str(prog), tuple(history), detail)
+    return LoopResult(
+        stop_reason, len(history), passed, total, str(prog), tuple(history),
+        detail, st.runner_used, st.last_usage, st.total_usage,
+    )
+
+
+def _feature_prompt(item: fl.FeatureItem, timing: Mapping[str, str]) -> str:
+    return (
+        f"Feature {item.id}: {item.description}. "
+        f"iter={timing.get('iter', '1')}/{timing.get(_K_MAX_ITERS, str(DEFAULT_MAX_ITERS))} "
+        f"elapsed_s={timing.get(_K_ELAPSED, '0.0')} remaining_s={timing.get(_K_REMAINING, '0.0')}."
+    )
+
+
+def _record_usage(state: _RunState, usage: Mapping[str, Any]) -> None:
+    last_u = usage.get(_K_LAST_USAGE)
+    total_u = usage.get(_K_TOTAL_USAGE)
+    if isinstance(last_u, Mapping) and last_u:
+        state.last_usage = dict(last_u)
+    elif usage and not isinstance(usage.get("response_usage"), Mapping):
+        state.last_usage = dict(usage)
+    if isinstance(total_u, Mapping) and total_u:
+        state.total_usage = dict(total_u)
+    elif state.last_usage and not state.total_usage:
+        state.total_usage = dict(state.last_usage)
+
+
+def _run_agent_step(
+    item: fl.FeatureItem, cfg: LoopConfig, root: Path,
+    timing: Mapping[str, str], state: _RunState,
+) -> Tuple[Optional[int], str]:
+    if state.runner_obj is not None and state.runner_obj.backend == ar.BACKEND_AGY_SDK:
+        res = state.runner_obj.run_turn(_feature_prompt(item, timing))
+        if isinstance(res.usage, Mapping):
+            _record_usage(state, res.usage)
+        return res.returncode, res.error
+    return _run_agent_cmd(cfg.agent_cmd, item, root, cfg.step_timeout_s, timing)
 
 
 def _execute_step(fl_path: Path, loaded: fl.FeatureList, item: fl.FeatureItem,
-                  cfg: LoopConfig, root: Path, iteration: int,
-                  timing: Optional[Mapping[str, str]] = None,
-                  ) -> Tuple[fl.FeatureList, IterationLog, Optional[str]]:
-    agent_rc, sec_msg = _run_agent_cmd(cfg.agent_cmd, item, root, cfg.step_timeout_s, timing)
+                  cfg: LoopConfig, root: Path, timing: Mapping[str, str],
+                  state: _RunState) -> Tuple[fl.FeatureList, IterationLog, Optional[str]]:
+    iteration = int(timing.get("iter", "1"))
+    agent_rc, sec_msg = _run_agent_step(item, cfg, root, timing, state)
     if agent_rc is None:
         log = IterationLog(iteration, item.id, 126, False, 126, sec_msg)
         return loaded, log, STOP_SECURITY
@@ -240,8 +312,20 @@ def _execute_step(fl_path: Path, loaded: fl.FeatureList, item: fl.FeatureItem,
 MSG_ALL_PASSED = "Todos los criterios superados."
 
 
+def _init_runner_state(cfg: LoopConfig, root: Path, environ: Optional[Mapping[str, str]]) -> _RunState:
+    if cfg.runner == ar.MODE_CLI:
+        return _RunState(runner_used=ar.MODE_CLI)
+    opts = ar.RunnerOptions(
+        repo_root=root, cli_backend=cfg.cli_backend,
+        timeout_s=cfg.step_timeout_s, sdk=cfg.sdk, environ=environ,
+    )
+    selected = ar.select_runner(cfg.runner, opts)
+    used = ar.BACKEND_AGY_SDK if selected.backend == ar.BACKEND_AGY_SDK else ar.MODE_CLI
+    return _RunState(runner_used=used, runner_obj=selected)
+
+
 def _run_iterations(fl_path: Path, loaded: fl.FeatureList, cfg: LoopConfig,
-                    repo_root: Path, clock: Callable[[], float]) -> LoopResult:
+                    repo_root: Path, clock: Callable[[], float], state: _RunState) -> LoopResult:
     started = clock()
     history: List[IterationLog] = []
     failures: Dict[str, int] = {}
@@ -252,38 +336,38 @@ def _run_iterations(fl_path: Path, loaded: fl.FeatureList, cfg: LoopConfig,
     for iteration in range(1, max_iters + 1):
         pending = fl.pending_features(loaded)
         if not pending:
-            return _finish(STOP_ALL_PASSED, repo_root, loaded, history, MSG_ALL_PASSED)
+            return _finish(STOP_ALL_PASSED, repo_root, loaded, history, MSG_ALL_PASSED, state=state)
         elapsed_s = max(0.0, clock() - started)
         if elapsed_s >= max_seconds:
-            return _finish(STOP_MAX_MINUTES, repo_root, loaded, history, f"Límite de tiempo ({cfg.max_minutes} min) alcanzado.")
+            return _finish(STOP_MAX_MINUTES, repo_root, loaded, history, f"Límite de tiempo ({cfg.max_minutes} min) alcanzado.", state=state)
 
         item = pending[0]
         timing = _timing_context(elapsed_s, max_seconds, iteration, max_iters)
-        loaded, log, security_stop = _execute_step(fl_path, loaded, item, cfg, repo_root, iteration, timing)
+        loaded, log, security_stop = _execute_step(fl_path, loaded, item, cfg, repo_root, timing, state)
         history.append(log)
         if security_stop is not None:
-            return _finish(security_stop, repo_root, loaded, history, log.evidence, check_error=log.evidence)
+            return _finish(security_stop, repo_root, loaded, history, log.evidence, check_error=log.evidence, state=state)
 
         failures[item.id] = 0 if log.verified else failures.get(item.id, 0) + 1
         note = f"Loop iter {iteration}/{max_iters} (t={timing['elapsed_s']}s): {item.id} -> {'PASS' if log.verified else 'FAIL'}"
-        sg.write_progress(repo_root, loaded, extra_note=note)
+        sg.write_progress(repo_root, loaded, extra_note=_format_usage_note(note, state.last_usage, state.total_usage))
 
         if not log.verified and failures[item.id] >= limit_fails:
             cb_msg = f"Circuit breaker activado en '{item.id}' tras {failures[item.id]} fallos consecutivos."
-            return _finish(STOP_CIRCUIT_BREAKER, repo_root, loaded, history, cb_msg, check_error=log.evidence)
+            return _finish(STOP_CIRCUIT_BREAKER, repo_root, loaded, history, cb_msg, check_error=log.evidence, state=state)
         if not fl.pending_features(loaded):
-            return _finish(STOP_ALL_PASSED, repo_root, loaded, history, MSG_ALL_PASSED)
+            return _finish(STOP_ALL_PASSED, repo_root, loaded, history, MSG_ALL_PASSED, state=state)
 
-    return _finish(STOP_MAX_ITERS, repo_root, loaded, history, f"Tope de {max_iters} iteraciones alcanzado.")
+    return _finish(STOP_MAX_ITERS, repo_root, loaded, history, f"Tope de {max_iters} iteraciones alcanzado.", state=state)
 
 
 def run_loop(root: Path, config: Optional[LoopConfig] = None,
              environ: Optional[Mapping[str, str]] = None,
              clock: Callable[[], float] = time.monotonic) -> LoopResult:
     repo_root = root.resolve()
-    def_iters, def_timeout = _resolve_loop_defaults(repo_root, environ)
+    def_iters, def_timeout, def_runner = _resolve_loop_defaults(repo_root, environ)
     if config is None:
-        cfg = LoopConfig(max_iters=def_iters, step_timeout_s=def_timeout)
+        cfg = LoopConfig(max_iters=def_iters, step_timeout_s=def_timeout, runner=def_runner)
     else:
         cfg = LoopConfig(
             max_iters=def_iters if config.max_iters == DEFAULT_MAX_ITERS else config.max_iters,
@@ -293,22 +377,26 @@ def run_loop(root: Path, config: Optional[LoopConfig] = None,
             step_timeout_s=def_timeout if config.step_timeout_s == DEFAULT_TIMEOUT_S else config.step_timeout_s,
             run_init_first=config.run_init_first,
             feature_list_override=config.feature_list_override,
+            runner=def_runner if config.runner == DEFAULT_RUNNER else config.runner,
+            cli_backend=config.cli_backend,
+            sdk=config.sdk,
         )
+    state = _init_runner_state(cfg, repo_root, environ)
     try:
         fl_path = fl.resolve_path(repo_root, cfg.feature_list_override, environ)
         loaded = fl.load(fl_path)
     except fl.FeatureListError as exc:
-        return _finish(STOP_INVALID_MANIFEST, repo_root, None, (), str(exc), check_error=str(exc))
+        return _finish(STOP_INVALID_MANIFEST, repo_root, None, (), str(exc), check_error=str(exc), state=state)
     if loaded is None:
-        return LoopResult(STOP_NO_MANIFEST, 0, 0, 0, None, (), "Sin feature_list.json; nada que ejecutar.")
+        return LoopResult(STOP_NO_MANIFEST, 0, 0, 0, None, (), "Sin feature_list.json; nada que ejecutar.", state.runner_used)
 
     if cfg.run_init_first:
         init_res = si.run_init(repo_root, environ=environ)
         if init_res.status == si.STATUS_FAIL:
             msg = f"session-init falló (exit {init_res.returncode})."
-            return _finish(STOP_INIT_FAILED, repo_root, loaded, (), msg, check_error=init_res.output)
+            return _finish(STOP_INIT_FAILED, repo_root, loaded, (), msg, check_error=init_res.output, state=state)
 
-    return _run_iterations(fl_path, loaded, cfg, repo_root, clock)
+    return _run_iterations(fl_path, loaded, cfg, repo_root, clock, state)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -321,13 +409,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_run.add_argument("--max-minutes", type=float, default=DEFAULT_MAX_MINUTES)
     p_run.add_argument("--max-failures", type=int, default=DEFAULT_MAX_CONSECUTIVE_FAILURES)
     p_run.add_argument("--agent-cmd", default="")
+    p_run.add_argument("--runner", choices=ar.VALID_MODES, default=None)
     p_run.add_argument("--no-init", action="store_true")
     p_run.add_argument("--timeout", type=float, default=None)
     p_run.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)
     repo_root = Path(args.repo).resolve()
-    def_iters, def_timeout = _resolve_loop_defaults(repo_root)
+    def_iters, def_timeout, def_runner = _resolve_loop_defaults(repo_root)
     agent_tokens = tuple(shlex.split(args.agent_cmd, posix=(sys.platform != "win32"))) if args.agent_cmd.strip() else ()
     cfg = LoopConfig(
         max_iters=args.max_iters if args.max_iters is not None else def_iters,
@@ -337,6 +426,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         step_timeout_s=args.timeout if args.timeout is not None else def_timeout,
         run_init_first=not args.no_init,
         feature_list_override=Path(args.feature_list) if args.feature_list else None,
+        runner=args.runner if args.runner is not None else def_runner,
     )
     res = run_loop(repo_root, config=cfg)
     if args.json:

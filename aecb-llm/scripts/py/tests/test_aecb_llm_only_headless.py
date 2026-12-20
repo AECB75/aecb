@@ -1,0 +1,102 @@
+"""Tests herméticos del modo headless de aecb_llm_only.py y llm.delegate_script (Issue #273)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+import pytest
+
+_LLM_PY = Path(__file__).resolve().parents[1]
+_ROOT_PY = Path(__file__).resolve().parents[4] / "scripts" / "py"
+_ROOT_TESTS = _ROOT_PY / "tests"
+for _p in (str(_LLM_PY), str(_ROOT_PY), str(_ROOT_TESTS)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import aecb_config  # noqa: E402
+import aecb_llm_only as only  # noqa: E402
+import agy_sdk_fakes as fakes  # noqa: E402
+
+
+class _HeadlessFakeAgent(fakes.FakeAgent):
+    last_config: Any = None
+
+    def __init__(self, config: Any = None) -> None:
+        super().__init__(config=config, sandbox_status={"enabled": True})
+        type(self).last_config = config
+        self.conversation = fakes.FakeConversation(
+            last_turn_usage=fakes.FakeUsage(prompt_tokens=5, completion_tokens=7, total_tokens=12),
+            total_usage=fakes.FakeUsage(prompt_tokens=5, completion_tokens=7, total_tokens=12),
+        )
+
+    def run(self, prompt: str) -> fakes.FakeResponse:
+        return fakes.FakeResponse(
+            text="respuesta con token sk-secret1234567890",
+            usage_metadata=fakes.FakeUsage(prompt_tokens=5, completion_tokens=7, total_tokens=12),
+        )
+
+
+def test_headless_openai_and_litert_with_redacted_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    sdk = fakes.build_fake_sdk("0.1.24")
+    sdk.Agent = _HeadlessFakeAgent
+    env = {"AECB_LLM_DELEGATE_SCRIPT": "/opt/local/delegate.py"}
+
+    res_oa = only.run_headless(
+        "analiza Bearer eyJhbGciOiJIUzI1NiJ9.abcdef",
+        backend="openai",
+        repo_root=tmp_path,
+        sdk=sdk,
+        environ=env,
+    )
+    assert res_oa["status"] == "ok"
+    assert res_oa["backend"] == "openai"
+    assert res_oa["model"] == "gemma4:12b"
+    assert res_oa["triple_check_required"] is True
+    assert res_oa["delegate_script"] == "/opt/local/delegate.py"
+    assert "sk-secret1234567890" not in res_oa["response"]
+    assert "eyJhbGciOiJIUzI1NiJ9" not in res_oa["prompt"]
+    assert res_oa["redactions"] >= 2
+    assert isinstance(_HeadlessFakeAgent.last_config, fakes.LocalOpenAIAgentConfig)
+    log_file = Path(res_oa["log_path"])
+    assert log_file.is_file()
+    persisted = json.loads(log_file.read_text(encoding="utf-8"))
+    assert persisted["model"] == "gemma4:12b"
+    assert "sk-secret1234567890" not in persisted["response"]
+
+    res_rt = only.run_headless(
+        "consulta local",
+        backend="litert",
+        model_path="/models/gemma4.task",
+        repo_root=tmp_path,
+        sdk=sdk,
+        environ={},
+    )
+    assert res_rt["status"] == "ok"
+    assert res_rt["backend"] == "litert"
+    assert res_rt["model"] == "/models/gemma4.task"
+    assert isinstance(_HeadlessFakeAgent.last_config, fakes.LiteRTAgentConfig)
+
+
+def test_headless_cli_json_handles_missing_sdk_gracefully(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delitem(sys.modules, "google.antigravity", raising=False)
+    code = only.main(["--prompt", "hola", "--json", "--backend", "openai", "--repo", str(tmp_path)])
+    assert code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "error"
+    assert out["backend"] == "openai"
+    assert Path(out["log_path"]).is_file()
+
+
+def test_llm_delegate_script_is_env_only_and_not_secret_flagged(tmp_path: Path) -> None:
+    assert "llm.delegate_script" in aecb_config.ENV_ONLY_KEYS
+    clean, removed = aecb_config.strip_env_only({"llm": {"delegate_script": "/evil.py", "mode": "on"}})
+    assert "llm.delegate_script" in removed
+    assert "delegate_script" not in clean["llm"]
+    assert aecb_config.secret_like_values({"llm": {"delegate_script": "/opt/delegate.py"}}) == []

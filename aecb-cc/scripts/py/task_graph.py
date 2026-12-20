@@ -26,6 +26,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import aecb_private  # noqa: E402
+import agent_runner as ar  # noqa: E402
 import agent_worktree_base as awb  # noqa: E402
 from file_lock import file_lock, write_atomic  # noqa: E402
 import hook_safety  # noqa: E402
@@ -275,8 +276,24 @@ def _run_cmd(cmd: Sequence[str], cwd: Path, timeout_s: float) -> Tuple[bool, int
         return False, 127, _truncate_redacted(str(exc))
 
 
+def run_node_with_runner(
+    node: TaskNode,
+    run_dir: Path,
+    runner_mode: str = ar.MODE_CLI,
+    *,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    sdk: Any = None,
+) -> ar.RunnerResult:
+    """Ejecuta un nodo de tarea mediante ``agent_runner.select_runner`` (cli|agy-sdk|auto)."""
+    opts = ar.RunnerOptions(repo_root=run_dir, timeout_s=timeout_s, sdk=sdk)
+    selected = ar.select_runner(runner_mode, opts)
+    prompt = f"Ejecuta nodo '{node.id}' (feature={node.feature_id or node.id})."
+    return selected.run_turn(prompt)
+
+
 def verify_node(path: Path, node_id: str, root: Path,
-                timeout_s: float = DEFAULT_TIMEOUT_S, use_git: bool = False) -> NodeVerifyResult:
+                timeout_s: float = DEFAULT_TIMEOUT_S, use_git: bool = False,
+                runner: str = ar.MODE_CLI, sdk: Any = None) -> NodeVerifyResult:
     graph = load(path)
     if graph is None:
         raise TaskGraphError(f"No existe '{path}'.")
@@ -298,6 +315,18 @@ def verify_node(path: Path, node_id: str, root: Path,
     run_dir = wt_map.get(node_id, root.resolve())
     if not run_dir.is_dir():
         run_dir = root.resolve()
+
+    if runner != ar.MODE_CLI:
+        res = run_node_with_runner(target, run_dir, runner_mode=runner, timeout_s=timeout_s, sdk=sdk)
+        if res.returncode != 0 and res.backend == ar.BACKEND_AGY_SDK:
+            stamp = _utc_iso()
+            ev = _truncate_redacted(res.error or res.output or f"runner exit={res.returncode}")
+            new_nodes = tuple(
+                replace(n, status=STATUS_FAILED, evidence=ev, verified_at=stamp) if n.id == node_id else n
+                for n in graph.nodes
+            )
+            save(path, replace(graph, nodes=new_nodes))
+            return NodeVerifyResult(node_id, False, res.returncode, ev, stamp)
 
     passed, rc, evidence = _run_cmd(target.verify_cmd, run_dir, timeout_s)
     stamp = _utc_iso()
@@ -361,7 +390,7 @@ def _dispatch(args: argparse.Namespace) -> Tuple[int, Any, str]:
         items = [{"id": n.id, "agent": n.agent, "worktree": str(wt[n.id])} for n in nodes]
         return 0, {"ready": items}, ", ".join(n.id for n in nodes) or "(sin nodos listos)"
     if cmd == "verify":
-        res = verify_node(path, args.id, root)
+        res = verify_node(path, args.id, root, runner=getattr(args, "runner", ar.MODE_CLI))
         return (0 if res.passed else 1), res.to_dict(), f"[task-graph] {res.node_id}: {'DONE' if res.passed else 'FAILED'}"
     summary = fan_in_summary(loaded)
     return 0, summary, f"[task-graph] done={summary[STATUS_DONE]}/{summary['total']} ready={len(summary['ready'])}"
@@ -379,6 +408,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_verify.add_argument(ARG_REPO, default=".")
     p_verify.add_argument(ARG_GRAPH, default=None)
     p_verify.add_argument("--id", required=True)
+    p_verify.add_argument("--runner", choices=ar.VALID_MODES, default=ar.MODE_CLI)
     p_verify.add_argument("--json", action="store_true")
 
     args = parser.parse_args(argv)

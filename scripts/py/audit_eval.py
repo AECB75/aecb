@@ -37,6 +37,7 @@ _CHECK_FAIL = "FAIL"
 _K_DETECTED_NOISE = "detected_noise"
 _K_REPO_CLEAN = "repo_clean"
 _CONTRACT_LOOP = "autonomous_loop_clock"
+_K_AGY_SDK_EVAL = "agy_sdk_eval"
 
 EVAL_BANK_REL = Path(".governance") / "eval-bank.json"
 _KIND_INCIDENT = "incident"
@@ -437,7 +438,76 @@ def evaluate_regression_bank(repo_root: Path, bank_path: Optional[Path] = None) 
     return {"total": len(results), "passed": passed, "failed": failed, _K_CASES: results, "ok": failed == 0}
 
 
-def run_eval(repo_root: Path, bank_path: Optional[Path] = None) -> Dict[str, Any]:
+def _pair_diff_sign(a: float, b: float) -> int:
+    return 1 if a > b else (-1 if a < b else 0)
+
+
+def kendall_tau(rank_a: Sequence[float], rank_b: Sequence[float]) -> float:
+    """Calcula correlación Kendall tau-b entre dos rankings o vectores de puntuaciones."""
+    if len(rank_a) != len(rank_b):
+        raise ValueError("rank_a y rank_b deben tener la misma longitud.")
+    n = len(rank_a)
+    if n < 2:
+        raise ValueError("Se requieren al menos 2 elementos para calcular Kendall tau.")
+    concordant = discordant = ties_a = ties_b = 0
+    for i in range(n - 1):
+        for j in range(i + 1, n):
+            sa = _pair_diff_sign(rank_a[i], rank_a[j])
+            sb = _pair_diff_sign(rank_b[i], rank_b[j])
+            ties_a += int(sa == 0)
+            ties_b += int(sb == 0)
+            prod = sa * sb
+            concordant += int(prod > 0)
+            discordant += int(prod < 0)
+    total_pairs = n * (n - 1) / 2.0
+    denom = ((total_pairs - ties_a) * (total_pairs - ties_b)) ** 0.5
+    return 0.0 if denom == 0.0 else (concordant - discordant) / denom
+
+
+def check_proxy_fidelity(
+    proxy_scores: Sequence[float],
+    eval_scores: Sequence[float],
+    min_tau: float = 0.5,
+) -> Dict[str, Any]:
+    """Evalúa fidelidad del proxy estilo DuoDiscover exigiendo Kendall tau >= min_tau."""
+    tau = kendall_tau(proxy_scores, eval_scores)
+    drift = tau < min_tau
+    return {
+        "ok": not drift,
+        "drift": drift,
+        "tau": round(tau, 4),
+        "min_tau": float(min_tau),
+        "n": len(proxy_scores),
+    }
+
+
+def run_agy_sdk_eval(repo_root: Path, sdk: Any = None) -> Dict[str, Any]:
+    """Ejecuta evaluación opcional ``.eval()`` del SDK; sin SDK devuelve ``SKIP`` limpio (ok=True)."""
+    try:
+        import agy_sdk_adapter as adapter  # noqa: PLC0415 - carga perezosa
+    except ImportError as exc:
+        return {_K_STATUS: "SKIP", "ok": True, "reason": str(exc), "cases": 0}
+    status = adapter.sdk_status(sdk=sdk, start=repo_root)
+    if not status.available:
+        return {_K_STATUS: "SKIP", "ok": True, "reason": status.reason, "cases": 0}
+    mod = sdk if sdk is not None else adapter.load_sdk()
+    eval_fn = getattr(mod, "eval", None)
+    if not callable(eval_fn):
+        return {_K_STATUS: "SKIP", "ok": True, "reason": "El SDK instalado no expone .eval().", "cases": 0}
+    raw = eval_fn(repo_root=str(repo_root))
+    if isinstance(raw, Mapping):
+        ok = bool(raw.get("ok", True))
+        cases = int(raw.get("cases", 0)) if isinstance(raw.get("cases"), int) else 0
+        return {_K_STATUS: _CHECK_PASS if ok else _CHECK_FAIL, "ok": ok, "cases": cases, "result": dict(raw)}
+    return {_K_STATUS: _CHECK_PASS, "ok": True, "cases": 1, "result": raw}
+
+
+def run_eval(
+    repo_root: Path,
+    bank_path: Optional[Path] = None,
+    with_agy_sdk: bool = False,
+    sdk: Any = None,
+) -> Dict[str, Any]:
     root = Path(repo_root).resolve()
     tokens = _measure_instruction_tokens(root)
     prompt_eval = _eval_prompt_audit_fixture(root)
@@ -448,6 +518,7 @@ def run_eval(repo_root: Path, bank_path: Optional[Path] = None) -> Dict[str, Any
         _check_hook_pretool_contract(),
     ]
     regression = evaluate_regression_bank(root, bank_path)
+    sdk_eval = run_agy_sdk_eval(root, sdk=sdk) if with_agy_sdk else None
     all_ok = (
         prompt_eval[_K_DETECTED_NOISE]
         and prompt_eval[_K_REPO_CLEAN]
@@ -455,8 +526,9 @@ def run_eval(repo_root: Path, bank_path: Optional[Path] = None) -> Dict[str, Any
         and harness_eval[_K_REPO_CLEAN]
         and all(c.status == _CHECK_PASS for c in contracts)
         and regression["ok"]
+        and (sdk_eval is None or bool(sdk_eval["ok"]))
     )
-    return {
+    report: Dict[str, Any] = {
         "ok": all_ok,
         "tokens": tokens,
         "prompt_audit": prompt_eval,
@@ -464,6 +536,9 @@ def run_eval(repo_root: Path, bank_path: Optional[Path] = None) -> Dict[str, Any
         "contracts": [asdict(c) for c in contracts],
         "regression_bank": regression,
     }
+    if sdk_eval is not None:
+        report[_K_AGY_SDK_EVAL] = sdk_eval
+    return report
 
 
 def _parse_pattern_specs(specs: Sequence[str], kind: str) -> List[Dict[str, str]]:
@@ -483,6 +558,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--repo", default=".", help="Raíz del repositorio.")
     parser.add_argument("--bank", type=Path, default=None, help="Ruta opcional del banco eval-bank.json.")
     parser.add_argument("--check", action="store_true", help="Devuelve 1 si falla algún contrato, auditoría o eval.")
+    parser.add_argument("--with-agy-sdk", action="store_true", help="Ejecuta evaluación opcional .eval() del SDK (SKIP si falta).")
     parser.add_argument("--regressions-only", action="store_true", help="Evalúa únicamente el banco de regresiones $0.")
     parser.add_argument("--json", action="store_true", help="Emite salida JSON.")
     parser.add_argument("--list-cases", action="store_true", help="Lista los casos de regresión registrados.")
@@ -569,6 +645,10 @@ def _render_eval_report(report: Mapping[str, Any], as_json: bool) -> None:
     for item in reg[_K_CASES]:
         if item[_K_STATUS] != _CHECK_PASS:
             print(f"- [FAIL] eval:{item['id']}: {'; '.join(item['failures'])}")
+    if _K_AGY_SDK_EVAL in report:
+        se = report[_K_AGY_SDK_EVAL]
+        detail = se.get("reason") or f"cases={se.get('cases', 0)}"
+        print(f"- [{se[_K_STATUS]}] {_K_AGY_SDK_EVAL}: {detail}")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -591,7 +671,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _render_regressions(reg, args.json)
         return 1 if (args.check and not reg["ok"]) else 0
 
-    report = run_eval(root, args.bank)
+    report = run_eval(root, args.bank, with_agy_sdk=args.with_agy_sdk)
     _render_eval_report(report, args.json)
     return 1 if (args.check and not report["ok"]) else 0
 
