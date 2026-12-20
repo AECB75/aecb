@@ -79,17 +79,17 @@ Session / CLI Activity
 
 ```powershell
 # 1. Discover recurring patterns (>= 2 occurrences) across project + global scopes
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 self-improve --discover
+python3 <PLUGIN>/scripts/py/aecb.py self-improve --discover
 
 # 2. Review candidate against AgentShield, Budget Gate, and Smoke-Test (no write)
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 self-improve --review "pg-lock-safety" --tier skill
+python3 <PLUGIN>/scripts/py/aecb.py self-improve --review "pg-lock-safety" --tier skill
 
 # 3. Promote candidate ONLY with explicit confirmation after passing all gates
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 self-improve --promote "pg-lock-safety" --tier skill --confirm
+python3 <PLUGIN>/scripts/py/aecb.py self-improve --promote "pg-lock-safety" --tier skill --confirm
 
 # 4. Manage instincts directly at project or global ($PLUGIN_DATA) scope
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 instinct-manager list --scope all
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 instinct-manager save --id pg-lock --trigger "DDL migration" --learning "Use CONCURRENTLY" --scope project
+python3 <PLUGIN>/scripts/py/aecb.py instinct-manager list --scope all
+python3 <PLUGIN>/scripts/py/aecb.py instinct-manager save --id pg-lock --trigger "DDL migration" --learning "Use CONCURRENTLY" --scope project
 
 # 5. Run 5-axis output evaluation via CLI
 python <PLUGIN>/scripts/py/self_improve.py --evaluate "All 146 tests passed (exit code 0)." --task "Verify suite"

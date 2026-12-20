@@ -34,11 +34,11 @@ Para alternar el estado del plugin sin editar manualmente JSON:
 
 ```powershell
 # Activar temporalmente para una sesión interactiva:
-pwsh -File <PLUGIN>/scripts/ps1/aecb.ps1 toggle-gemini-mcp --enable
+python3 <PLUGIN>/scripts/py/aecb.py toggle-gemini-mcp --enable
 
 # Desactivar tras concluir el análisis (retorno a 0 tokens):
-pwsh -File <PLUGIN>/scripts/ps1/aecb.ps1 toggle-gemini-mcp --disable
+python3 <PLUGIN>/scripts/py/aecb.py toggle-gemini-mcp --disable
 
 # Comprobar estado:
-pwsh -File <PLUGIN>/scripts/ps1/aecb.ps1 toggle-gemini-mcp --status
+python3 <PLUGIN>/scripts/py/aecb.py toggle-gemini-mcp --status
 ```

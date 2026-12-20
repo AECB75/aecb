@@ -6,17 +6,12 @@
 
 ## Instalación
 
-```powershell
-# Windows (PowerShell 7+): perfil Tier 1 recomendado (~/.gemini/config/plugins/aecb-agy)
-pwsh -NoProfile -File ../install.ps1 -Target aecb-agy -Profile minimal
+```bash
+# Multiplataforma (Windows, Linux/WSL, macOS): perfil Tier 1 recomendado (~/.gemini/config/plugins/aecb-agy)
+python3 ../install.py aecb-agy --profile minimal
 
 # Catálogo completo
-pwsh -NoProfile -File ../install.ps1 -Target aecb-agy -Profile full
-```
-
-```bash
-# Linux / WSL / macOS
-../install.sh aecb-agy
+python3 ../install.py aecb-agy --profile full
 ```
 
 ```text

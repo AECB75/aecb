@@ -34,7 +34,7 @@ jobs:
             LABELS+=("type:${BASH_REMATCH[1]}")
           fi
 
-          if [[ "$LOWER_TITLE" =~ -\[[^\]]*(scripts|py|ps1|sh)[^\]]*\]: ]]; then
+          if [[ "$LOWER_TITLE" =~ -\[[^\]]*(scripts|py)[^\]]*\]: ]]; then
             LABELS+=("area:scripts")
           fi
           if [[ "$LOWER_TITLE" =~ -\[[^\]]*(infra|github|ci)[^\]]*\]: ]]; then

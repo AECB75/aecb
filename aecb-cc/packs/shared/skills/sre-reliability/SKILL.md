@@ -75,13 +75,13 @@ $$t_{\text{wait}} = \min(t_{\text{max}}, t_{\text{base}} \times 2^{\text{attempt
 Run the automated static reliability audit:
 
 ```powershell
-pwsh -File <PLUGIN>/scripts/ps1/audit-sre.ps1 -Root <ruta-del-repo>
+python3 <PLUGIN>/scripts/py/workspace_audit.py --root <ruta-del-repo>
 ```
 
 Linux / WSL:
 
 ```bash
-bash <PLUGIN>/scripts/sh/audit-sre.sh
+python3 <PLUGIN>/scripts/py/workspace_audit.py
 ```
 
 ## Paridad

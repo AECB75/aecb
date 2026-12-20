@@ -135,7 +135,7 @@ shows. Fix failures, then repeat affected checks after structural changes.
 Write a local JSON evidence record and run the bundled checker:
 
 ```bash
-node <installed-skill>/scripts/check-evidence.js <local-report.json>
+python3 <installed-skill>/scripts/check_evidence.py <local-report.json>
 ```
 
 The record contains:

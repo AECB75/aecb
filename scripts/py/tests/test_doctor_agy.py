@@ -158,8 +158,8 @@ def test_expected_catalog_for_all_and_unknown_phase(repo: Path):
 
 def test_hooks_with_relative_scripts_warn(tmp_path: Path, repo: Path, plugin: Path, interpreters):
     hooks = {"g": {"PreToolUse": [{"hooks": [
-        {"command": "pwsh -File scripts/ps1/safety-check.ps1"},
-        {"command": "pwsh -File scripts/ps1/safety-check.ps1"},
+        {"command": "python scripts/py/safety_check.py"},
+        {"command": "python scripts/py/safety_check.py"},
         {"command": "nope /abs/missing.py"},
     ]}]}}
     (plugin / "hooks.json").write_text(json.dumps(hooks), encoding="utf-8")
@@ -178,23 +178,23 @@ def test_hooks_json_invalid_or_absent(tmp_path: Path, repo: Path, plugin: Path):
 
 
 def test_split_command_and_iter_hooks():
-    assert doc.split_command('pwsh -File "scripts/a b.ps1" -X') == ("pwsh", ["scripts/a b.ps1"])
+    assert doc.split_command('python "scripts/a b.py" -X') == ("python", ["scripts/a b.py"])
     assert doc.split_command("") == ("", [])
     assert doc.iter_hook_commands({"g": {"Stop": [{"hooks": [{"command": "x"}, {"type": "command"}]}]}, "bad": 1}) == ["x"]
 
 
-def test_interpreters_fail_without_pwsh(tmp_path: Path, plugin: Path, monkeypatch):
+def test_interpreters_pass_without_pwsh(tmp_path: Path, plugin: Path, monkeypatch):
     monkeypatch.setattr(core, "which", lambda name: "/usr/bin/python3" if name == "python3" else None)
     monkeypatch.setattr(core, "interpreter_version", lambda binary, flag="--version": (3, 12, 0))
     result = _run(_ctx(tmp_path, plugin), "DOC-10")
-    assert result.status == core.STATUS_FAIL and "PowerShell" in result.message
+    assert result.status == core.STATUS_PASS and "Python" in result.message
 
 
 def test_interpreters_reject_old_python(tmp_path: Path, plugin: Path, monkeypatch):
     monkeypatch.setattr(core, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(core, "interpreter_version", lambda binary, flag="--version": (7, 4, 0) if "pwsh" in binary else (3, 8, 0))
+    monkeypatch.setattr(core, "interpreter_version", lambda binary, flag="--version": (3, 11, 9))
     result = _run(_ctx(tmp_path, plugin), "DOC-10")
-    assert result.status == core.STATUS_FAIL and "3.8.0" in result.message
+    assert result.status == core.STATUS_FAIL and "3.11.9" in result.message
 
 
 def test_smoke_skips_without_python_and_checks_output(tmp_path: Path, repo: Path, plugin: Path, monkeypatch):

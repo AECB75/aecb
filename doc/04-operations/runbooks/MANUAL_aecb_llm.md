@@ -26,8 +26,7 @@ barra de estado no muestra el segmento `llm` y la guarda de privados sigue pregu
 ## 2. Instalación
 
 ```text
-./install.sh aecb-llm            # Linux/macOS: Antigravity + Claude Code
-.\install.ps1 -Target aecb-llm   # Windows
+python3 install.py aecb-llm      # Windows, Linux/macOS: Antigravity + Claude Code
 ```
 
 - **Antigravity**: copia el addon a `~/.gemini/config/plugins/aecb-llm` y registra el servidor MCP `aecb-llm` en `mcp_config.json`.

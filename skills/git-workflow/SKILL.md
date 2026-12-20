@@ -48,7 +48,7 @@ main (trunk / LOCAL - always deployable)
   - `SANDBOX` (QA): annotated tag `vX.Y.Z-sandbox` or `vX.Y.Z-rc.N`.
   - `LIVE` (production): immutable semantic tag `vX.Y.Z` validated in Sandbox.
   - The Sandbox and Live hosts come from the environment layer of `aecb_config` (`hosts.sandbox`, `hosts.live`); the plugin has no defaults.
-- **Automation**: `<PLUGIN>/scripts/ps1/git-flow-helper.ps1` and `git-flow-helper.sh`.
+- **Automation**: `python3 <PLUGIN>/scripts/py/git_flow_helper.py`.
 
 ### GitHub Flow (Simple)
 

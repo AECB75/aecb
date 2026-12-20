@@ -20,17 +20,16 @@ lanzador, más los pocos scripts que hacen trabajo propio del shell:
 ```text
 scripts/
 ├── py/        # motores (workspace_audit.py, complete_task_pr.py, backlog.py, ...) y tests/
-├── ps1/       # aecb.ps1 (lanzador), aecb-sync.ps1, git-flow-helper.ps1, install-git-hooks.ps1, lint-markdown.ps1
-└── sh/        # aecb.sh (lanzador), aecb-sync.sh, git-flow-helper.sh, install-git-hooks.sh, lint-markdown.sh
+└── py/        # aecb.py, aecb_sync.py, git_flow_helper.py, install_git_hooks.py, markdown_lint.py, language_purity.py
 ```
 
 `aecb <comando> [args]` ejecuta `scripts/py/<comando>.py` (guiones a guion bajo) con los
 mismos argumentos, que son los flags de Python:
 
 ```bash
-bash scripts/sh/aecb.sh help                              # lista los comandos
-bash scripts/sh/aecb.sh complete-task-pr --review-only
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 workspace-audit --clean
+python3 scripts/py/aecb.py help                              # lista los comandos
+python3 scripts/py/aecb.py complete-task-pr --review-only
+python3 scripts/py/aecb.py workspace-audit --clean
 ```
 
 Los antiguos envoltorios (`complete-task-pr.ps1`, `audit-workspace.ps1`, `safety-check.ps1`...)
@@ -83,5 +82,5 @@ Para evitar que Antigravity cargue dos veces el contenido completo de `AGENTS.md
 
 - La plantilla `CLAUDE.md` del consumidor (`claude/project-template/`) solo importa el `AGENTS.md`
   propio del proyecto: las reglas globales llegan una vez, por `SessionStart`.
-- Perfil por defecto `minimal` (`generic`): `install.ps1` / `install.sh` instalan solo el núcleo. Los
+- Perfil por defecto `minimal` (`generic`): `python3 install.py` instalan solo el núcleo. Los
   perfiles de stack se instalan bajo demanda (`aecb-sync <perfil>`; en Claude Code, `claude-<perfil>`).

@@ -22,7 +22,7 @@ python <PLUGIN>/scripts/py/gemini_deep_ops.py analyze-log --file <ruta/al.log>
 python <PLUGIN>/scripts/py/gemini_deep_ops.py postmortem --issue fix/<proyecto>/<id> --file <ruta/al.log>
 ```
 
-Envoltorios: `<PLUGIN>/scripts/ps1/aecb.ps1 gemini-deep-ops` y `<PLUGIN>/scripts/sh/aecb.sh gemini-deep-ops`.
+Envoltorios: `python3 <PLUGIN>/scripts/py/aecb.py gemini-deep-ops` y `<PLUGIN>/python3 scripts/py/aecb.py gemini-deep-ops`.
 
 ## Qué hacer
 

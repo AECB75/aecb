@@ -15,10 +15,6 @@
 
 > REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
 
-- [ ] **[refactor]-[aecb,scripts]: Motor 100 % Python (Bloque 3) — portado de scripts .js, retirada de packs/mods TS, DOC-10/notify y language_purity.py** (`P1 (Alto / M-L)`)
-  <!-- aecb-task: id=refactor-pure-python-b3 issue=270 deps=269 -->
-  - Issue: [#270](https://github.com/AECB75/aecb/issues/270)
-  - Etiquetas: `type:refactor`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
 - [ ] **[feat]-[aecb,aecb-agy,aecb-cc]: Alineación Antigravity v2.42 / CLI 1.6 y Claude v2.1.353 — Stop continue, overwriteResult, PowerShell matcher, effort xhigh/max y doctor** (`P1 (Alto / M)`)
   <!-- aecb-task: id=feat-dec2026-hooks-cli-doctor-alignment issue=271 deps=270 -->
   - Issue: [#271](https://github.com/AECB75/aecb/issues/271)

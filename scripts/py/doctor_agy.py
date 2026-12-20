@@ -54,14 +54,13 @@ DATA_SUBDIR = ".data"
 ENV_PLUGIN_DATA = "AGY_PLUGIN_DATA"
 DEFAULT_PHASE = "generic"
 PHASE_ALL = "all"
-MIN_PYTHON = (3, 10, 0)
-MIN_PWSH = (7, 0, 0)
+MIN_PYTHON = (3, 12, 0)
 BIN_PYTHON = "python"
 BIN_PYTHON3 = "python3"
 PYTHON_BINS: Tuple[str, ...] = (BIN_PYTHON, BIN_PYTHON3)
 SAFETY_PROBE_DENY = "rm -rf / "
 SAFETY_PROBE_ALLOW = "ls"
-SCRIPT_EXTENSIONS = (".ps1", ".py", ".sh")
+SCRIPT_EXTENSIONS = (".py",)
 LEGACY_MARKERS = ("ecc", "everything-claude-code")
 
 MSG_NO_PLUGIN = "No hay plugin instalado que revisar."
@@ -384,13 +383,11 @@ def check_hook_targets(ctx: AgyContext) -> core.CheckResult:
 
 def check_interpreters(ctx: AgyContext) -> core.CheckResult:
     py_ok, py_msg = core.required_interpreter(PYTHON_BINS, MIN_PYTHON, "Python")
-    pwsh_ok, pwsh_msg = core.required_interpreter(("pwsh",), MIN_PWSH, "PowerShell")
     lint = core.which("markdownlint")
-    notes = [py_msg, pwsh_msg, f"markdownlint {'disponible' if lint else 'no instalado (opcional)'}"]
-    if not py_ok or not pwsh_ok:
-        failed = py_msg if not py_ok else pwsh_msg
-        return core.result("DOC-10", core.STATUS_FAIL, failed, *notes)
-    return core.result("DOC-10", core.STATUS_PASS, f"{py_msg}; {pwsh_msg}.", notes[2])
+    notes = [py_msg, f"markdownlint {'disponible' if lint else 'no instalado (opcional)'}"]
+    if not py_ok:
+        return core.result("DOC-10", core.STATUS_FAIL, py_msg, *notes)
+    return core.result("DOC-10", core.STATUS_PASS, f"{py_msg}.", notes[1])
 
 
 def _safety_script(ctx: AgyContext) -> Optional[Path]:

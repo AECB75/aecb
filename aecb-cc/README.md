@@ -25,8 +25,8 @@
 ## 2. Estructura
 
 - **`.claude-plugin/`**: manifiesto [`plugin.json`](.claude-plugin/plugin.json) y marketplace local [`marketplace.json`](.claude-plugin/marketplace.json).
-- **`packs/<perfil>/`**: paquetes opcionales generados (plugins `aecb-<perfil>`), uno por perfil de stack de `scripts/sh/aecb-sync.sh`, `shared` con lo que comparten dos o más stacks y `extras` con lo que no está en ningún perfil. Sus `commands/` sí se editan aquí.
-- **`skills/`, `agents/`, `rules/AGENTS.md`, `scripts/py/`**: espejos generados (el núcleo lleva el perfil `generic`). **No se editan aquí**; se editan en la raíz y se ejecuta `scripts/ps1/aecb.ps1 sync-harness` (o `scripts/sh/aecb.sh sync-harness`).
+- **`packs/<perfil>/`**: paquetes opcionales generados (plugins `aecb-<perfil>`), uno por perfil de stack de `scripts/py/stack_profiles.py`, `shared` con lo que comparten dos o más stacks y `extras` con lo que no está en ningún perfil. Sus `commands/` sí se editan aquí.
+- **`skills/`, `agents/`, `rules/AGENTS.md`, `scripts/py/`**: espejos generados (el núcleo lleva el perfil `generic`). **No se editan aquí**; se editan en la raíz y se ejecuta `python3 scripts/py/aecb.py sync-harness`.
 - **`hooks/hooks.json`** y **`scripts/hooks/`**: hooks propios de Claude Code (ver [`hooks/README.md`](hooks/README.md)).
 - **`commands/`**: comandos slash (`/plan`, `/pr`, `/pr-steward`, `/prp-commit`, `/evolve`, `/promote`, `/aecb-doctor`, `/aecb-todo`, `/epic-*`, `/aecb-worktree`, `/aecb-ui`, `/security-scan`, `/test-coverage`...; `/aecb-llm` viene con [`aecb-llm`](../aecb-llm/) y `/secdev-*` con [`aecb-secdev`](../aecb-secdev/)). Ver [`MANUAL_shared_backlog.md`](../doc/04-operations/runbooks/MANUAL_shared_backlog.md), [`MANUAL_agent_worktrees.md`](../doc/04-operations/runbooks/MANUAL_agent_worktrees.md), [`LLM_GOVERNANCE.md`](../doc/00-governance/LLM_GOVERNANCE.md) y [`MANUAL_aecb_llm.md`](../doc/04-operations/runbooks/MANUAL_aecb_llm.md).
 - **`scripts/py/doctor_claude.py`**: motor de `/aecb-doctor` (fuente propia, no espejo). Ver [`MANUAL_aecb_doctor.md`](../doc/04-operations/runbooks/MANUAL_aecb_doctor.md).
@@ -36,26 +36,20 @@
 
 ## 3. Instalación
 
-Requisitos: Claude Code CLI y Python 3 en el `PATH` (los hooks usan `python` o `python3`).
-
-```powershell
-# Windows 11 (PowerShell 7+): sincroniza el espejo e instala el plugin
-pwsh -NoProfile -File ../install.ps1 -Target aecb-cc
-
-# Además, copiar la plantilla CLAUDE.md + .claude/ en un proyecto
-pwsh -NoProfile -File ../install.ps1 -Target aecb-cc -Destination C:\Ruta\A\Tu\Proyecto
-```
+Requisitos: Claude Code CLI y Python 3.12+ en el `PATH` (los hooks usan `python` o `python3`).
 
 ```bash
-# Linux / WSL / macOS
-../install.sh aecb-cc                       # sincroniza e instala
-../install.sh aecb-cc /ruta/a/tu/proyecto   # y copia la plantilla de proyecto
+# Sincroniza el espejo e instala el plugin (multiplataforma: Windows, Linux/WSL, macOS)
+python3 ../install.py aecb-cc
+
+# Además, copiar la plantilla CLAUDE.md + .claude/ en un proyecto
+python3 ../install.py aecb-cc --destination /ruta/a/tu/proyecto
 ```
 
 Instalación manual o desde marketplace:
 
 ```bash
-python scripts/py/sync_harness.py           # desde la raíz del repositorio
+python3 scripts/py/sync_harness.py          # desde la raíz del repositorio
 claude plugin marketplace add ./aecb-cc
 claude plugin install aecb-cc@aecb
 ```
@@ -73,7 +67,6 @@ Cada skill, subagente y comando añade su descripción al contexto de **todas** 
 | `aecb-go`, `aecb-python`, `aecb-java-spring`, `aecb-angular`, `aecb-network-infra` | Skills, subagentes y comandos del perfil de stack |
 | `aecb-shared` | Lo común a varios stacks (Docker, Kubernetes, PostgreSQL, SRE, benchmarks); se instala junto al del stack |
 | `aecb-extras` | Todo lo que no está en ningún perfil (orquestación `orch-*`, PRP, ML, ops...) |
-| `aecb-mods` | Mods TypeScript opt-in (`v2.1.287+`): `token-weather`, `blast-radius` (*fail-closed*) y `replay-theater` ([`packs/mods/README.md`](packs/mods/README.md)) |
 
 ```bash
 claude plugin install aecb-go@aecb --scope user
@@ -88,9 +81,9 @@ Instalar `aecb-cc` no afecta al plugin `aecb-agy` de Antigravity: cada uno vive 
 
 ## 4. Verificación
 
-```powershell
-pwsh -NoProfile -File ../scripts/ps1/aecb.ps1 sync-harness --check   # espejo sin deriva
-pwsh -NoProfile -File ../scripts/ps1/aecb.ps1 audit-plugin-parity    # paridad aecb-agy <-> aecb-cc
-claude plugin validate --profile directory ./aecb-cc                 # manifiesto, skills, icono y hooks
-pwsh -NoProfile -File ../scripts/ps1/aecb.ps1 aecb-doctor            # diagnóstico (DOC-01..20, --harness claude)
+```bash
+python3 ../scripts/py/aecb.py sync-harness --check   # espejo sin deriva
+python3 ../scripts/py/aecb.py audit-plugin-parity    # paridad aecb-agy <-> aecb-cc
+claude plugin validate --profile directory ./aecb-cc # manifiesto, skills, icono y hooks
+python3 ../scripts/py/aecb.py aecb-doctor            # diagnóstico (DOC-01..21, --harness claude)
 ```

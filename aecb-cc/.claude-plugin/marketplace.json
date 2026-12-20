@@ -24,21 +24,6 @@
       "strict": false
     },
     {
-      "name": "aecb-mods",
-      "version": "6.0.0",
-      "description": "Paquete opt-in de mods TypeScript para Claude Code (v2.1.287+): token-weather, blast-radius y replay-theater.",
-      "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
-      },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
-      "license": "MIT",
-      "source": "./packs/mods",
-      "category": "workflow",
-      "strict": false
-    },
-    {
       "name": "aecb-network-infra",
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'network-infra'. Requiere aecb-cc.",

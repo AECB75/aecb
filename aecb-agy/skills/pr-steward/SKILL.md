@@ -19,14 +19,14 @@ Seguimiento y remediación post-PR local a coste `$0` para Antigravity (`aecb pr
 ## Uso
 
 ```powershell
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 pr-steward inspect [--pr <N>] [--fast] [--json]
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 pr-steward run [--pr <N>] [--max-iters 3] [--spend-cap 0] [--merge]
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 pr-steward stop [--pr <N>] [--reason "..."]
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 pr-steward status [--pr <N>] [--json]
+python3 <PLUGIN>/scripts/py/aecb.py pr-steward inspect [--pr <N>] [--fast] [--json]
+python3 <PLUGIN>/scripts/py/aecb.py pr-steward run [--pr <N>] [--max-iters 3] [--spend-cap 0] [--merge]
+python3 <PLUGIN>/scripts/py/aecb.py pr-steward stop [--pr <N>] [--reason "..."]
+python3 <PLUGIN>/scripts/py/aecb.py pr-steward status [--pr <N>] [--json]
 ```
 
 ```bash
-<PLUGIN>/scripts/sh/aecb.sh pr-steward inspect [--pr <N>] [--json]
+<PLUGIN>/python3 scripts/py/aecb.py pr-steward inspect [--pr <N>] [--json]
 ```
 
 ## Qué hacer

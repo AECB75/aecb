@@ -24,7 +24,7 @@ python <PLUGIN>/scripts/py/archive_todo.py --complete "<título>" --notes "<entr
 python <PLUGIN>/scripts/py/backlog.py gh-sync --check
 ```
 
-Envoltorios: `<PLUGIN>/scripts/ps1/aecb.ps1 archive-todo` y `<PLUGIN>/scripts/sh/aecb.sh archive-todo`.
+Envoltorios: `python3 <PLUGIN>/scripts/py/aecb.py archive-todo` y `<PLUGIN>/python3 scripts/py/aecb.py archive-todo`.
 
 ## Qué hacer
 

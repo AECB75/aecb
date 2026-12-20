@@ -14,11 +14,11 @@ llama a `ci_local.py`, así que lo local y lo remoto nunca divergen.
 ## 2. Puesta en marcha (una vez por clon)
 
 ```powershell
-pwsh -File scripts/ps1/install-git-hooks.ps1   # pre-commit, commit-msg y pre-push
+python3 scripts/py/install_git_hooks.py   # pre-commit, commit-msg y pre-push
 ```
 
 ```bash
-scripts/sh/install-git-hooks.sh
+python3 scripts/py/install_git_hooks.py
 ```
 
 ## 3. Uso

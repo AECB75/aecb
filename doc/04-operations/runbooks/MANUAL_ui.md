@@ -212,7 +212,7 @@ Desde una terminal **fuera** de Claude Code (una sesión con hooks rotos no pued
 
 ```powershell
 claude plugin uninstall claude@aecb
-pwsh -NoProfile -File install.ps1 -Target claude
+python3 install.py aecb-cc
 ```
 
 `claude plugin update` no refresca la caché de un plugin de marketplace local aunque cambien los ficheros: hace
