@@ -9,5 +9,21 @@
   "homepage": "https://github.com/ACB75/aecb",
   "repository": "https://github.com/ACB75/aecb",
   "license": "MIT",
-  "icon": "./.claude-plugin/icon.png"
+  "icon": "./.claude-plugin/icon.png",
+  "relevance": {
+    "topic": "Angular",
+    "signals": {
+      "filesRead": [
+        "**/angular.json",
+        "**/*.component.ts",
+        "**/*.component.html"
+      ],
+      "manifestDeps": [
+        {
+          "file": "(?:^|[/\\\\])package\\.json$",
+          "pattern": "\"@angular/core\""
+        }
+      ]
+    }
+  }
 }

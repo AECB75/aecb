@@ -43,3 +43,29 @@ def test_hook_messages_are_one_line_unless_verbose():
     assert "\n" not in short and len(short) <= hook_safety.ONE_LINE_MAX
     full = hook_safety.deny_reason(command, verbose=True)
     assert "segunda línea" in full and "patrón" in full
+
+
+def test_progressive_disclosure_warning_threshold_and_references(tmp_path):
+    no_ref = tmp_path / "skills" / "large-no-ref" / "SKILL.md"
+    no_ref.parent.mkdir(parents=True)
+    no_ref.write_text("---\nname: large-no-ref\ndescription: ok\n---\n" + ("line\n" * 255), encoding="utf-8")
+
+    with_ref = tmp_path / "skills" / "large-with-ref" / "SKILL.md"
+    with_ref.parent.mkdir(parents=True)
+    (with_ref.parent / "references").mkdir()
+    with_ref.write_text("---\nname: large-with-ref\ndescription: ok\n---\n" + ("line\n" * 260), encoding="utf-8")
+
+    compact = tmp_path / "skills" / "compact" / "SKILL.md"
+    compact.parent.mkdir(parents=True)
+    compact.write_text("---\nname: compact\ndescription: ok\n---\n" + ("line\n" * 240), encoding="utf-8")
+
+    warnings = catalog.progressive_disclosure_warnings(tmp_path)
+    assert len(warnings) == 1
+    assert warnings[0][0] == "skills/large-no-ref/SKILL.md"
+    assert warnings[0][1] > catalog.MAX_SKILL_LINES
+
+
+def test_catalog_check_cli_is_non_blocking_for_large_skills(capsys):
+    assert catalog.main(["--check"]) == 0
+    out = capsys.readouterr().out
+    assert "WARN informativo" in out

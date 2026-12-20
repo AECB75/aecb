@@ -9,5 +9,33 @@
   "homepage": "https://github.com/ACB75/aecb",
   "repository": "https://github.com/ACB75/aecb",
   "license": "MIT",
-  "icon": "./.claude-plugin/icon.png"
+  "icon": "./.claude-plugin/icon.png",
+  "relevance": {
+    "topic": "Docker, Kubernetes, and infrastructure",
+    "signals": {
+      "filesRead": [
+        "**/Dockerfile",
+        "**/Containerfile",
+        "**/docker-compose.y*ml",
+        "**/compose.y*ml",
+        "**/Chart.yaml",
+        "**/kustomization.y*ml",
+        "**/*.tf"
+      ],
+      "manifestDeps": [
+        {
+          "file": "(?:^|[/\\\\])(?:docker-compose|compose)\\.ya?ml$",
+          "pattern": "(?:^|\\n)\\s*services\\s*:"
+        },
+        {
+          "file": "(?:^|[/\\\\])Chart\\.yaml$",
+          "pattern": "(?:^|\\n)apiVersion\\s*:"
+        },
+        {
+          "file": "(?:^|[/\\\\])kustomization\\.ya?ml$",
+          "pattern": "(?:^|\\n)kind\\s*:\\s*Kustomization\\b"
+        }
+      ]
+    }
+  }
 }

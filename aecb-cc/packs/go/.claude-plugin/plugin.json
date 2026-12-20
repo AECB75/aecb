@@ -9,5 +9,21 @@
   "homepage": "https://github.com/ACB75/aecb",
   "repository": "https://github.com/ACB75/aecb",
   "license": "MIT",
-  "icon": "./.claude-plugin/icon.png"
+  "icon": "./.claude-plugin/icon.png",
+  "relevance": {
+    "topic": "Go",
+    "signals": {
+      "filesRead": [
+        "**/go.mod",
+        "**/go.sum",
+        "**/*.go"
+      ],
+      "manifestDeps": [
+        {
+          "file": "(?:^|[/\\\\])go\\.mod$",
+          "pattern": "(?:^|\\n)go\\s+\\d+\\.\\d+"
+        }
+      ]
+    }
+  }
 }
