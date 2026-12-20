@@ -379,3 +379,144 @@ def test_guard_bypasses_closed_141(active):
     ]
     for command in allowed:
         assert guard.guard_command("claude", claude, command) is None, command
+
+
+# --------------------------------------------------------------------------- .worktreeinclude (#259)
+
+
+def test_worktreeinclude_explicit_allowlist_does_not_copy_unlisted_secrets(repo):
+    (repo / ".gitignore").write_text(".env\n.env.*\nsecrets/\n", encoding="utf-8")
+    git(repo, "add", ".gitignore")
+    git(repo, "commit", "-m", "ignore secrets")
+    git(repo, "push", "origin", "main")
+    (repo / ".env.local").write_text("LOCAL=1\n", encoding="utf-8")
+    (repo / ".env.prod").write_text("PROD_SECRET=999\n", encoding="utf-8")
+    (repo / "secrets").mkdir()
+    (repo / "secrets" / "key.pem").write_text("KEY\n", encoding="utf-8")
+    (repo / ".worktreeinclude").write_text("# solo local\n\n.env.local\n", encoding="utf-8")
+
+    layout = layout_of(repo)
+    aw.op_init(layout, install=False)
+    wt = layout.worktrees["claude"]
+    assert (wt / ".env.local").read_text(encoding="utf-8") == "LOCAL=1\n"
+    assert not (wt / ".env").exists()
+    assert not (wt / ".env.prod").exists()
+    assert not (wt / "secrets" / "key.pem").exists()
+
+
+def test_worktreeinclude_negation_and_ignored_directory_literal(repo):
+    import agent_worktree_provision as prov
+
+    (repo / ".gitignore").write_text(".env.*\nprivate/\n", encoding="utf-8")
+    git(repo, "add", ".gitignore")
+    git(repo, "commit", "-m", "ignore private")
+    (repo / ".env.local").write_text("LOCAL=ok\n", encoding="utf-8")
+    (repo / ".env.secret").write_text("NOPE=1\n", encoding="utf-8")
+    (repo / "private").mkdir()
+    (repo / "private" / "dev.cfg").write_text("CFG=1\n", encoding="utf-8")
+    (repo / ".worktreeinclude").write_text(".env.*\n!.env.secret\nprivate/dev.cfg\n", encoding="utf-8")
+
+    target = repo.parent / "wt-neg"
+    target.mkdir()
+    msgs = prov.provision(repo, target, aw.load_config(repo), install=False)
+    assert (target / ".env.local").read_text(encoding="utf-8") == "LOCAL=ok\n"
+    assert (target / "private" / "dev.cfg").read_text(encoding="utf-8") == "CFG=1\n"
+    assert not (target / ".env.secret").exists()
+    assert not any("sin coincidencias" in m for m in msgs)
+
+
+def test_worktreeinclude_rejects_traversal_absolute_and_empty(repo):
+    import agent_worktree_provision as prov
+
+    outside = repo.parent / "outside.env"
+    outside.write_text("OUTSIDE=1\n", encoding="utf-8")
+    (repo / ".env.local").write_text("LOCAL=1\n", encoding="utf-8")
+    (repo / ".worktreeinclude").write_text(
+        "\n".join([
+            "../outside.env",
+            "sub/../../outside.env",
+            "/etc/passwd",
+            "C:\\Windows\\win.ini",
+            ".",
+            "!",
+            "does-not-exist.local",
+            ".env.local",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    target = repo.parent / "wt-sec"
+    target.mkdir()
+    msgs = prov.provision(repo, target, aw.load_config(repo), install=False)
+    assert (target / ".env.local").is_file()
+    assert not (target / ".env").exists()
+    assert not (target / "outside.env").exists()
+    joined = "\n".join(msgs)
+    assert "traversal" in joined.lower()
+    assert "absoluta" in joined.lower()
+    assert "does-not-exist.local" in joined
+
+    # Fichero vacío (solo comentarios): no copia nada ni cae al DEFAULT_CONFIG (.env).
+    (repo / ".worktreeinclude").write_text("# vacío\n   \n", encoding="utf-8")
+    empty_target = repo.parent / "wt-empty"
+    empty_target.mkdir()
+    empty_msgs = prov.provision(repo, empty_target, aw.load_config(repo), install=False)
+    assert not (empty_target / ".env").exists()
+    assert not (empty_target / ".env.local").exists()
+    assert any("vacío" in m.lower() for m in empty_msgs)
+
+
+def test_worktreeinclude_rejects_escaping_symlinks(repo):
+    import agent_worktree_provision as prov
+
+    outside_secret = repo.parent / "secret.txt"
+    outside_secret.write_text("TOP_SECRET\n", encoding="utf-8")
+    link_env = repo / ".env.local"
+    try:
+        link_env.symlink_to(outside_secret)
+    except OSError:
+        pytest.skip("symlinks not supported on this filesystem")
+
+    (repo / ".worktreeinclude").write_text(".env.local\n", encoding="utf-8")
+    target = repo.parent / "wt-sym"
+    target.mkdir()
+    msgs = prov.provision(repo, target, aw.load_config(repo), install=False)
+    assert not (target / ".env.local").exists()
+    assert any("symlink" in m.lower() or "enlace" in m.lower() for m in msgs)
+
+    # .worktreeinclude como symlink fuera de repo_root: ignorado por completo.
+    evil_inc = repo.parent / "evil_inc"
+    evil_inc.write_text(".env\n", encoding="utf-8")
+    (repo / ".worktreeinclude").unlink()
+    (repo / ".worktreeinclude").symlink_to(evil_inc)
+    msgs_inc = prov.provision(repo, target, aw.load_config(repo), install=False)
+    assert not (target / ".env").exists()
+    assert any("enlace" in m.lower() or "symlink" in m.lower() for m in msgs_inc)
+
+    # Destino en target como symlink fuera de target: no sobrescribe el fichero externo.
+    (repo / ".worktreeinclude").unlink()
+    link_env.unlink()
+    link_env.write_text("SAFE=1\n", encoding="utf-8")
+    (repo / ".worktreeinclude").write_text(".env.local\n", encoding="utf-8")
+    dst_link = target / ".env.local"
+    dst_link.symlink_to(outside_secret)
+    msgs_dst = prov.provision(repo, target, aw.load_config(repo), install=False)
+    assert outside_secret.read_text(encoding="utf-8") == "TOP_SECRET\n"
+    assert any("enlace" in m.lower() or "symlink" in m.lower() for m in msgs_dst)
+
+
+def test_worktreeinclude_matches_nested_ignored_glob(repo):
+    import agent_worktree_provision as prov
+
+    (repo / ".gitignore").write_text("**/*.local\n", encoding="utf-8")
+    git(repo, "add", ".gitignore")
+    git(repo, "commit", "-m", "ignore local globs")
+    (repo / "config").mkdir()
+    (repo / "config" / "app.local").write_text("APP=1\n", encoding="utf-8")
+    (repo / ".worktreeinclude").write_text("config/*.local\n", encoding="utf-8")
+
+    target = repo.parent / "wt-glob"
+    target.mkdir()
+    msgs = prov.provision(repo, target, aw.load_config(repo), install=False)
+    assert (target / "config" / "app.local").read_text(encoding="utf-8") == "APP=1\n"
+    assert not any("sin coincidencias" in m for m in msgs)
+

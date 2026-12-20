@@ -73,3 +73,23 @@ El módulo [`scripts/py/live_status.py`](../../../scripts/py/live_status.py) (es
 - **Tiempo de Parseo**: $< 120\text{ ms}$ para transcripts de más de 2.000 pasos.
 - **Tolerancia a Concurrencia**: Manejo de lecturas en caliente con reintentos defensivos ante bloqueos transitorios de I/O.
 - **Aislamiento**: Implementado íntegramente con Python stdlib sin dependencias externas pesadas.
+
+---
+
+## 6. Checkpointing, bifurcación y retención de transcripts (`Claude Code`)
+
+Los siguientes controles complementan la compactación (`/compact`) y la telemetría local en sesiones de **Claude Code** (exclusivos de `aecb-cc`; asimetría registrada en [`harnesses.json`](../../../harnesses.json)):
+
+- **`/branch <nombre>`**: bifurca la sesión interactiva actual creando un nuevo ID de sesión independiente para explorar un enfoque alternativo sin contaminar el hilo original.
+- **`--fork-session`**: versión CLI al reanudar (`claude --continue --fork-session` o `claude --resume <id> --fork-session`). Crea una copia independiente con nuevo ID (no restaura *plan mode* previo).
+- **`/rewind` (o doble `Esc`)**: abre el menú de reversión y resumen sobre turnos previos:
+  - *Restore code and conversation* / *Restore conversation* / *Restore code*.
+  - *Summarize from here* / *Summarize up to here* para liberar ventana de contexto selectivamente.
+  - Truncar hacia atrás reutiliza el prefijo ya en *prompt cache*, reduciendo tokens frente a reescribir la trayectoria.
+  - Limitación: solo rastrea ficheros tocados por herramientas de edición de archivos; los cambios realizados exclusivamente mediante `Bash` se revierten con `git`.
+- **`CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING=true`**: activa instantáneas de archivos en ejecuciones `-p` y Agent SDK (junto a `enable_file_checkpointing=True` / `replay-user-messages`) para revertir cambios mediante checkpoint UUID.
+- **`CLAUDE_CODE_TRANSCRIPT_LOCAL_GC=1`**: limita el crecimiento del archivo de transcript local en sesiones largas `-p` o del Agent SDK recortando entradas antiguas tras cada compactación.
+- **`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` y `memory: project`**: acotar la profundidad de subagentes (`1..3`, por defecto `3`) evita cascadas de consumo de tokens en delegaciones anidadas, mientras que `memory: project` persiste hallazgos de proyecto sin re-inyectar todo el historial en cada sesión (ver [`MANUAL_agent_worktrees.md`](MANUAL_agent_worktrees.md)).
+
+> **Asimetría `aecb-agy ↔ aecb-cc`**: `--fork-session`, `/branch`, `/rewind`, `CLAUDE_CODE_TRANSCRIPT_LOCAL_GC`, `CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING`, `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` y `memory: project` son exclusivos de Claude Code. En Antigravity se mantiene la equivalencia operativa con la disciplina `1 tarea = 1 sesión`, reversión vía `git`, `session_token_monitor.py` y `live_status.py`.
+
