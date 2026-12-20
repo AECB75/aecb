@@ -31,6 +31,7 @@ import agent_worktree_base as awb  # noqa: E402
 from file_lock import file_lock, write_atomic  # noqa: E402
 import hook_safety  # noqa: E402
 from instinct_manager import redact_secrets  # noqa: E402
+import skill_router  # noqa: E402
 
 ENCODING = "utf-8"
 LOCK_SUFFIX = ".lock"
@@ -111,6 +112,7 @@ class NodeVerifyResult:
     returncode: int
     evidence: str
     verified_at: str
+    routing: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -291,6 +293,13 @@ def run_node_with_runner(
     return selected.run_turn(prompt)
 
 
+def _safe_route(task_text: str, root: Path) -> Optional[Dict[str, Any]]:
+    try:
+        return skill_router.route_task(task_text, repo_root=root).to_dict()
+    except Exception:  # noqa: BLE001 - routing fail-open en grafo
+        return None
+
+
 def verify_node(path: Path, node_id: str, root: Path,
                 timeout_s: float = DEFAULT_TIMEOUT_S, use_git: bool = False,
                 runner: str = ar.MODE_CLI, sdk: Any = None) -> NodeVerifyResult:
@@ -315,6 +324,7 @@ def verify_node(path: Path, node_id: str, root: Path,
     run_dir = wt_map.get(node_id, root.resolve())
     if not run_dir.is_dir():
         run_dir = root.resolve()
+    routing = _safe_route(f"{target.id} {target.feature_id}", root)
 
     if runner != ar.MODE_CLI:
         res = run_node_with_runner(target, run_dir, runner_mode=runner, timeout_s=timeout_s, sdk=sdk)
@@ -326,7 +336,7 @@ def verify_node(path: Path, node_id: str, root: Path,
                 for n in graph.nodes
             )
             save(path, replace(graph, nodes=new_nodes))
-            return NodeVerifyResult(node_id, False, res.returncode, ev, stamp)
+            return NodeVerifyResult(node_id, False, res.returncode, ev, stamp, routing)
 
     passed, rc, evidence = _run_cmd(target.verify_cmd, run_dir, timeout_s)
     stamp = _utc_iso()
@@ -336,7 +346,7 @@ def verify_node(path: Path, node_id: str, root: Path,
         for n in graph.nodes
     )
     save(path, replace(graph, nodes=new_nodes))
-    return NodeVerifyResult(node_id, passed, rc, evidence, stamp)
+    return NodeVerifyResult(node_id, passed, rc, evidence, stamp, routing)
 
 
 def fan_in_summary(graph: TaskGraph) -> Dict[str, Any]:

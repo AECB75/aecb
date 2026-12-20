@@ -297,5 +297,19 @@
         ]
       }
     ]
+  },
+  "aecb-skill-router": {
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/skill_router.py\" --hook --format agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
   }
 }

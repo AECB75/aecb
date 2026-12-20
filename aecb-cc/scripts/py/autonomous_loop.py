@@ -52,6 +52,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aecb_config  # noqa: E402
 import agent_runner as ar  # noqa: E402
+import skill_router  # noqa: E402
 
 DEFAULT_MAX_ITERS = 5
 DEFAULT_MAX_MINUTES = 30.0
@@ -128,6 +129,7 @@ class IterationLog:
     verified: bool
     verify_rc: int
     evidence: str
+    routing: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -289,23 +291,31 @@ def _run_agent_step(
     return _run_agent_cmd(cfg.agent_cmd, item, root, cfg.step_timeout_s, timing)
 
 
+def _safe_route(task_text: str, root: Path) -> Optional[Dict[str, Any]]:
+    try:
+        return skill_router.route_task(task_text, repo_root=root).to_dict()
+    except Exception:  # noqa: BLE001 - routing fail-open en loop
+        return None
+
+
 def _execute_step(fl_path: Path, loaded: fl.FeatureList, item: fl.FeatureItem,
                   cfg: LoopConfig, root: Path, timing: Mapping[str, str],
                   state: _RunState) -> Tuple[fl.FeatureList, IterationLog, Optional[str]]:
     iteration = int(timing.get("iter", "1"))
+    routing = _safe_route(f"{item.id} {item.description}", root)
     agent_rc, sec_msg = _run_agent_step(item, cfg, root, timing, state)
     if agent_rc is None:
-        log = IterationLog(iteration, item.id, 126, False, 126, sec_msg)
+        log = IterationLog(iteration, item.id, 126, False, 126, sec_msg, routing)
         return loaded, log, STOP_SECURITY
     try:
         vr = fl.verify_feature(fl_path, item.id, root, timeout_s=cfg.step_timeout_s)
     except fl.FeatureListError as exc:
         msg = str(exc)
         reason = STOP_SECURITY if VERIFY_BLOCKED_MARKER in msg.lower() else ""
-        log = IterationLog(iteration, item.id, agent_rc, False, 126 if reason else 1, fl.redact_evidence(msg))
+        log = IterationLog(iteration, item.id, agent_rc, False, 126 if reason else 1, fl.redact_evidence(msg), routing)
         return loaded, log, reason or None
     reloaded = fl.load(fl_path) or loaded
-    log = IterationLog(iteration, item.id, agent_rc, vr.passed, vr.returncode, vr.evidence)
+    log = IterationLog(iteration, item.id, agent_rc, vr.passed, vr.returncode, vr.evidence, routing)
     return reloaded, log, None
 
 

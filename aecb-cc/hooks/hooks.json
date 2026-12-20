@@ -137,6 +137,17 @@
           }
         ]
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "P=$(command -v python || command -v python3); \"$P\" \"${CLAUDE_PLUGIN_ROOT}/scripts/py/skill_router.py\" --hook --format claude",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
