@@ -51,12 +51,14 @@ def test_ca01_template_scoped_rules_and_settings_json() -> None:
     assert settings_path.is_file()
     data = json.loads(settings_path.read_text(encoding="utf-8"))
     perms = data["permissions"]
-    for denied in ("Read(./.env)", "Read(./.env.local)", "Read(./secrets/**)",
-                   "Edit(./.env)", "Edit(./.env.local)", "Edit(./secrets/**)"):
+    for denied in ("Read(./.env)", "Read(./.env.*)", "Read(./.env.local)", "Read(./secrets/**)",
+                   "Edit(./.env)", "Edit(./.env.*)", "Edit(./.env.local)", "Edit(./secrets/**)",
+                   "Bash(git * --hard*)", "Bash(git clean *)", "Bash(git checkout -- *)"):
         assert denied in perms["deny"]
-    assert "Bash(git push *)" in perms["ask"]
+    assert "Bash(git push *)" not in perms["ask"]
     assert "Bash(gh pr merge *)" in perms["ask"]
     assert any("ci_local.py" in entry for entry in perms["allow"])
+    assert "$defaults" in data["autoMode"]["allow"]
 
 
 @pytest.mark.parametrize(

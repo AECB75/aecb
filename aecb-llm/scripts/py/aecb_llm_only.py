@@ -69,10 +69,45 @@ def context_warning(environ: Mapping[str, str], settings: core.Settings) -> str:
     return f"OLLAMA_CONTEXT_LENGTH={value} es menor de {MIN_ONLY_CTX}." if value < MIN_ONLY_CTX else ""
 
 
-def claude_env(settings: core.Settings, environ: Mapping[str, str]) -> Dict[str, str]:
+SEND_API_KEY_ENV = "AECB_LLM_SEND_API_KEY"
+ENV_ANTHROPIC_API_KEY = "ANTHROPIC_API_KEY"
+_TRUTHY = frozenset({"1", "true", "yes", "si"})
+
+
+def should_send_api_key(
+    settings: core.Settings,
+    environ: Mapping[str, str],
+    send_api_key: Optional[bool] = None,
+) -> bool:
+    """True si se debe enviar ``ANTHROPIC_API_KEY`` (compatibilidad ``x-api-key`` de Claude Code v2.1.353)."""
+    if send_api_key is not None:
+        return bool(send_api_key)
+    if getattr(settings, "send_api_key", False):
+        return True
+    raw_flag = str(environ.get(SEND_API_KEY_ENV) or settings.environ.get(SEND_API_KEY_ENV) or "").strip().lower()
+    if raw_flag in _TRUTHY:
+        return True
+    return bool(settings.token_env)
+
+
+def claude_env(
+    settings: core.Settings,
+    environ: Mapping[str, str],
+    send_api_key: Optional[bool] = None,
+) -> Dict[str, str]:
     env = dict(environ)
-    env.update({"ANTHROPIC_BASE_URL": anthropic_url(settings), "ANTHROPIC_AUTH_TOKEN": api_key(settings),
-                "ANTHROPIC_API_KEY": "", "AECB_LLM_MODE": core.MODE_ONLY})
+    token = api_key(settings)
+    updates = {
+        "ANTHROPIC_BASE_URL": anthropic_url(settings),
+        "ANTHROPIC_AUTH_TOKEN": token,
+        "AECB_LLM_MODE": core.MODE_ONLY,
+    }
+    if should_send_api_key(settings, environ, send_api_key):
+        existing_key = (env.get(ENV_ANTHROPIC_API_KEY) or "").strip()
+        updates[ENV_ANTHROPIC_API_KEY] = token if (settings.token_env and token) else (existing_key or token)
+    else:
+        updates[ENV_ANTHROPIC_API_KEY] = ""
+    env.update(updates)
     return env
 
 

@@ -69,19 +69,37 @@ def lint_markdown(path: Path) -> bool:
     return True
 
 
+def redact_tool_result(payload: Any) -> Optional[str]:
+    """Devuelve el texto redactado si el campo 'result' contiene secretos, o None."""
+    if not isinstance(payload, dict):
+        return None
+    result = payload.get("result")
+    if not isinstance(result, str) or not result:
+        return None
+    try:
+        import instinct_manager  # noqa: PLC0415 - carga perezosa para smoke tests mínimos
+    except ImportError:
+        return None
+    redacted, count = instinct_manager.redact_secrets(result)
+    return redacted if count > 0 else None
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Linter Markdown PostToolUse (Claude Code y Antigravity).")
+    parser = argparse.ArgumentParser(description="Linter Markdown y redacción PostToolUse (Claude Code y Antigravity).")
     parser.add_argument("--format", choices=(FMT_CLAUDE, FMT_AGY), default=FMT_CLAUDE)
     args = parser.parse_args(argv)
+    payload: Any = {}
     try:
         raw = sys.stdin.read() if not sys.stdin.isatty() else ""
-        path = extract_path(json.loads(raw) if raw.strip() else {}, args.format)
+        payload = json.loads(raw) if raw.strip() else {}
+        path = extract_path(payload, args.format)
         if path is not None:
             lint_markdown(path)
     except Exception as exc:  # noqa: BLE001 - nunca bloquea
         print(f"[aecb-lint] hook omitido: {exc}", file=sys.stderr)
     if args.format == FMT_AGY:
-        print("{}")
+        redacted = redact_tool_result(payload)
+        print(json.dumps({"overwriteResult": redacted}, ensure_ascii=True) if redacted is not None else "{}")
     return 0
 
 

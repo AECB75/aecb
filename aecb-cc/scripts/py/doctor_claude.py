@@ -509,13 +509,92 @@ def _project_settings_warnings(project_settings: Path) -> List[str]:
     return warnings
 
 
-def _settings_warnings(project_settings: Path, claude_settings: Path) -> List[str]:
-    warnings = _project_settings_warnings(project_settings)
-    if claude_settings.is_file():
-        user_data = core.load_json_dict(claude_settings)
-        if user_data and _auto_mode_missing_defaults(user_data):
+ADMIN_RECOMMENDED_KEYS: Tuple[str, ...] = (
+    "allowManagedHooksOnly",
+    "disableCommandPluginSources",
+    "pluginRedirects",
+)
+_WIN_SANDBOX_RE = re.compile(r"(?:[A-Za-z]:\\|powershell(?:\.exe)?\b)", re.IGNORECASE)
+
+
+def _claude_config_dir_warnings(environ: Optional[Dict[str, str]] = None) -> List[str]:
+    env = os.environ if environ is None else environ
+    raw = str(env.get(ENV_CLAUDE_CONFIG_DIR, "")).strip()
+    if raw.startswith("~"):
+        return [f"{ENV_CLAUDE_CONFIG_DIR}='{raw}' empieza por '~' sin expandir; usa una ruta absoluta."]
+    return []
+
+
+def _iter_string_values(node: object):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for val in node.values():
+            yield from _iter_string_values(val)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _iter_string_values(item)
+
+
+def _windows_sandbox_warnings(data: Dict[str, object], label: str, platform: Optional[str] = None) -> List[str]:
+    active_platform = sys.platform if platform is None else platform
+    if active_platform == "win32":
+        return []
+    sandbox_section = data.get("sandbox")
+    target = sandbox_section if isinstance(sandbox_section, (dict, list)) else {}
+    hits = [s for s in _iter_string_values(target) if _WIN_SANDBOX_RE.search(s)]
+    if not hits:
+        hits = [s for s in _iter_string_values(data) if re.search(r"[A-Za-z]:\\", s) or "powershell.exe" in s.lower()]
+    if hits:
+        return [f"{label}: rutas de sandbox de Windows detectadas en {active_platform} ({hits[0][:60]})."]
+    return []
+
+
+def _admin_settings_checks(
+    project_data: Optional[Dict[str, object]],
+    user_data: Optional[Dict[str, object]],
+) -> Tuple[List[str], List[str]]:
+    """Devuelve (warnings, recommendations) para las claves admin de Claude Code."""
+    warnings: List[str] = []
+    present: set[str] = set()
+    for label, data in (("proyecto", project_data), ("usuario", user_data)):
+        if not isinstance(data, dict):
+            continue
+        for key in ADMIN_RECOMMENDED_KEYS:
+            if key not in data:
+                continue
+            present.add(key)
+            val = data[key]
+            expected_dict = key == "pluginRedirects"
+            if (expected_dict and not isinstance(val, dict)) or (not expected_dict and not isinstance(val, bool)):
+                expected_name = "dict" if expected_dict else "bool"
+                warnings.append(f"settings.json ({label}): '{key}' debería ser {expected_name}.")
+    missing = [k for k in ADMIN_RECOMMENDED_KEYS if k not in present]
+    notes: List[str] = []
+    if missing and (project_data is not None or user_data is not None):
+        notes.append("Recomendación admin: considera definir " + ", ".join(missing) + " en settings.json.")
+    return warnings, notes
+
+
+def _settings_warnings(
+    project_settings: Path,
+    claude_settings: Path,
+    environ: Optional[Dict[str, str]] = None,
+    platform: Optional[str] = None,
+) -> Tuple[List[str], List[str]]:
+    warnings = _claude_config_dir_warnings(environ)
+    warnings.extend(_project_settings_warnings(project_settings))
+    project_data = core.load_json_dict(project_settings) if project_settings.is_file() else None
+    user_data = core.load_json_dict(claude_settings) if claude_settings.is_file() else None
+    if project_data:
+        warnings.extend(_windows_sandbox_warnings(project_data, ".claude/settings.json", platform))
+    if user_data:
+        if _auto_mode_missing_defaults(user_data):
             warnings.append("autoMode en settings.json de Claude no incluye '$defaults'.")
-    return warnings
+        warnings.extend(_windows_sandbox_warnings(user_data, "settings.json de Claude", platform))
+    admin_warns, admin_notes = _admin_settings_checks(project_data, user_data)
+    warnings.extend(admin_warns)
+    return warnings, admin_notes
 
 
 def _template_drift(ctx: EccContext, present: Sequence[str], template_root: Path) -> List[str]:
@@ -539,7 +618,7 @@ def check_project(ctx: EccContext) -> core.CheckResult:
     project_settings = claude_dir / FILE_SETTINGS
     claude_settings = ctx.claude_home / FILE_SETTINGS
     has_rules = rules_dir.is_dir() and any(rules_dir.rglob("*.md"))
-    settings_warnings = _settings_warnings(project_settings, claude_settings)
+    settings_warnings, admin_notes = _settings_warnings(project_settings, claude_settings)
     has_extras = has_rules or project_settings.is_file() or bool(settings_warnings)
     if not present and not has_extras:
         return core.result("DOC-13", core.STATUS_SKIP, f"{ctx.project_dir} no usa la plantilla de claude.")
@@ -553,13 +632,13 @@ def check_project(ctx: EccContext) -> core.CheckResult:
         problems.extend(core.validate_scoped_rules(rules_dir))
     problems.extend(settings_warnings)
     if problems:
-        return core.result("DOC-13", core.STATUS_WARN, problems[0], *problems[1:])
+        return core.result("DOC-13", core.STATUS_WARN, problems[0], *problems[1:], *admin_notes)
     checked = list(present)
     if has_rules:
         checked.append(".claude/rules/*.md")
     if project_settings.is_file():
         checked.append(".claude/settings.json")
-    return core.result("DOC-13", core.STATUS_PASS, f"Plantilla del proyecto al día ({', '.join(checked)}).")
+    return core.result("DOC-13", core.STATUS_PASS, f"Plantilla del proyecto al día ({', '.join(checked)}).", *admin_notes)
 
 
 def _import_repo_module(repo_root: Path, name: str):

@@ -118,3 +118,13 @@ def test_reports_recurring_env_issues(tmp_path: Path, capsys: pytest.CaptureFixt
     payload = json.loads(capsys.readouterr().out)
     assert payload["recurring_env_issues"][0]["count"] == 3
     assert any(f["check"] == "recurring_env_issue" for f in payload["findings"])
+
+
+def test_accepts_xhigh_and_max_effort_values(tmp_path: Path) -> None:
+    repo = _write_clean_fixture(tmp_path)
+    (repo / "agents" / "deep.md").write_text("---\nname: deep\neffort: xhigh\n---\n", encoding="utf-8")
+    (repo / "agents" / "apex.md").write_text("---\nname: apex\neffort: max\n---\n", encoding="utf-8")
+    report = ha.audit_harness(repo)
+    assert report["high"] == 0
+    assert not any(f["check"] == "invalid_agent_effort" for f in report["findings"])
+    assert {"low", "medium", "high", "xhigh", "max"} == ha.VALID_EFFORT_VALUES

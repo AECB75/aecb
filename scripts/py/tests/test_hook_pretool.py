@@ -112,12 +112,44 @@ def test_agy_hooks_cover_all_antigravity_tool_matchers() -> None:
     expected_pre = {
         "run_command", "write_file", "edit_file", "write_to_file", "replace_file_content",
         "multi_replace_file_content", "read_file", "view_file", "grep_search", "find_by_name", "list_dir",
+        "call_mcp_tool|mcp_.*",
     }
     expected_post = {
         "write_file", "edit_file", "write_to_file", "replace_file_content", "multi_replace_file_content",
+        "run_command|call_mcp_tool|mcp_.*|view_file|read_file",
     }
     assert expected_pre.issubset(pre)
     assert expected_post.issubset(post)
+
+
+def test_claude_hooks_include_powershell_matcher() -> None:
+    hooks_path = _SCRIPTS_DIR.parent.parent / "aecb-cc" / "hooks" / "hooks.json"
+    data = json.loads(hooks_path.read_text(encoding="utf-8"))
+    matchers = [entry["matcher"] for entry in data["hooks"]["PreToolUse"]]
+    assert any("Bash|PowerShell" in m for m in matchers)
+
+
+def test_top_level_base_exception_fail_closed(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    class FatalCrash(BaseException):
+        pass
+
+    def boom(_argv=None):
+        raise FatalCrash("boom")
+
+    monkeypatch.setattr(hook_pretool, "_run_main", boom)
+    assert hook_pretool.main(["--format", "agy", "--fail-closed-guards", "all"]) == 0
+    cap_agy = capsys.readouterr()
+    assert json.loads(cap_agy.out)["decision"] == "deny" and "boom" in cap_agy.err
+
+    assert hook_pretool.main(["--format", "claude", "--fail-closed-guards", "all"]) == 2
+    cap_cc = capsys.readouterr()
+    assert json.loads(cap_cc.out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "boom" in cap_cc.err
+
+    # Sin fail-closed, error inesperado no bloquea (exit 0, sin JSON deny)
+    monkeypatch.delenv(hook_pretool.ENV_FAIL_CLOSED_GUARDS, raising=False)
+    assert hook_pretool.main(["--format", "claude", "--fail-closed-guards", "none"]) == 0
+    assert capsys.readouterr().out == ""
 
 
 def test_dispatcher_latency_budget(tmp_path: Path) -> None:

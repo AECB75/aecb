@@ -101,3 +101,18 @@ def test_detects_hooks_pointing_to_missing_scripts(tmp_path):
 
 def test_real_hooks_point_to_existing_scripts():
     assert parity.missing_hook_scripts(REPO_ROOT) == []
+
+
+def test_post_write_redacts_secrets_with_overwrite_result(monkeypatch, capsys):
+    secret = "token=ghp_" + ("A" * 24)
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"result": f"salida {secret}"})))
+    assert hook_post_write.main(["--format", "agy"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert "overwriteResult" in out
+    assert secret not in out["overwriteResult"]
+    assert "[REDACTED]" in out["overwriteResult"]
+
+    # Sin secretos -> devuelve {}
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"result": "todo limpio"})))
+    assert hook_post_write.main(["--format", "agy"]) == 0
+    assert json.loads(capsys.readouterr().out) == {}

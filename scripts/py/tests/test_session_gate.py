@@ -74,20 +74,84 @@ def test_hook_blocks_once_and_avoids_infinite_loop_on_stop_hook_active(tmp_path:
     _seed_pending_feature(root)
     monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
 
-    # 1. Primer Stop en formato agy -> bloquea devolviendo JSON {"decision": "block", "reason": ...} + exit 0
+    # 1. Primer Stop en formato agy -> emite JSON {"decision": "continue", "reason": ...} + exit 0
     payload1 = json.dumps({"cwd": str(root), "stop_hook_active": False})
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload1))
     assert sg.main(["--hook", "--format", "agy"]) == 0
     out1 = json.loads(capsys.readouterr().out)
-    assert out1["decision"] == "block" and "F-01" in out1["reason"]
+    assert out1["decision"] == "continue" and "F-01" in out1["reason"]
 
-    # 2. Reintento con stop_hook_active=True -> degrada a warn (stderr + exit 0, sin JSON block)
+    # 2. Reintento con stop_hook_active=True -> degrada a warn (stderr + exit 0, sin JSON continue/block)
     payload2 = json.dumps({"cwd": str(root), "stop_hook_active": True})
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload2))
     assert sg.main(["--hook", "--format", "agy"]) == 0
     captured2 = capsys.readouterr()
-    assert '"block"' not in captured2.out
+    assert '"continue"' not in captured2.out and '"block"' not in captured2.out
     assert "F-01" in captured2.err
+
+
+def test_agy_stop_execution_num_continuation_and_root_conv_id(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = _git_repo(tmp_path)
+    _seed_pending_feature(root)
+    monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
+    monkeypatch.setenv(sg.ENV_STOP_BLOCK_CAP, "3")
+
+    # executionNum < cap con continuationActive=True -> emite continue
+    payload_cont = json.dumps({
+        "cwd": str(root),
+        "executionNum": 2,
+        "continuationActive": True,
+        "fullyIdle": True,
+        "rootConversationId": "conv-abc-123",
+    })
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_cont))
+    assert sg.main(["--hook", "--format", "agy"]) == 0
+    out_cont = json.loads(capsys.readouterr().out)
+    assert out_cont["decision"] == "continue" and "F-01" in out_cont["reason"]
+    assert (root / sg.STOP_COUNTS_DIR_REL / "conv-abc-123").is_file()
+
+    # executionNum == cap -> permite parar (sin continue JSON)
+    payload_cap = json.dumps({
+        "cwd": str(root),
+        "executionNum": 3,
+        "continuationActive": True,
+        "fullyIdle": True,
+        "rootConversationId": "conv-abc-123",
+    })
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_cap))
+    assert sg.main(["--hook", "--format", "agy"]) == 0
+    captured_cap = capsys.readouterr()
+    assert captured_cap.out == "" and "F-01" in captured_cap.err
+
+    # rootConversationId malicioso no escapa de .agents/.stop_counts/
+    payload_trav = json.dumps({
+        "cwd": str(root),
+        "executionNum": 0,
+        "rootConversationId": "../evil",
+    })
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_trav))
+    assert sg.main(["--hook", "--format", "agy"]) == 0
+    assert json.loads(capsys.readouterr().out)["decision"] == "continue"
+    assert not (root / ".agents" / "evil").exists()
+
+
+def test_agy_stop_allows_immediate_exit_on_terminal_reason_or_not_idle(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = _git_repo(tmp_path)
+    _seed_pending_feature(root)
+    monkeypatch.setenv("AECB_WORKFLOW_MODE", "auto")
+
+    for reason in ("ERROR", "USER_CANCELED", "MAX_TOKEN_BUDGET_EXCEEDED"):
+        payload = json.dumps({"cwd": str(root), "terminationReason": reason, "executionNum": 0})
+        monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload))
+        assert sg.main(["--hook", "--format", "agy"]) == 0
+        captured = capsys.readouterr()
+        assert captured.out == "" and captured.err == ""
+
+    payload_busy = json.dumps({"cwd": str(root), "fullyIdle": False, "executionNum": 0})
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_busy))
+    assert sg.main(["--hook", "--format", "agy"]) == 0
+    captured_busy = capsys.readouterr()
+    assert captured_busy.out == "" and captured_busy.err == ""
 
 
 def test_resolve_stop_block_cap_defaults_and_validation() -> None:
