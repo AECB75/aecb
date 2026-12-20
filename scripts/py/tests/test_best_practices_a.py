@@ -58,6 +58,8 @@ def test_ca01_template_scoped_rules_and_settings_json() -> None:
     assert "Bash(git push *)" not in perms["ask"]
     assert "Bash(gh pr merge *)" in perms["ask"]
     assert any("ci_local.py" in entry for entry in perms["allow"])
+    assert perms["blockReadsOutsideWorkingDirectories"] is True
+    assert perms["blockWritesOutsideWorkingDirectories"] is True
     assert "$defaults" in data["autoMode"]["allow"]
 
 

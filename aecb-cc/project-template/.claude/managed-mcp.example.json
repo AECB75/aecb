@@ -1,0 +1,15 @@
+{
+  "$comment": "Ejemplo opt-in de politica gestionada para Claude Code (sin secretos reales). Copiar y adaptar en entorno corporativo o managed-settings.json.",
+  "allowManagedPermissionRulesOnly": true,
+  "managedMcpServers": {
+    "aecb-llm": {
+      "command": "python3",
+      "args": [
+        "aecb-llm/scripts/py/aecb_llm_mcp.py"
+      ],
+      "env": {
+        "AECB_LLM_MODE": "local"
+      }
+    }
+  }
+}

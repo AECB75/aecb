@@ -710,7 +710,8 @@ def check_security_policy(ctx) -> core.CheckResult:
         return base
     try:
         mods_mod = _import_repo_module(ctx.repo_root, "mods_check")
-        warnings, infos = mods_mod.doctor_mods_notes(ctx.claude_home)
+        proj_settings = ctx.project_dir / _DIR_DOT_CLAUDE / FILE_SETTINGS
+        warnings, infos = mods_mod.doctor_mods_notes(ctx.claude_home, project_settings=proj_settings)
     except Exception:  # noqa: BLE001 - diagnóstico opcional de mods
         return base
     if not warnings and not infos:

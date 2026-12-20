@@ -1,5 +1,7 @@
 {
   "permissions": {
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
     "allow": [
       "Bash(python scripts/py/ci_local.py *)",
       "Bash(python3 scripts/py/ci_local.py *)"
