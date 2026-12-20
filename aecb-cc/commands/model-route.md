@@ -12,7 +12,7 @@ Recommend the best model tier for the current task based on complexity, risk, an
 
 ## Qué hacer
 
-Sigue las secciones de abajo en orden: Usage, Routing Heuristic, Required Output, Arguments.
+Sigue las secciones de abajo en orden: Usage, Effort-First y ciclo de fases, Routing Heuristic, Required Output, Arguments.
 
 ## Reglas
 
@@ -22,6 +22,16 @@ Sigue las secciones de abajo en orden: Usage, Routing Heuristic, Required Output
 ## Usage
 
 `/model-route [task-description] [--budget low|med|high]`
+
+## Effort-First y ciclo de fases
+
+- **Effort-first**: ajusta el esfuerzo (`low` -> `medium` -> `high` -> `xhigh`/`max`) antes de escalar a un modelo de tier superior. Sube de modelo solo cuando el nivel más alto del tier actual resulte insuficiente para la tarea.
+- **Ciclo recomendado**: `entrevista -> implementación (low/medium) -> revisión -> verificación (high)`.
+  - `entrevista`: acotar requisitos y riesgos con preguntas mínimas antes de editar.
+  - `implementación (low/medium)`: cambios acotados y TDD en esfuerzo bajo o medio.
+  - `revisión`: diff, deuda técnica y complejidad.
+  - `verificación (high)`: casos de borde, seguridad y regresiones en esfuerzo alto.
+- **Patrón Advisor**: delega microtareas acotadas o de lectura masiva al ejecutor rápido/local (`llm`, p. ej. `gemma4:12b`) y escala al modelo principal solo cuando haya bloqueo, error o `output_truncated=true` insuficiente.
 
 ## Routing Heuristic
 
@@ -33,9 +43,10 @@ Sigue las secciones de abajo en orden: Usage, Routing Heuristic, Required Output
 ## Required Output
 
 - recommended model
+- recommended effort (`low`, `medium`, `high`, `xhigh`/`max`) and lifecycle phase
 - confidence level
-- why this model fits
-- fallback model if first attempt fails
+- why this model and effort fit
+- fallback effort or advisor model if first attempt fails
 
 ## Arguments
 
@@ -46,4 +57,4 @@ $ARGUMENTS:
 
 ## Paridad
 
-Asimetría: comando propio de Claude Code (`claude/commands/`); Antigravity no tiene comandos slash.
+Asimetría: comando propio de Claude Code (`claude/commands/`) y `/effort`; Antigravity no tiene comandos slash y aplica la misma regla effort-first mediante el frontmatter `effort:` de los subagentes.

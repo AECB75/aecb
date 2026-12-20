@@ -19,10 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb,claude]: Protocolo effort-first (low -> high), patrón Advisor y reglas de parada explícitas** (`P1 (Alto / S)`)
-  <!-- aecb-task: id=feat-iss-06-protocolo-effort-first-low-high-patr-n-advisor-y issue=252 -->
-  - Issue: [#252](https://github.com/AECB75/aecb/issues/252)
-  - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `priority:1`
 - [ ] **[feat]-[aecb-cc]: Gobernanza admin de plugins/mods (allowManagedModsOnly, allowManagedHooksOnly, disableCommandPluginSources, pluginRedirects) y utilidades CLI Python** (`P2 (Medio / M)`)
   <!-- aecb-task: id=feat-iss-07-ampliaci-n-aecb-mods-next-steps-diff-store-y-gob issue=253 -->
   - Issue: [#253](https://github.com/AECB75/aecb/issues/253)

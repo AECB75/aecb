@@ -97,3 +97,13 @@
 - `python scripts/py/consumer_refs.py`: `0` referencias a proyectos consumidores o máquinas.
 - `python scripts/py/audit_plugin_parity.py`: paridad y ningún nombre del conector anterior fuera del histórico.
 - `python scripts/py/ci_local.py run`: suite completa en verde.
+
+---
+
+## 8. Protocolo effort-first y patrón Advisor
+
+- **Regla *effort-first***: ajustar el nivel de esfuerzo (`low` -> `medium` -> `high` -> `xhigh`/`max`) antes de escalar a un modelo de tier superior.
+- **Ciclo de trabajo**: `entrevista -> implementación (low/medium) -> revisión -> verificación (high)` (reservando `high` para casos de borde, seguridad y regresiones).
+- **Patrón *Advisor***: ejecutar microtareas acotadas o de lectura masiva con un ejecutor rápido/local (p. ej. `gemma4:12b`, configurable vía `llm.tool` / `llm.only`) y escalar al modelo principal únicamente cuando haya bloqueo, error o `output_truncated=true` insuficiente.
+- **Subagentes de búsqueda/lectura masiva**: declarar un modelo ligero (`flash`, `flash_lite`, `haiku`); `scripts/py/prompt_audit.py` emite una advertencia no bloqueante (`MEDIUM`, familia `subagent_model_tier`) cuando detecta un modelo pesado o ausente.
+- **Paridad**: `/effort` y `/model-route` son propios de Claude Code; Antigravity aplica el mismo protocolo mediante el frontmatter `effort:`/`model:` de los subagentes y el mismo servidor `aecb-llm`.
