@@ -125,6 +125,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "env_issue_report.py",
     "mods_check.py",
     "audit_eval.py",
+    "eval_split.py",
     "stack_profiles.py",
     "aecb_sync.py",
     "aecb.py",

@@ -120,6 +120,9 @@ def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
 
 
 CMD_PLUGIN_VALIDATE = "plugin-validate"
+CMD_PLUGIN_EVAL = "plugin-eval"
+DEFAULT_PLUGIN_EVAL_THRESHOLD = 0.8
+_UNSUPPORTED_SUBCMD_MARKERS = ("unknown command", "unknown option", "unrecognized", "invalid command", "no such command")
 PLUGIN_VALIDATE_TARGETS: Tuple[Tuple[str, str, str], ...] = (
     ("agy", "aecb-agy", "plugin.json"),
     ("claude", "aecb-cc", ".claude-plugin/plugin.json"),
@@ -140,6 +143,72 @@ def _plugin_validate_cmd(root: Path) -> Tuple[str, ...]:
     if not _plugin_validate_targets(root):
         return ()
     return (PY, _plugin_script(root, "ci_local.py"), "--repo", str(root), CMD_PLUGIN_VALIDATE)
+
+
+def _plugin_eval_threshold(root: Path, override: Optional[float] = None) -> float:
+    raw = override if override is not None else aecb_config.get("ci.plugin_eval_threshold", DEFAULT_PLUGIN_EVAL_THRESHOLD, root)
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_PLUGIN_EVAL_THRESHOLD
+
+
+def _plugin_eval_target(root: Path) -> Optional[Tuple[str, Path]]:
+    binary = shutil.which("claude")
+    plugin_dir = root / "aecb-cc"
+    if binary and (plugin_dir / ".claude-plugin/plugin.json").is_file():
+        return binary, plugin_dir
+    return None
+
+
+def _supports_claude_plugin_eval(binary: str, root: Path) -> bool:
+    try:
+        proc = subprocess.run(  # noqa: S603 - sonda local CLI
+            [binary, "plugin", "eval", "--help"],
+            cwd=str(root), capture_output=True, text=True,
+            encoding=ENCODING, errors="replace", timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    combined = f"{proc.stdout}\n{proc.stderr}".lower()
+    if proc.returncode != 0 or any(marker in combined for marker in _UNSUPPORTED_SUBCMD_MARKERS):
+        return False
+    return "threshold" in combined or "eval" in combined
+
+
+def _plugin_eval_cmd(root: Path) -> Tuple[str, ...]:
+    if _plugin_eval_target(root) is None:
+        return ()
+    return (PY, _plugin_script(root, "ci_local.py"), "--repo", str(root), CMD_PLUGIN_EVAL)
+
+
+def run_plugin_eval(root: Path, threshold: Optional[float] = None) -> int:
+    target = _plugin_eval_target(root)
+    if target is None:
+        print("[plugin-eval] SKIP: claude no está instalado en PATH (o falta manifiesto aecb-cc).")
+        return 0
+    binary, plugin_dir = target
+    if not _supports_claude_plugin_eval(binary, root):
+        print("[plugin-eval] SKIP: claude no soporta el subcomando 'plugin eval'.")
+        return 0
+    limit = _plugin_eval_threshold(root, threshold)
+    try:
+        proc = subprocess.run(  # noqa: S603 - CLI local de eval de plugins
+            [binary, "plugin", "eval", str(plugin_dir), "--threshold", str(limit)],
+            cwd=str(root), capture_output=True, text=True,
+            encoding=ENCODING, errors="replace", timeout=60, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"[plugin-eval] SKIP: no se pudo ejecutar claude plugin eval ({exc}).")
+        return 0
+    if proc.stdout:
+        sys.stdout.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    if proc.returncode != 0:
+        print(f"[plugin-eval] FAIL: claude plugin eval --threshold {limit} (exit {proc.returncode}).")
+        return 1
+    return 0
 
 
 def run_plugin_validate(root: Path) -> int:
@@ -192,6 +261,7 @@ def default_steps(root: Path) -> List[Step]:
         Step("language_purity", (PY, _plugin_script(root, "language_purity.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "language_purity.py"),)),
         Step("plugin_validate", _plugin_validate_cmd(root)),
+        Step("plugin_eval", _plugin_eval_cmd(root)),
         Step("mirror", (PY, _script(root, "sync_harness.py"), "--check"), needs=("scripts/py/sync_harness.py",)),
         Step("parity", (PY, _script(root, "audit_plugin_parity.py")), needs=("scripts/py/audit_plugin_parity.py",)),
     ]
@@ -358,6 +428,10 @@ def _cmd_plugin_validate(_args: argparse.Namespace, root: Path) -> int:
     return run_plugin_validate(root)
 
 
+def _cmd_plugin_eval(args: argparse.Namespace, root: Path) -> int:
+    return run_plugin_eval(root, threshold=args.threshold)
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="CI local de aecb (pre-push).")
     parser.add_argument("--repo", type=Path, default=None)
@@ -368,6 +442,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p_run.add_argument("--only", default="", help="Pasos separados por comas.")
     sub.add_parser("list", help="Muestra los pasos.")
     sub.add_parser(CMD_PLUGIN_VALIDATE, help="Valida plugins con agy/claude si están en PATH.")
+    p_eval = sub.add_parser(CMD_PLUGIN_EVAL, help="Ejecuta claude plugin eval --threshold si está disponible.")
+    p_eval.add_argument("--threshold", type=float, default=None, help="Umbral mínimo de evaluación.")
     p_act = sub.add_parser("actions", help="Plantillas opcionales de GitHub Actions.")
     p_act.add_argument("state", choices=("status", "on", "off"), nargs="?", default="status")
     return parser.parse_args(argv)
@@ -385,6 +461,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "run": _cmd_run,
         "list": _cmd_list,
         CMD_PLUGIN_VALIDATE: _cmd_plugin_validate,
+        CMD_PLUGIN_EVAL: _cmd_plugin_eval,
         "actions": _cmd_actions,
     }[args.command]
     return handler(args, root)
