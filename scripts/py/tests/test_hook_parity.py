@@ -116,3 +116,32 @@ def test_post_write_redacts_secrets_with_overwrite_result(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"result": "todo limpio"})))
     assert hook_post_write.main(["--format", "agy"]) == 0
     assert json.loads(capsys.readouterr().out) == {}
+
+
+def test_advanced_hooks_asymmetries_and_async_flags():
+    """#254: ConfigChange, async en efectos secundarios no bloqueantes y asimetrías declaradas."""
+    harnesses = json.loads((REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
+    agy_asym = harnesses["asymmetries"]["agy"]
+    for key in ("hooks.ConfigChange", "hooks.CwdChanged", "hooks.TeammateIdle", "hooks.TaskCompleted"):
+        assert key in agy_asym
+
+    ecc_hooks = json.loads((REPO_ROOT / "aecb-cc" / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    assert "ConfigChange" in parity.HOOK_ASYMMETRY_EVENTS
+    assert "ConfigChange" in ecc_hooks
+    assert any("hook_config_change.py" in h["command"] for h in ecc_hooks["ConfigChange"][0]["hooks"])
+
+    for event in ("SessionStart", "Stop", "Notification"):
+        for entry in ecc_hooks[event]:
+            for hook in entry["hooks"]:
+                cmd = hook["command"]
+                if any(s in cmd for s in ("self_improve.py", "aecb_notify.py", "live_status.py")):
+                    assert hook.get("async") is True, (event, cmd)
+                if any(s in cmd for s in ("session_gate.py", "backlog.py")):
+                    assert not hook.get("async"), (event, cmd)
+
+    tmpl_path = REPO_ROOT / "aecb-cc" / "hooks" / "optional-hooks.template.json"
+    tmpl = json.loads(tmpl_path.read_text(encoding="utf-8"))["hooks"]
+    assert {"CwdChanged", "TeammateIdle", "TaskCompleted"}.issubset(tmpl)
+    assert "cwd_changed" in tmpl["CwdChanged"][0]["hooks"][0]["command"]
+    assert "teammate_idle" in tmpl["TeammateIdle"][0]["hooks"][0]["command"]
+    assert "task_completed" in tmpl["TaskCompleted"][0]["hooks"][0]["command"]

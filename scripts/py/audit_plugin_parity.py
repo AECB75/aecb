@@ -333,7 +333,7 @@ def _check_paid_skills(repo_root: Path, discrepancies: List[str]) -> None:
 # Eventos de Claude Code sin equivalente en Antigravity (asimetría documentada en
 # MANUAL_aecb_claude_parity_and_migration.md): se cubren con Stop + TTL y con `claim`. Notification
 # (avisos de permiso) lo suple la status line del CLI de Antigravity (MANUAL_ui.md §4.1).
-HOOK_ASYMMETRY_EVENTS = frozenset({"PreCompact", "SessionEnd", "Notification"})
+HOOK_ASYMMETRY_EVENTS = frozenset({"PreCompact", "SessionEnd", "Notification", "ConfigChange"})
 # Scripts de hook exclusivos de Claude Code (asimetría documentada: Antigravity carga
 # rules/AGENTS.md de forma nativa; Claude Code inyecta un índice condensado en SessionStart).
 HOOK_ASYMMETRY_SCRIPTS: Dict[str, frozenset[str]] = {

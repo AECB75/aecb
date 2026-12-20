@@ -229,3 +229,49 @@ def test_corrupt_feature_list_and_cli_handoff(tmp_path: Path) -> None:
     assert sg.main(["handoff", "--repo", str(root), "--note", "Bearer tok_secret_123456"]) == 0
     text = (root / ".agents" / "progress.md").read_text(encoding="utf-8")
     assert "tok_secret_123456" not in text
+
+
+def test_team_events_exit_2_with_agent_teams_env_and_task_id(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = _git_repo(tmp_path)
+    fl_path = _seed_pending_feature(root)
+
+    # Modo manual sin Agent Teams y sin task_id coincidente -> warn (exit 0)
+    monkeypatch.delenv("AECB_WORKFLOW_MODE", raising=False)
+    monkeypatch.delenv(sg.ENV_AGENT_TEAMS, raising=False)
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"cwd": str(root), "teammate_name": "dev-1"})))
+    assert sg.main(["--hook", "--format", "claude", "--event", "teammate_idle"]) == 0
+    captured = capsys.readouterr()
+    assert "TEAMMATE-IDLE" in captured.err and "dev-1" in captured.err
+
+    # Con task_id pendiente en TaskCompleted -> exit 2 incluso en modo manual
+    payload_task = json.dumps({"cwd": str(root), "task_id": "F-01", "teammate_name": "dev-1"})
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_task))
+    assert sg.main(["--hook", "--format", "claude", "--event", "task_completed", "--json"]) == 2
+    captured_task = capsys.readouterr()
+    out_json = json.loads(captured_task.out)
+    assert out_json["decision"] == sg.DECISION_BLOCK
+    assert "TASK-COMPLETED" in captured_task.err and "task=F-01" in captured_task.err
+
+    # Con CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 en CLI -> exit 2
+    monkeypatch.setenv(sg.ENV_AGENT_TEAMS, "1")
+    assert sg.main(["--repo", str(root), "--event", "teammate_idle", "--json"]) == 2
+    captured_cli = capsys.readouterr()
+    assert json.loads(captured_cli.out)["decision"] == sg.DECISION_BLOCK
+    assert "F-01" in captured_cli.err
+
+    # Una vez verificado -> allow (exit 0)
+    assert fl.verify_feature(fl_path, "F-01", root).passed is True
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(payload_task))
+    assert sg.main(["--hook", "--format", "claude", "--event", "task_completed"]) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_team_events_corrupt_feature_list_exits_2(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = _git_repo(tmp_path)
+    fl_path = root / ".agents" / "feature_list.json"
+    fl_path.parent.mkdir(parents=True)
+    fl_path.write_text("{corrupt", encoding="utf-8")
+    monkeypatch.delenv(sg.ENV_AGENT_TEAMS, raising=False)
+    monkeypatch.setattr(sys, "stdin", __import__("io").StringIO(json.dumps({"cwd": str(root)})))
+    assert sg.main(["--hook", "--format", "claude", "--event", "task_completed"]) == 2
+    assert "TASK-COMPLETED" in capsys.readouterr().err

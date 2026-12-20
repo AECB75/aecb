@@ -128,7 +128,11 @@
       "quarantine_reader": "Subagente compartido agents/quarantine-reader.md en núcleo genérico (distribuido por aecb-sync) y secdev-quarantine-reader en aecb-secdev.",
       "atomic_bookmarks": "Motor compartido en scripts/py/bookmarks.py (invocado vía CLI aecb, drift_gc.py y backlog.py).",
       "programmatic_sdk_runner": "Adaptador opcional (soft-dependency) en scripts/py/agy_sdk_adapter.py y puente de los 10 hooks in-process en scripts/py/agy_sdk_hooks.py (google-antigravity).",
-      "admin_plugin_governance": "Las 6 claves admin de settings.json (allowManagedModsOnly, allowManagedHooksOnly, disableSideloadFlags, disableCommandPluginSources, pluginRedirects, prependPlugins) son específicas de Claude Code; la auditoría Python reside en scripts/py/mods_check.py (DOC-18) y aecb-cc/scripts/py/doctor_claude.py (DOC-13/DOC-18)."
+      "admin_plugin_governance": "Las 6 claves admin de settings.json (allowManagedModsOnly, allowManagedHooksOnly, disableSideloadFlags, disableCommandPluginSources, pluginRedirects, prependPlugins) son específicas de Claude Code; la auditoría Python reside en scripts/py/mods_check.py (DOC-18) y aecb-cc/scripts/py/doctor_claude.py (DOC-13/DOC-18).",
+      "hooks.ConfigChange": "Antigravity no expone el evento ConfigChange; en Claude Code registra cambios en .claude/settings* y skills/ vía scripts/py/hook_config_change.py con redacción de secretos en .agents/config-changes.jsonl.",
+      "hooks.CwdChanged": "Antigravity no expone el evento CwdChanged ni CLAUDE_ENV_FILE; plantilla opcional y helper seguro en scripts/py/hook_config_change.py --event cwd_changed.",
+      "hooks.TeammateIdle": "Antigravity no expone el evento TeammateIdle (Agent Teams de Claude Code); motor de gate en scripts/py/session_gate.py --event teammate_idle y plantilla opcional.",
+      "hooks.TaskCompleted": "Antigravity no expone el evento TaskCompleted (Agent Teams de Claude Code); motor de gate en scripts/py/session_gate.py --event task_completed y plantilla opcional."
     },
     "claude": {
       "programmatic_sdk_runner": "google-antigravity SDK (localharness) es específico del runtime Antigravity; aecb-cc usa hooks declarativos en aecb-cc/hooks/hooks.json y runners CLI stdlib."

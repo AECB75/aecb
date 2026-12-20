@@ -56,6 +56,11 @@ CONFIG_STOP_CHECK = "session.stop_check_cmd"
 ONE_LINE_MAX = 160
 MAX_STOP_CHECK_TIMEOUT_S = 4.0
 GATE_PREFIX = "[SESSION-GATE]"
+EVENT_STOP = "stop"
+EVENT_TEAMMATE_IDLE = "teammate_idle"
+EVENT_TASK_COMPLETED = "task_completed"
+EVENT_CHOICES = (EVENT_STOP, EVENT_TEAMMATE_IDLE, EVENT_TASK_COMPLETED)
+ENV_AGENT_TEAMS = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"
 VERIFY_HINT = "Ejecuta 'python scripts/py/feature_list.py verify'."
 TRUE_VALUES = frozenset({"1", "true", "yes", "si", "sí"})
 FALSE_VALUES = frozenset({"0", "false", "no"})
@@ -288,6 +293,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--no-progress", action="store_true")
     parser.add_argument("--note", default="")
+    parser.add_argument(
+        "--event",
+        choices=EVENT_CHOICES,
+        default=EVENT_STOP,
+        help="Evento de compuerta: stop, teammate_idle o task_completed.",
+    )
     return parser.parse_args(argv)
 
 
@@ -387,11 +398,67 @@ def _run_hook_claude(repo: Path, res: GateResult, payload: Mapping[str, Any]) ->
     return 0
 
 
+def _team_event_label(event: str, payload: Mapping[str, Any]) -> str:
+    tag = "TEAMMATE-IDLE" if event == EVENT_TEAMMATE_IDLE else "TASK-COMPLETED"
+    parts = [tag]
+    teammate = str(payload.get("teammate_name") or "").strip()
+    task_id = str(payload.get("task_id") or "").strip()
+    if teammate:
+        parts.append(f"teammate={teammate}")
+    if task_id:
+        parts.append(f"task={task_id}")
+    return f"[{' '.join(parts)}]"
+
+
+def evaluate_team_event(
+    root: Path,
+    event: str,
+    payload: Mapping[str, Any],
+    environ: Optional[Mapping[str, str]] = None,
+) -> GateResult:
+    """Evalúa TeammateIdle o TaskCompleted para Agent Teams sin modificar progress.md."""
+    env = os.environ if environ is None else environ
+    base = evaluate(root, write_handoff=False, environ=env)
+    if base.decision == DECISION_ALLOW:
+        return base
+    teams_on = str(env.get(ENV_AGENT_TEAMS, "")).strip().lower() in TRUE_VALUES
+    task_id = str(payload.get("task_id") or "").strip()
+    task_pending = bool(task_id and task_id in base.pending_ids)
+    # Bloquea siempre ante error/stop_check_cmd, task_id pendiente, modo estricto o Agent Teams activo.
+    has_non_pending_err = bool(base.reason) and not base.pending_ids
+    should_block = base.strict or teams_on or task_pending or has_non_pending_err
+    label = _team_event_label(event, payload)
+    clean_base = base.reason.removeprefix(GATE_PREFIX).strip()
+    reason = _one_line(f"{label} {clean_base}") if clean_base else label
+    return GateResult(
+        decision=DECISION_BLOCK if should_block else DECISION_WARN,
+        strict=should_block,
+        reason=reason,
+        pending_ids=base.pending_ids,
+        progress_path=None,
+    )
+
+
+def _run_team_event(args: argparse.Namespace, repo: Path, payload: Mapping[str, Any]) -> int:
+    res = evaluate_team_event(repo, args.event, payload)
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False))
+    if res.decision == DECISION_BLOCK:
+        if res.reason:
+            print(res.reason, file=sys.stderr)
+        return 2
+    if res.decision == DECISION_WARN and res.reason:
+        print(res.reason, file=sys.stderr)
+    return 0
+
+
 def _run_hook(args: argparse.Namespace) -> int:
     payload = _read_hook_stdin()
+    repo = (args.repo or (Path(str(payload["cwd"])) if payload.get("cwd") else Path.cwd())).resolve()
+    if args.event in (EVENT_TEAMMATE_IDLE, EVENT_TASK_COMPLETED):
+        return _run_team_event(args, repo, payload)
     if args.format == FMT_AGY and _agy_is_terminal_stop(payload):
         return 0
-    repo = (args.repo or (Path(str(payload["cwd"])) if payload.get("cwd") else Path.cwd())).resolve()
     res = evaluate(repo, write_handoff=not args.no_progress, extra_note=args.note)
     if args.format == FMT_CLAUDE:
         return _run_hook_claude(repo, res, payload)
@@ -403,6 +470,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.hook:
         return _run_hook(args)
     repo = (args.repo or Path.cwd()).resolve()
+    if args.event in (EVENT_TEAMMATE_IDLE, EVENT_TASK_COMPLETED):
+        return _run_team_event(args, repo, {})
     if args.action == "handoff":
         try:
             loaded = fl.load(fl.resolve_path(repo))
