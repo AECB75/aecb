@@ -184,11 +184,12 @@ def test_stop_needs_long_turn(tmp_path: Path) -> None:
     assert nt.should_notify("notification", {"message": "permiso"}, cfg, {}, "linux")
 
 
-def test_commands_keep_text_out_of_code() -> None:
+def test_commands_keep_text_out_of_code(capsys: pytest.CaptureFixture[str]) -> None:
     evil = "\"; rm -rf / #'$(x)"
     which = lambda name: f"/usr/bin/{name}"  # noqa: E731
-    argv, env = nt.build_command("aecb", evil, "win32", which)
-    assert evil not in " ".join(argv) and env["AECB_NOTIFY_BODY"] == evil
+    assert nt.build_command("aecb", evil, "win32", which) is None
+    assert nt.notify_windows("aecb", "hola") is True
+    assert "[aecb] hola" in capsys.readouterr().err
     argv, env = nt.build_command("aecb", evil, "darwin", which)
     assert argv[-1] == evil and evil not in " ".join(argv[:-1]) and env == {}
     argv, _env = nt.build_command("aecb", evil, "linux", which)

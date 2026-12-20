@@ -1,4 +1,4 @@
-"""Tests de gobernanza y validación de mods TypeScript (CA-08, CA-09)."""
+"""Tests de gobernanza admin de mods (DOC-18) tras retirada de aecb-cc/packs/mods/ (P-01)."""
 
 from __future__ import annotations
 
@@ -20,34 +20,15 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 MODS_PACK = REPO_ROOT / "aecb-cc" / "packs" / "mods"
 
 
-def test_mods_pack_structure_and_marketplace():
-    required = [
-        MODS_PACK / ".claude-plugin" / "plugin.json",
-        MODS_PACK / "hooks" / "hooks.json",
-        MODS_PACK / "hooks" / "types.d.ts",
-        MODS_PACK / "hooks" / "register.ts",
-        MODS_PACK / "hooks" / "register.test.ts",
-        MODS_PACK / "tsconfig.json",
-        MODS_PACK / "package.json",
-        MODS_PACK / "README.md",
-    ]
-    for path in required:
-        assert path.is_file(), f"Falta {path}"
-
-    hooks = json.loads((MODS_PACK / "hooks" / "hooks.json").read_text(encoding="utf-8"))
-    assert hooks.get("modules") == ["./hooks/register.ts"]
-
-    plugin = json.loads((MODS_PACK / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
-    assert plugin.get("name") == "aecb-mods"
-
+def test_mods_pack_retired_from_repo_and_marketplace():
+    assert not MODS_PACK.exists(), "aecb-cc/packs/mods debe estar retirado (P-01)."
     market = json.loads((REPO_ROOT / "aecb-cc" / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     sources = {p.get("source") for p in market.get("plugins", []) if isinstance(p, dict)}
-    assert "./packs/mods" in sources
+    assert "./packs/mods" not in sources
 
 
-def test_real_mods_register_passes_static_audit():
-    findings = mods_check.audit_mods(REPO_ROOT)
-    assert findings == [], f"Hallazgos inesperados: {findings}"
+def test_real_repo_has_no_mod_findings():
+    assert mods_check.audit_mods(REPO_ROOT) == []
 
 
 def test_static_audit_catches_violations(tmp_path: Path):
@@ -84,20 +65,17 @@ def test_harness_audit_integrates_mods_check(tmp_path: Path):
     assert any(item["check"] == "mod_missing_fail_closed_catch" for item in report["findings"])
 
 
-def test_mods_check_clean_skip_without_tools():
+def test_mods_check_clean_skip_without_pack():
     with mock.patch("mods_check.shutil.which", return_value=None):
         result = mods_check.run_mods_checks(REPO_ROOT)
     assert result["status"] == "SKIP"
-    with mock.patch("mods_check.shutil.which", return_value=None):
-        code = mods_check.main(["--repo", str(REPO_ROOT)])
-    assert code == 0
+    assert mods_check.main(["--repo", str(REPO_ROOT)]) == 0
 
 
-def test_ci_local_includes_mods_step_and_skips_cleanly():
-    steps = ci_local.default_steps(REPO_ROOT)
-    names = [s.name for s in steps]
-    assert "mods" in names
-    assert ci_local._is_skip_output("[mods] SKIP: Herramientas opcionales ausentes.")
+def test_ci_local_replaces_mods_with_language_purity():
+    names = [s.name for s in ci_local.default_steps(REPO_ROOT)]
+    assert "mods" not in names
+    assert "language_purity" in names
 
 
 def test_doctor_mods_notes_warns_without_allow_managed(tmp_path: Path):
@@ -117,7 +95,7 @@ def test_doctor_mods_notes_warns_without_allow_managed(tmp_path: Path):
     assert warnings_ok == []
 
 
-def test_sync_harness_preserves_mods_in_marketplace():
+def test_sync_harness_drops_retired_mods_from_marketplace():
     market = {
         "name": "aecb",
         "plugins": [
@@ -130,6 +108,6 @@ def test_sync_harness_preserves_mods_in_marketplace():
     out = sync_harness.marketplace_with_packs(market, core, ["python"], "aecb-")
     sources = [p["source"] for p in out["plugins"]]
     assert "./" in sources
-    assert "./packs/mods" in sources
     assert "./packs/python" in sources
+    assert "./packs/mods" not in sources
     assert "./packs/old" not in sources

@@ -61,13 +61,13 @@ Sigue las secciones de abajo en orden: When to Use, Quality Gate Thresholds (`A`
 ### 1. Run Multi-Language Static Audit (Windows 11 `pwsh`)
 
 ```powershell
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 sonar-audit
+python3 <PLUGIN>/scripts/py/aecb.py sonar-audit
 ```
 
 ### 2. Run Multi-Language Static Audit (Debian 12 / WSL2 `bash`)
 
 ```bash
-<PLUGIN>/scripts/sh/aecb.sh sonar-audit
+<PLUGIN>/python3 scripts/py/aecb.py sonar-audit
 ```
 
 ### 3. Fix & Re-Verify

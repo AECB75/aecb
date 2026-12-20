@@ -35,11 +35,11 @@ tras el merge ([`MANUAL_agent_worktrees.md`](MANUAL_agent_worktrees.md)).
 ### 2.2. Instalar los git hooks del repositorio (`DOC-14`)
 
 ```powershell
-pwsh -NoProfile -File scripts/ps1/install-git-hooks.ps1
+python3 scripts/py/install_git_hooks.py
 ```
 
 ```bash
-sh scripts/sh/install-git-hooks.sh
+python3 scripts/py/install_git_hooks.py
 ```
 
 Copian `scripts/py/hooks/{pre-commit,commit-msg,pre-push}` a `.git/hooks/`. El doctor da `DOC-14`

@@ -24,12 +24,12 @@
         {
           "type": "pattern_present",
           "path": "scripts/py/hook_post_write.py",
-          "pattern": "def resolve_linter_cmd("
+          "pattern": "import markdown_lint"
         },
         {
           "type": "pattern_present",
           "path": "scripts/py/tests/test_sync_harness.py",
-          "pattern": "test_post_write_resolve_linter_cmd_fallbacks"
+          "pattern": "test_post_write_lint_formats_in_process"
         }
       ]
     }

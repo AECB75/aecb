@@ -13,9 +13,9 @@ activas: el presupuesto es 0 $ ([`MANUAL_ci_local.md`](04-operations/runbooks/MA
 
 | Paso de `ci_local.py` | Qué comprueba | Estado |
 | :--- | :--- | :---: |
-| `markdownlint` | `.markdownlint.json` en todo el repo (con fallback `npx`) | ✅ |
+| `markdownlint` | `.markdownlint.json` en todo el repo (`scripts/py/markdown_lint.py` stdlib) | ✅ |
 | `pytest` | Suites unitarias (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/`, `skills/skill-comply/tests/`) | ✅ |
-| `workspace_audit` | Presupuesto de reglas (`<= 24 KB`), `docs-map.json`, descripciones ≤ 200 caracteres, esqueleto de workflows, `REVIEW.md`, `consumer_refs` | ✅ |
+| `workspace_audit` | Presupuesto de reglas (`<= 24 KB`), `docs-map.json`, descripciones ≤ 200 caracteres, esqueleto de workflows, `REVIEW.md`, `consumer_refs`, `language_purity` | ✅ |
 | `sonar` | Reglas locales tipo SonarQube (`S104`, `S107`, `S108`, `S1192`, `S3776`...) | ✅ |
 | `security` | Secretos e inyecciones de comandos | ✅ |
 | `supply_chain` | Auditoría de cadena de suministro y lockfiles (`supply_chain_audit.py`) | ✅ |
@@ -25,7 +25,7 @@ activas: el presupuesto es 0 $ ([`MANUAL_ci_local.md`](04-operations/runbooks/MA
 | `e2e` | Suite E2E declarada en `ci.e2e_cmd` (opcional) | ✅ |
 | `mutation` | Compuerta de mutación (`mutation_gate.py`, opcional) | ✅ |
 | `templates` | Documentos generados desde la plantilla base y contratos `REVIEW.md` por módulo (`doc_templates.py check`) | ✅ |
-| `mods` | Gobernanza estática y validación opcional de `aecb-mods` (`mods_check.py`, `SKIP` limpio sin `tsc`/`claude >= v2.1.287`) | ✅ |
+| `language_purity` | Pureza 100 % Python sin `.ps1`/`.sh`/`.bat`/`.cmd`/`.js`/`.mjs`/`.cjs`/`.ts` ni hooks no-Python (`language_purity.py`) | ✅ |
 | `mirror` | `aecb-cc` sin deriva respecto a la raíz (`sync_harness.py --check`) | ✅ |
 | `parity` | Paridad `aecb-agy` ↔ `aecb-cc` y addons (`audit_plugin_parity.py`) | ✅ |
 

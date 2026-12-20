@@ -28,14 +28,14 @@ cubrir todos sus IDs: si falta o sobra alguno, el doctor no arranca y
 ## 2. Uso
 
 ```powershell
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor                    # harness actual, informe legible
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness claude   # un harness concreto
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness all --json
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --fix              # arreglos con confirmación
+python3 scripts/py/aecb.py aecb-doctor                    # harness actual, informe legible
+python3 scripts/py/aecb.py aecb-doctor --harness claude   # un harness concreto
+python3 scripts/py/aecb.py aecb-doctor --harness all --json
+python3 scripts/py/aecb.py aecb-doctor --fix              # arreglos con confirmación
 ```
 
 ```bash
-scripts/sh/aecb.sh aecb-doctor [--harness agy|claude|all] [--json] [--fix] [--yes] [--strict] [--only DOC-05,DOC-09]
+python3 scripts/py/aecb.py aecb-doctor [--harness agy|claude|all] [--json] [--fix] [--yes] [--strict] [--only DOC-05,DOC-09]
 ```
 
 Dentro de Claude Code basta con `/aecb-doctor` (o `/aecb-doctor --fix`).
@@ -69,7 +69,7 @@ Dentro de Claude Code basta con `/aecb-doctor` (o `/aecb-doctor --fix`).
 | `DOC-07` | Deriva frente al repo | Contenido instalado frente al repo | Copia en caché frente a `aecb-cc/` |
 | `DOC-08` | Puntos de entrada | Skill `aecb-doctor` instalada | Comandos con `description`, sin colisiones con otros plugins |
 | `DOC-09` | Destinos de los hooks | Intérpretes y scripts de `hooks.json` | Destinos `${CLAUDE_PLUGIN_ROOT}/...` |
-| `DOC-10` | Intérpretes | Python ≥ 3.10 y `pwsh` ≥ 7 | `bash` y un Python real ≥ 3.10 (no el alias de la Store) |
+| `DOC-10` | Intérpretes | Python ≥ 3.12 (sin `pwsh`) | `bash` y un Python real ≥ 3.12 (no el alias de la Store) |
 | `DOC-11` | Smoke test de hooks | `aecb hook-safety` con entrada sintética | Los tres hooks Python con stdin sintético |
 | `DOC-12` | Datos y legado | `.data` escribible, sin plugins `ecc` ni huérfanos | Directorio de datos escribible, sin plugins `ecc` |
 | `DOC-13` | Proyecto | `.agents/` del proyecto | `CLAUDE.md` / `.claude/` frente a `project-template/` |
@@ -92,8 +92,8 @@ Cada check tiene un límite de 5 s (`--timeout`). `DOC-14` recorre el repo enter
 
 Los instaladores lo escriben con [`install_manifest.py`](../../../scripts/py/install_manifest.py):
 
-- `aecb-sync.ps1` / `aecb-sync.sh` en `~/.gemini/config/plugins/aecb-agy` (fase instalada).
-- `install.ps1 -Target claude` / `install.sh claude` en `claude/` antes de `claude plugin install`, para que viaje a la caché (ignorado por Git).
+- `scripts/py/aecb_sync.py` en `~/.gemini/config/plugins/aecb-agy` (fase instalada).
+- `python3 install.py aecb-cc` en `claude/` antes de `claude plugin install`, para que viaje a la caché (ignorado por Git).
 
 Campos: `harness`, `profile`, `version`, `commit`, `installed_at`, `source_repo`, `schema` (2), `files`
 (perfil → {ruta: sha256} de cada fichero instalado) y `orphans` (ficheros que el perfil ya no trae y se
@@ -110,10 +110,10 @@ instalación. Un manifiesto de esquema 1 (sin `files`) se sigue leyendo.
 `aecb-sync` prepara la copia nueva en un temporal y `install_manifest.py apply` la lleva al destino:
 
 ```text
-bash scripts/sh/aecb-sync.sh generic                 # copia y anota hashes; conserva huérfanos
-bash scripts/sh/aecb-sync.sh generic --hard          # además borra lo que el perfil ya no trae
-bash scripts/sh/aecb-sync.sh generic --hard --dry-run
-pwsh -File scripts/ps1/aecb-sync.ps1 -Phase generic -Hard [-Force] [-DryRun]
+python3 scripts/py/aecb_sync.py --phase generic      # copia y anota hashes; conserva huérfanos
+python3 scripts/py/aecb_sync.py --phase generic --hard  # además borra lo que el perfil ya no trae
+python3 scripts/py/aecb_sync.py --phase generic --hard --dry-run
+python3 scripts/py/aecb_sync.py --phase generic --hard [--force] [--dry-run]
 ```
 
 - Solo toca los ficheros de la lista. `.data/` y lo propio del proyecto no se tocan nunca.
@@ -127,7 +127,7 @@ El doctor usa `source_repo` para encontrar el repo de origen y comparar versione
 
 ## 6. Avisos Conocidos
 
-- **`DOC-09` en Antigravity**: el `hooks.json` raíz llama a `scripts/ps1/*.ps1` y `scripts/py/self_improve.py` con rutas
+- **`DOC-09` en Antigravity**: el `hooks.json` de `aecb-agy/` llama a `scripts/py/*.py` con rutas
   relativas, que no se copian al plugin global. Solo funcionan en workspaces que contengan esos scripts. Se marca WARN
   porque no es un requisito que funcionen fuera del repo.
 - **`antigravity/skills/aecb-doctor`** no se espeja en claude (`MIRROR_EXCLUDED` en `sync_harness.py`): por eso la raíz tiene una
@@ -149,7 +149,7 @@ lee un `2` de un hook `PreToolUse` como «bloquear». Por eso la sesión no pued
 
 ```powershell
 claude plugin uninstall claude@aecb
-pwsh -NoProfile -File install.ps1 -Target claude      # o: sh install.sh claude
+python3 install.py aecb-cc
 ```
 
 `claude plugin update` no basta: no refresca la caché de un plugin de marketplace local. Después, abre una sesión

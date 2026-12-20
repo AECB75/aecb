@@ -234,7 +234,7 @@ def test_interpreters(tmp_path: Path, claude_home: Path, monkeypatch):
     assert _run(ctx, "DOC-10").status == core.STATUS_FAIL
     assert _run(ctx, "DOC-11").status == core.STATUS_SKIP
     monkeypatch.setattr(core, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(core, "interpreter_version", lambda binary, flag="--version": (3, 9, 0))
+    monkeypatch.setattr(core, "interpreter_version", lambda binary, flag="--version": (3, 11, 9))
     assert _run(ctx, "DOC-10").status == core.STATUS_FAIL
     monkeypatch.setattr(core, "interpreter_version", lambda binary, flag="--version": (3, 12, 0))
     assert _run(ctx, "DOC-10").status == core.STATUS_PASS

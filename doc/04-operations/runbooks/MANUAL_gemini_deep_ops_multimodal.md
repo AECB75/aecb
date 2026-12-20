@@ -33,7 +33,7 @@ flowchart LR
 ### Ejemplo de Diagnóstico de Crash Dump
 
 ```powershell
-pwsh -File scripts/ps1/aecb.ps1 gemini-deep-ops analyze-log --file /var/log/cluster/service.log
+python3 scripts/py/aecb.py gemini-deep-ops analyze-log --file /var/log/cluster/service.log
 ```
 
 Salida estructurada:
@@ -55,5 +55,5 @@ Recomendaciones SRE:
 Al ejecutar `aecb generate-postmortem` en cualquier rama `fix/*`, la sección diagnóstica de `gemini-deep-ops` puede insertarse automáticamente mediante:
 
 ```powershell
-pwsh -File scripts/ps1/aecb.ps1 gemini-deep-ops postmortem --issue fix/cluster/oom-timeout --file path/to/crash.log >> doc/post-mortem/PM_fix_cluster_oom_timeout.md
+python3 scripts/py/aecb.py gemini-deep-ops postmortem --issue fix/cluster/oom-timeout --file path/to/crash.log >> doc/post-mortem/PM_fix_cluster_oom_timeout.md
 ```

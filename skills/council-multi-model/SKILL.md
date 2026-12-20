@@ -101,7 +101,7 @@ contains this `SKILL.md`, then pipe the packet over stdin:
 
 ```bash
 SKILL_DIR="<native-skill-dir>"
-node "$SKILL_DIR/scripts/review-with-codex.js" \
+python3 "$SKILL_DIR/scripts/review_with_codex.py" \
   --consent-to-openai \
   --host-provider anthropic < "$PROMPT_FILE"
 ```
@@ -126,8 +126,7 @@ places an outside-directory sentinel beside the review sandbox and proves a
 real Codex invocation cannot read it:
 
 ```bash
-AECB_CODEX_ISOLATION_INTEGRATION=1 \
-  node tests/scripts/council-multi-model.test.js
+pytest scripts/py/tests/test_skill_scripts_py.py -k codex
 ```
 
 If the CLI is missing, its tool-less feature set cannot be verified,

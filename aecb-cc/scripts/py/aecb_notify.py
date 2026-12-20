@@ -18,22 +18,22 @@ cuando ``tool_confirmation_pending`` se enciende. Sin ella, ``Stop`` avisa siemp
   (se mide desde el último mensaje del usuario en el transcript; si no hay
   transcript, avisa).
 
-Backends: Windows ``powershell.exe`` (toast WinRT), macOS ``osascript``, Linux
-``notify-send``. El título y el texto van como variables de entorno o
-argumentos, nunca dentro del código del script. Sin backend sale con 0.
-El proceso del aviso se lanza sin esperar: el hook vuelve al momento.
+Backends: Windows ``ctypes`` (Win32 ``MessageBoxW`` / fallback stdlib stderr),
+macOS ``osascript``, Linux ``notify-send``. El título y el texto van como
+argumentos, nunca dentro del código de ningún intérprete. Sin backend sale con 0.
+El aviso se lanza sin esperar: el hook vuelve al momento.
 
 Uso::
 
     python aecb_notify.py --event stop|notification [--dry-run]
 
-Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
+Solo stdlib. Se espeja en aecb-cc/scripts/py/ mediante sync_harness.py.
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
+import ctypes
 from datetime import datetime, timezone
 import json
 import os
@@ -43,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _HERE = Path(__file__).resolve().parent
@@ -65,22 +66,6 @@ AGY_STATE_PREFIX = "antigravity-turn-"
 AGY_ID_RE = re.compile(r"[^A-Za-z0-9_.-]")
 AGY_CONFIRM_TEXT = "Antigravity espera tu confirmación."
 REMOTE_VARS = ("CI", "CLAUDE_CODE_REMOTE", "GITHUB_ACTIONS")
-
-# Toast WinRT de Windows PowerShell 5.1 (está en todo Windows 10/11). Lee el texto
-# de variables de entorno y lo escapa como XML: nada del usuario entra en el código.
-# Va como -EncodedCommand (UTF-16LE en base64) para no depender del entrecomillado.
-PS_TOAST = (
-    "$ErrorActionPreference='SilentlyContinue';"
-    "[void][Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime];"
-    "[void][Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime];"
-    "$t=[Security.SecurityElement]::Escape($env:AECB_NOTIFY_TITLE);"
-    "$b=[Security.SecurityElement]::Escape($env:AECB_NOTIFY_BODY);"
-    "$x=New-Object Windows.Data.Xml.Dom.XmlDocument;"
-    "$x.LoadXml(\"<toast><visual><binding template='ToastGeneric'><text>$t</text><text>$b</text></binding></visual></toast>\");"
-    "$id='{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';"
-    "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id)"
-    ".Show([Windows.UI.Notifications.ToastNotification]::new($x))"
-)
 OSA_SCRIPT = ("-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run")
 
 
@@ -227,15 +212,28 @@ def should_notify(event: str, data: Mapping[str, Any], cfg: aecb_config.Config,
     return elapsed is None or elapsed >= min_s
 
 
+def notify_windows(title: str, body: str) -> bool:
+    """Aviso nativo Windows vía ctypes (MessageBoxW); fallback seguro a stderr."""
+    windll = getattr(ctypes, "windll", None)
+    user32 = getattr(windll, "user32", None) if windll is not None else None
+    if user32 is not None and hasattr(user32, "MessageBoxW"):
+        flags = 0x00000040 | 0x00040000  # MB_ICONINFORMATION | MB_TOPMOST
+        threading.Thread(
+            target=lambda: user32.MessageBoxW(0, body, title, flags),
+            daemon=True,
+        ).start()
+        return True
+    try:
+        sys.stderr.write(f"[{title}] {body}\n")
+    except OSError:
+        return False
+    return True
+
+
 def build_command(title: str, body: str, platform: str,
                   which: Any = shutil.which) -> Optional[Tuple[List[str], Dict[str, str]]]:
-    """(argv, variables extra) del backend del SO, o None si no hay ninguno."""
+    """(argv, variables extra) del backend del SO, o None si usa ctypes/no hay backend."""
     if platform.startswith("win"):
-        exe = which("powershell.exe") or which("powershell")
-        if exe:
-            encoded = base64.b64encode(PS_TOAST.encode("utf-16-le")).decode("ascii")
-            return [exe, "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded], {
-                "AECB_NOTIFY_TITLE": title, "AECB_NOTIFY_BODY": body}
         return None
     if platform == "darwin":
         exe = which("osascript")
@@ -264,6 +262,11 @@ def deliver(event: str, data: Mapping[str, Any], dry_run: bool = False) -> bool:
     if not should_notify(event, data, cfg, os.environ, sys.platform):
         return False
     title, body = message_for(event, data)
+    if sys.platform.startswith("win"):
+        if dry_run:
+            print(json.dumps({"backend": "ctypes", "title": title, "body": body}, ensure_ascii=False))
+            return True
+        return notify_windows(title, body)
     found = build_command(title, body, sys.platform)
     if found is None:
         return False

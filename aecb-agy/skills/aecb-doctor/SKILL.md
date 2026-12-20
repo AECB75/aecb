@@ -12,7 +12,7 @@ Diagnóstico de la instalación de `aecb` en Google Antigravity / Gemini.
 ## Cuándo usarlo
 
 - El usuario pide `/aecb-doctor`, "diagnostica aecb", "¿está bien instalado aecb?" o "revisa el plugin".
-- Después de instalar o actualizar `aecb` (`install.ps1 -Target agy`, `aecb-sync`).
+- Después de instalar o actualizar `aecb` (`python3 install.py aecb-agy`, `aecb_sync.py`).
 - Cuando un hook, una skill o las reglas Tier 1 no se comportan como se espera.
 
 ## Uso
@@ -31,13 +31,13 @@ Si no hay manifiesto (instalación anterior a esta versión), ejecútalo desde e
 repo aecb o con el wrapper:
 
 ```powershell
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 aecb-doctor          # informe legible
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 aecb-doctor --json    # JSON
-pwsh -NoProfile -File <PLUGIN>/scripts/ps1/aecb.ps1 aecb-doctor --fix     # arreglos con confirmación
+python3 <PLUGIN>/scripts/py/aecb.py aecb-doctor          # informe legible
+python3 <PLUGIN>/scripts/py/aecb.py aecb-doctor --json    # JSON
+python3 <PLUGIN>/scripts/py/aecb.py aecb-doctor --fix     # arreglos con confirmación
 ```
 
 ```bash
-<PLUGIN>/scripts/sh/aecb.sh aecb-doctor [--json] [--fix] [--only DOC-05,DOC-09]
+<PLUGIN>/python3 scripts/py/aecb.py aecb-doctor [--json] [--fix] [--only DOC-05,DOC-09]
 ```
 
 ## Qué hacer

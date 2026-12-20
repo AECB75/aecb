@@ -17,7 +17,7 @@ principal es solo del usuario:
 | `<padre>/<repo>-antigravity` | Antigravity (`agy`) |
 | `<padre>/<repo>-claude` | Claude Code (`claude`) |
 
-Script: `<PLUGIN>/scripts/py/agent_worktree.py` (+ `<PLUGIN>/scripts/ps1/aecb.ps1 agent-worktree`, `<PLUGIN>/scripts/sh/aecb.sh agent-worktree`).
+Script: `<PLUGIN>/scripts/py/agent_worktree.py` (+ `python3 <PLUGIN>/scripts/py/aecb.py agent-worktree`, `<PLUGIN>/python3 scripts/py/aecb.py agent-worktree`).
 
 ## Cuándo usarlo
 

@@ -131,6 +131,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "markdown_lint.py",
     "install_git_hooks.py",
     "git_flow_helper.py",
+    "language_purity.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.
@@ -321,14 +322,7 @@ def marketplace_with_packs(market: Dict[str, object], core: Dict[str, object], p
                            prefix: str = PACK_PREFIX) -> Dict[str, object]:
     """Conserva (o reconstruye) la entrada del núcleo (source './') y regenera los packs sin campos inválidos."""
     entries = market.get("plugins", [])
-    generated_sources = {f"./{DIR_PACKS}/{pack}" for pack in packs}
-    plugins = [
-        p for p in entries
-        if isinstance(p, dict) and (
-            str(p.get("source", "")) == "./"
-            or (str(p.get("source", "")) == "./packs/mods" and str(p.get("source", "")) not in generated_sources)
-        )
-    ]
+    plugins = [p for p in entries if isinstance(p, dict) and str(p.get("source", "")) == "./"]
     if not plugins and core.get("name"):
         root_entry: Dict[str, object] = {
             "name": core["name"],

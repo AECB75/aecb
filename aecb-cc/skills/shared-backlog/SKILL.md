@@ -35,7 +35,7 @@ python "<source_repo>/scripts/py/backlog.py" list --brief --agent agy
 ```
 
 Dentro del repo aecb puedes usar `python <PLUGIN>/scripts/py/backlog.py` o los wrappers
-`<PLUGIN>/scripts/ps1/aecb.ps1 backlog` / `<PLUGIN>/scripts/sh/aecb.sh backlog`. Exporta `AECB_AGENT=agy`
+`python3 <PLUGIN>/scripts/py/aecb.py backlog` / `<PLUGIN>/python3 scripts/py/aecb.py backlog`. Exporta `AECB_AGENT=agy`
 (o pasa `--agent agy`) en cada orden que lo pida.
 
 | Acción | Orden |

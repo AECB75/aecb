@@ -94,7 +94,7 @@ flowchart LR
 | **Raíz** | [`rules/AGENTS.md`](rules/AGENTS.md), perfil `generic` (15 skills y 12 subagentes), catálogo Tier 2 y motores Python `$0` en `scripts/py/` (`DOC-18` incluido). | No se instala por sí sola; gobierna la construcción y auditoría. |
 | **[`aecb-agy`](aecb-agy/)** | Adaptador de Antigravity: [`plugin.json`](aecb-agy/plugin.json), [`hooks.json`](aecb-agy/hooks.json) (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`) y skills propias (`aecb-doctor`, `aecb-ui`). | `aecb-sync` compone adaptador + raíz en `~/.gemini/config/plugins/aecb-agy`. |
 | **[`aecb-cc`](aecb-cc/README.md)** | Adaptador de Claude Code (`.claude-plugin/`, `hooks/`, `commands/`, [`project-template/`](aecb-cc/project-template/CLAUDE.md)) y espejo generado ([`sync_harness.py`](scripts/py/sync_harness.py)). | Marketplace `aecb`; 7 packs de stack `aecb-<perfil>` (`ADR-0009`). |
-| **[`aecb-llm`](aecb-llm/)** | Addon opcional de conector LLM y proxy MCP: servidor único [`aecb_llm_mcp.py`](aecb-llm/scripts/py/aecb_llm_mcp.py) (`aecb-llm`), conector HTTP remoto y telemetría. | Opcional (`install.sh aecb-llm` / `install.ps1 -Target aecb-llm`); los cores funcionan sin él. |
+| **[`aecb-llm`](aecb-llm/)** | Addon opcional de conector LLM y proxy MCP: servidor único [`aecb_llm_mcp.py`](aecb-llm/scripts/py/aecb_llm_mcp.py) (`aecb-llm`), conector HTTP remoto y telemetría. | Opcional (`python install.py aecb-llm`); los cores funcionan sin él. |
 | **[`aecb-secdev`](aecb-secdev/)** *([manual](doc/04-operations/runbooks/MANUAL_aecb_secdev.md))* | Addon opcional de desarrollo seguro E2E (`6` skills, `3` subagentes de solo lectura, `3` comandos `/secdev-*`, `6` módulos stdlib `$0`, `5` plantillas). | Opcional y autónomo incluso sin core instalado; integra `DOC-18` cuando el núcleo está presente. |
 
 Descripciones de skills (`<= 140c`) y agentes (`<= 120c`) comprobadas en CI ([`MANUAL_scripts_and_token_optimization.md`](doc/04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)).
@@ -178,7 +178,7 @@ sequenceDiagram
 
 ```bash
 # Instalar addon y registrar MCP en Antigravity (+ Claude Code si está disponible)
-./install.sh aecb-llm                  # Linux/macOS (Windows: .\install.ps1 -Target aecb-llm)
+python3 install.py aecb-llm
 
 # Configurar endpoint /v1 y modelos de rol en <AECB_ENV_DIR>/aecb/env.json
 python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py setup --url http://127.0.0.1:11434/v1 --tool <modelo>
@@ -210,55 +210,41 @@ flowchart LR
 
 ---
 
-## 6. Instalación y Sincronización (`install.ps1` / `install.sh`)
+## 6. Instalación y Sincronización (`install.py` / `aecb_sync.py`)
 
-### Windows 11 (PowerShell 7+)
+El motor es **100 % Python 3.12+ stdlib pura** y funciona igual en Windows, Linux/WSL y macOS:
 
-```powershell
-# 1. Instalar / actualizar el plugin global aecb en Google Antigravity (Tier 1 recomendado)
-pwsh -NoProfile -File install.ps1 -Target aecb-agy -Profile minimal
+```bash
+# 1. Instalar / actualizar el plugin global aecb-agy en Google Antigravity (Tier 1 recomendado)
+python3 install.py aecb-agy --profile minimal
 
 # 2. Instalar el catálogo completo de skills en Antigravity
-pwsh -NoProfile -File install.ps1 -Target aecb-agy -Profile full
+python3 install.py aecb-agy --profile full
 
 # 3. Sincronizar e instalar la distribución hermana aecb-cc como plugin de Claude Code
-#    (-Destination opcional: copia además la plantilla CLAUDE.md + .claude/ al proyecto)
-pwsh -NoProfile -File install.ps1 -Target aecb-cc -Destination C:\Ruta\A\MiProyecto
+#    (--destination opcional: copia además la plantilla CLAUDE.md + .claude/ al proyecto)
+python3 install.py aecb-cc --destination /ruta/a/mi-proyecto
 
 # 4. Instalar en un repo consumidor los perfiles de stack que declara en .governance/aecb-profiles.json
 #    (network-infra, java-spring, angular, go, python; ADR-0004)
-pwsh -NoProfile -File scripts/ps1/aecb-sync.ps1 -Repo C:\Ruta\A\MiRepo
-#    Sin declaración: -Auto instala los perfiles que detecta por sus ficheros (stack_detect.py)
-pwsh -NoProfile -File scripts/ps1/aecb-sync.ps1 -Repo C:\Ruta\A\MiRepo -Auto
-```
-
-### Linux / WSL / macOS (POSIX LF `\n`)
-
-```bash
-# 1. Instalar plugin global aecb (Tier 1)
-./install.sh aecb-agy
-
-# 2. Sincronizar e instalar aecb-cc (Claude Code); el destino opcional recibe la plantilla de proyecto
-./install.sh aecb-cc /ruta/a/mi-proyecto
-
-# 3. Instalar en un repo consumidor sus perfiles de stack (ADR-0004)
-bash scripts/sh/aecb-sync.sh --repo /ruta/a/mi-repo
-bash scripts/sh/aecb-sync.sh --repo /ruta/a/mi-repo --auto   # sin declaración: perfiles detectados
+python3 scripts/py/aecb_sync.py --repo /ruta/a/mi-repo
+#    Sin declaración: --auto instala los perfiles que detecta por sus ficheros (stack_detect.py)
+python3 scripts/py/aecb_sync.py --repo /ruta/a/mi-repo --auto
 ```
 
 ---
 
-## 7. Estructura Consolidada de Scripts (`scripts/{py,ps1,sh}/tests/`)
+## 7. Estructura Consolidada de Scripts (`scripts/py/tests/`)
 
-Toda la automatización del ecosistema reside en tres motores multi-runtime con suites `pytest` dedicadas (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/` y `scripts/sh/tests/`) y **paridad manual 1-a-1** (cualquier flujo es ejecutable desde terminal sin depender del plugin):
+Toda la automatización del ecosistema reside en Python 3.12+ stdlib pura (`scripts/py/tests/`, `aecb-llm/scripts/py/tests/`, `aecb-secdev/scripts/py/tests/` y `skills/skill-comply/tests/`), vigilada por `scripts/py/language_purity.py`, y con **paridad manual 1-a-1** (cualquier flujo es ejecutable desde terminal sin depender del plugin):
 
-- **[`scripts/py/`](scripts/py/)**: Motores Python 3 stdlib pura (`ci_local.py`, `docs_map.py`, `new_lifecycle_task.py`, `self_improve.py`, `instinct_manager.py`, `workspace_audit.py`, `sonar_audit.py`, `security_audit.py`, `audit_plugin_parity.py`, `map_docs.py`, `archive_todo.py`, `sync_ideas_todo.py`, `format_commit.py`, `validate_branch.py`, `generate_postmortem.py`, `aecb_config.py`, `aecb_private.py`, `hook_manifest_guard.py`, `aecb_llm_locate.py`, `aecb_llm_private_guard.py`) y pruebas en `scripts/py/tests/`. Los addons opcionales viven en [`aecb-llm/`](aecb-llm/) (`aecb-llm/scripts/py/tests/`) y [`aecb-secdev/`](aecb-secdev/) (`aecb-secdev/scripts/py/tests/`).
+- **[`scripts/py/`](scripts/py/)**: Motores Python 3 stdlib pura (`aecb.py`, `aecb_sync.py`, `stack_profiles.py`, `markdown_lint.py`, `install_git_hooks.py`, `git_flow_helper.py`, `language_purity.py`, `ci_local.py`, `docs_map.py`, `new_lifecycle_task.py`, `self_improve.py`, `instinct_manager.py`, `workspace_audit.py`, `sonar_audit.py`, `security_audit.py`, `audit_plugin_parity.py`, `map_docs.py`, `archive_todo.py`, `sync_ideas_todo.py`, `format_commit.py`, `validate_branch.py`, `generate_postmortem.py`, `aecb_config.py`, `aecb_private.py`, `hook_manifest_guard.py`, `aecb_llm_locate.py`, `aecb_llm_private_guard.py`) y pruebas en `scripts/py/tests/`. Los addons opcionales viven en [`aecb-llm/`](aecb-llm/) (`aecb-llm/scripts/py/tests/`) y [`aecb-secdev/`](aecb-secdev/) (`aecb-secdev/scripts/py/tests/`).
   - **Madurez Harness Engineering (Bloques A–D, [`REQ_aecb_harness_engineering_maturity.md`](doc/06-backlog/plans/REQ_aecb_harness_engineering_maturity.md))**:
     - *Bloque A (Ciclo de sesión cerrado)*: [`feature_list.py`](scripts/py/feature_list.py), [`session_init.py`](scripts/py/session_init.py), [`session_gate.py`](scripts/py/session_gate.py) (`.agents/feature_list.json` + `.agents/progress.md` en `SessionStart`/`Stop`).
     - *Bloque B (Behaviour & Architecture Fitness)*: [`mutation_gate.py`](scripts/py/mutation_gate.py), [`arch_fitness.py`](scripts/py/arch_fitness.py), pasos `arch`/`e2e`/`mutation` en `ci_local.py` y guarda de *approved fixtures*.
     - *Bloque C (Guides, Runtime & GC)*: [`codemod_gate.py`](scripts/py/codemod_gate.py), [`runtime_probe.py`](scripts/py/runtime_probe.py) (`ENV_ONLY_KEYS` `runtime.*`, redacción y tope `<= 4 KB`) y [`drift_gc.py`](scripts/py/drift_gc.py) (`.agents/gc-report.json` vía `execute_sweep.py --gc`).
     - *Bloque D (Loops autónomos y DAG)*: [`autonomous_loop.py`](scripts/py/autonomous_loop.py) (runner acotado con *circuit breaker*) y [`task_graph.py`](scripts/py/task_graph.py) (DAG multi-agente con *fan-out* en worktrees y *fan-in* verificado).
-- **Wrappers retirados (Bloque 2, `#269`)**: `scripts/ps1/`, `scripts/sh/`, `package.json` y `aecb-cc/package.json` fueron sustituidos por `scripts/py/markdown_lint.py`, `scripts/py/install_git_hooks.py`, `scripts/py/hooks/*` (Python 3) y `scripts/py/git_flow_helper.py`.
+- **Motor 100 % Python (Bloques 1–3, `#268`–`#270`)**: se retiraron `install.{ps1,sh}`, `scripts/{ps1,sh}/`, `package.json`, `aecb-cc/package.json`, los `4` scripts `.js` de `skills/` y `aecb-cc/packs/mods/` (`.ts`).
 
 ### Comandos Frecuentes de Verificación y Ciclo de Vida
 
@@ -266,30 +252,31 @@ Toda la automatización del ecosistema reside en tres motores multi-runtime con 
 # Ejecutar suite completa de tests (Python, addons aecb-llm/aecb-secdev y skill-comply)
 python3 -m pytest scripts/py/tests aecb-llm/scripts/py/tests aecb-secdev/scripts/py/tests skills/skill-comply/tests -q
 
-# Verificación local integral (lint, pytest, arquitectura, E2E, mutación, SonarQube A, paridad)
+# Verificación local integral (lint, pytest, pureza, arquitectura, E2E, mutación, SonarQube A, paridad)
 python3 scripts/py/ci_local.py run
-```
 
-```powershell
-# Auditoría integral de higiene, presupuesto de tokens, SonarQube Rating A y seguridad
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 workspace-audit --clean
+# Auditoría integral de higiene, presupuesto de tokens, pureza Python, SonarQube Rating A y seguridad
+python3 scripts/py/aecb.py workspace-audit --clean
+
+# Auditoría de pureza 100 % Python
+python3 scripts/py/language_purity.py
 
 # Auditoría de paridad multi-harness (aecb-agy <-> aecb-cc + addons)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 audit-plugin-parity
+python3 scripts/py/aecb.py audit-plugin-parity
 
-# Diagnóstico de la instalación (mismos checks DOC-01..20 en todos los harnesses; --harness agy|claude|all; -Fix con confirmación)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness agy     # Antigravity / Gemini
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness claude  # Claude Code (o /aecb-doctor en la sesión)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 aecb-doctor --harness all     # todos los harnesses
+# Diagnóstico de la instalación (mismos checks DOC-01..21; --harness agy|claude|all; --fix con confirmación)
+python3 scripts/py/aecb.py aecb-doctor --harness agy     # Antigravity / Gemini
+python3 scripts/py/aecb.py aecb-doctor --harness claude  # Claude Code (o /aecb-doctor en la sesión)
+python3 scripts/py/aecb.py aecb-doctor --harness all     # todos los harnesses
 
 # Validación de enlaces relativos y contrato .governance/docs-map.json
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 map-docs
+python3 scripts/py/aecb.py map-docs
 
-# Linter de Markdown (DavidAnson markdownlint)
-pwsh -NoProfile -File scripts/ps1/lint-markdown.ps1 -CheckOnly
+# Linter de Markdown nativo en Python stdlib
+python3 scripts/py/markdown_lint.py --check --config .markdownlint.json --root .
 
 # Motor unificado de autodescubrimiento, instintos a doble nivel y automejora con budget gate
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 self-improve --discover --scope all
+python3 scripts/py/aecb.py self-improve --discover --scope all
 ```
 
 ---

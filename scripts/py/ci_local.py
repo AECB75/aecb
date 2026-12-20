@@ -143,8 +143,8 @@ def default_steps(root: Path) -> List[Step]:
         Step("mutation", (PY, _plugin_script(root, "mutation_gate.py"), "--repo", str(root)), fast=False,
              needs=(_plugin_script(root, "mutation_gate.py"),)),
         Step("templates", (PY, _script(root, "doc_templates.py"), "check"), needs=("scripts/py/doc_templates.py",)),
-        Step("mods", (PY, _plugin_script(root, "mods_check.py"), "--repo", str(root)),
-             needs=(_plugin_script(root, "mods_check.py"),)),
+        Step("language_purity", (PY, _plugin_script(root, "language_purity.py"), "--repo", str(root)),
+             needs=(_plugin_script(root, "language_purity.py"),)),
         Step("mirror", (PY, _script(root, "sync_harness.py"), "--check"), needs=("scripts/py/sync_harness.py",)),
         Step("parity", (PY, _script(root, "audit_plugin_parity.py")), needs=("scripts/py/audit_plugin_parity.py",)),
     ]

@@ -75,7 +75,7 @@ via `project-flow-ops` remain an option.
 All identifiers are validated **before** they are used in any file path:
 
 - Epic slug: `^[a-z0-9]+(-[a-z0-9]+)*$`, max 64 chars (e.g. `auth-flow`)
-- Story ID: `^<epic-slug>-[1-9][0-9]*$` (e.g. `auth-flow-3`), allocated only by `ledger.js allocate`
+- Story ID: `^<epic-slug>-[1-9][0-9]*$` (e.g. `auth-flow-3`), allocated only by `ledger.py allocate`
 - Sprint number: a positive integer; the file is always `sprint-<n>.md`
 
 Reject anything else — including IDs containing `/`, `\`, `..`, whitespace, or uppercase —
@@ -94,11 +94,11 @@ Two more rules apply to every sub-command:
 
 ## Writes go through the ledger helper
 
-Every write to `.stories/` goes through `scripts/ledger.js` in this skill's directory
-(`node <skill-dir>/scripts/ledger.js <command> --root <repo-root>`). Never write ledger
+Every write to `.stories/` goes through `scripts/ledger.py` in this skill's directory
+(`python3 <skill-dir>/scripts/ledger.py <command> --root <repo-root>`). Never write ledger
 files directly with editor or shell tools: direct writes bypass the lock, ID allocation,
-and rollback. The helper is plain Node.js with no dependencies and runs on Windows, macOS,
-and Linux. If `node` is not available, use the ledger read-only and tell the user.
+and rollback. The helper is pure Python 3.12+ stdlib with no external dependencies and runs
+on Windows, macOS, and Linux. If `python3` is not available, use the ledger read-only and tell the user.
 
 **Storage requirement:** `.stories/` and its subdirectories must stay on the same
 writable, hardlink-capable filesystem. FAT32 and exFAT do not support hardlinks.
@@ -283,7 +283,7 @@ do not replace them (see [Authority](#authority)).
 
 ### 0. Bootstrap (run once per project)
 
-`create-epic` first runs `ledger.js init`. All other sub-commands check for `.stories/`
+`create-epic` first runs `ledger.py init`. All other sub-commands check for `.stories/`
 first and fail with a clear message if it is missing: "Run `story-lifecycle create-epic`
 first to initialise the .stories/ layout."
 
@@ -346,7 +346,7 @@ When decomposing:
 
 ### 5. status
 
-1. Run `ledger.js status` (story files are the source within the ledger)
+1. Run `ledger.py status` (story files are the source within the ledger)
 2. If `recoveryPending` is true, tell the user an interrupted batch exists and run
    `recover` after approval
 3. If `drift` is not empty, show the proposed diff. Run `reconcile` only after explicit
@@ -367,7 +367,7 @@ Show sprint assignment when relevant.
 
 - Writing stories that are too large to implement in one session
 - Storing story files outside `.stories/` — breaks the status command
-- Writing `.stories/` files directly instead of through `ledger.js` — bypasses the lock,
+- Writing `.stories/` files directly instead of through `ledger.py` — bypasses the lock,
   ID allocation, and rollback
 - Choosing story IDs by counting files on disk — use `allocate`
 - Editing status in epic or sprint tables directly — they are derived from story files

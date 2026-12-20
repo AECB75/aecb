@@ -23,7 +23,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 
 ## Non-Negotiable Rules
 
-1. **Delegate Deterministic Work**: Run the canonical wrapper `<PLUGIN>/scripts/ps1/aecb.ps1 workspace-audit` (or `python3 scripts/py/workspace_audit.py`), `prompt_audit.py`, and `harness_audit.py` rather than ad-hoc find/grep scans.
+1. **Delegate Deterministic Work**: Run the canonical wrapper `python3 <PLUGIN>/scripts/py/aecb.py workspace-audit` (or `python3 scripts/py/workspace_audit.py`), `prompt_audit.py`, and `harness_audit.py` rather than ad-hoc find/grep scans.
 2. **Safe Cleanup & Privacy**: Pass `--clean` / `--optimize` only for confirmed temporary residue or shadowed skills; inventory `.env*` variable names only — never print secret values.
 3. **Report Exact Violations**: State exact file paths, missing surfaces, or violation reasons without guessing.
 

@@ -741,33 +741,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     total_violations = _audit_targets_budget(targets)
 
-    # 2.5 Integridad de docs-map.json si existe
     docs_map_issues = _audit_docs_map_integrity(root)
     for dm_issue in docs_map_issues:
-        total_violations += 1
         logger.warning("  [DOCS-MAP] %s", dm_issue)
-
-    # 2.6 Esqueleto común de workflows (RF-05; los propios fallan, los heredados avisan)
-    skeleton = _audit_workflow_skeleton(root)
-    total_violations += skeleton
-
-    # 2.7 Sin referencias a proyectos consumidores (RF-14)
+    total_violations += len(docs_map_issues)
+    total_violations += _audit_workflow_skeleton(root)
     total_violations += _audit_consumer_refs(root)
-
-    # 2.8 Tope de 200 caracteres en las description del catálogo (#107)
     total_violations += _audit_catalog_descriptions(root)
-
-    # 2.9 Reglas scoped con paths: en .claude/rules (RF-01)
     total_violations += _audit_scoped_rules(root)
-
-    # 2.10 Contratos REVIEW.md por módulo (#247)
     total_violations += _audit_review_docs(root)
-
-    # 2.11 Post-mortems sin rellenar (#143): solo aviso
     _audit_postmortems(root)
-
-    # 2.11 Calidad de prompts y skills (RF-05)
     total_violations += _audit_prompts(root)
+    import language_purity  # noqa: PLC0415
+    purity_issues = language_purity.check_language_purity(root)
+    for item in purity_issues[:20]:
+        logger.warning("  [LANGUAGE-PURITY] %s (%s) - %s", item.path, item.rule, item.message)
+    total_violations += len(purity_issues)
 
     # 3. Artefactos muertos
     logger.info("\n=== [3/4] ARTEFACTOS MUERTOS O HUÉRFANOS ===")

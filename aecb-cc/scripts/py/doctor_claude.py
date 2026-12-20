@@ -62,7 +62,7 @@ FILE_INSTALLED_PLUGINS = "installed_plugins.json"
 FILE_SETTINGS = "settings.json"
 DOCTOR_COMMAND = "aecb-doctor.md"
 ENV_CLAUDE_CONFIG_DIR = "CLAUDE_CONFIG_DIR"
-MIN_PYTHON = (3, 10, 0)
+MIN_PYTHON = (3, 12, 0)
 SAFETY_PROBE_DENY = "rm -rf / "
 SAFETY_PROBE_ALLOW = "ls"
 LEGACY_MARKERS = ("everything-claude-code", "ecc")
@@ -260,9 +260,9 @@ def check_version(ctx: EccContext) -> core.CheckResult:
         return core.result("DOC-04", core.STATUS_SKIP, MSG_NO_PLUGIN)
     problems: List[str] = []
     if ctx.manifest is None:
-        problems.append(f"Falta {core.MANIFEST_FILE} en la copia instalada (instala con install.ps1 / install.sh).")
+        problems.append(f"Falta {core.MANIFEST_FILE} en la copia instalada (instala con python install.py).")
     elif ctx.install_path is not None:
-        problems.extend(drift_problems(ctx.install_path, ctx.manifest, "Reinstala el plugin (install.ps1 / install.sh)."))
+        problems.extend(drift_problems(ctx.install_path, ctx.manifest, "Reinstala el plugin (python install.py)."))
     current = manifest_version(ctx.install_path)
     repo_version = manifest_version(ctx.repo_plugin)
     if repo_version and current != repo_version:

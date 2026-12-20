@@ -6,12 +6,8 @@
 
 ## Instalación
 
-```powershell
-pwsh -NoProfile -File ../install.ps1 -Target aecb-llm
-```
-
 ```bash
-../install.sh aecb-llm
+python3 ../install.py aecb-llm
 ```
 
 ```text

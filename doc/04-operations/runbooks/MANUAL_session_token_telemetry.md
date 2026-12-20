@@ -28,19 +28,19 @@ En Windows 11 (`pwsh`):
 
 ```powershell
 # Diagnóstico completo interactivo
-pwsh -File scripts/ps1/aecb.ps1 session-token-monitor
+python3 scripts/py/aecb.py session-token-monitor
 
 # Salida en JSON para automatizaciones
-pwsh -File scripts/ps1/aecb.ps1 session-token-monitor --json
+python3 scripts/py/aecb.py session-token-monitor --json
 
 # Modo alerta (silencioso salvo si excede 45k tokens)
-pwsh -File scripts/ps1/aecb.ps1 session-token-monitor --alert-only
+python3 scripts/py/aecb.py session-token-monitor --alert-only
 ```
 
 En Linux o WSL (`bash` / `sh`):
 
 ```sh
-./scripts/sh/aecb.sh session-token-monitor --alert-only
+python3 scripts/py/aecb.py session-token-monitor --alert-only
 ```
 
 ---
@@ -50,7 +50,7 @@ En Linux o WSL (`bash` / `sh`):
 Al concluir con éxito una tarea e integrar su PR en `main`, `aecb complete-task-pr` ejecuta automáticamente:
 
 ```powershell
-pwsh -File scripts/ps1/aecb.ps1 session-token-monitor --threshold 45000 --alert-only
+python3 scripts/py/aecb.py session-token-monitor --threshold 45000 --alert-only
 ```
 
 Si el transcript supera los 45.000 tokens acumulados, el arnés emite una advertencia destacada recomendando al desarrollador o agente ejecutar `/compact` antes de comenzar la siguiente tarea del backlog.

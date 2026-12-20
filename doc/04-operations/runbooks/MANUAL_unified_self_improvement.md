@@ -32,15 +32,15 @@ El sistema unifica `auto-evolve`, `instinct_manager` y `agent-self-evaluation` e
 
 ```powershell
 # Windows 11 (PowerShell 7)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 self-improve --discover --repo-root . --scope all
+python3 scripts/py/aecb.py self-improve --discover --repo-root . --scope all
 
 # Salida JSON estructurada
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 self-improve --discover --json
+python3 scripts/py/aecb.py self-improve --discover --json
 ```
 
 ```bash
 # Linux / WSL / macOS (Bash)
-bash scripts/sh/aecb.sh self-improve --discover --repo-root . --scope all
+python3 scripts/py/aecb.py self-improve --discover --repo-root . --scope all
 ```
 
 Balance coste/rendimiento ([`self_improve_score.py`](../../../scripts/py/self_improve_score.py), #174). `--discover`
@@ -59,19 +59,19 @@ o términos declarados en `consumer_refs` se descartan antes de puntuar y no se 
 
 ```powershell
 # Revisar candidato (ejecuta AgentShield + Budget Gate + Smoke-Test sin promover)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 self-improve --review "pg-lock-safety" --tier skill
+python3 scripts/py/aecb.py self-improve --review "pg-lock-safety" --tier skill
 
 # Promover candidato tras confirmación explícita del usuario
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 self-improve --promote "pg-lock-safety" --tier skill --confirm
+python3 scripts/py/aecb.py self-improve --promote "pg-lock-safety" --tier skill --confirm
 ```
 
 ### 2.3. Gestión Directa de Instintos (`manage-instincts`) y Autoevaluación 5 Ejes (`--evaluate`)
 
 ```powershell
 # Guardar, listar y exportar instintos (project | global | all)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 instinct-manager save --id pg-ddl --trigger "PostgreSQL DDL" --learning "Usar CREATE INDEX CONCURRENTLY" --scope project
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 instinct-manager list --scope all
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 instinct-manager export --scope all
+python3 scripts/py/aecb.py instinct-manager save --id pg-ddl --trigger "PostgreSQL DDL" --learning "Usar CREATE INDEX CONCURRENTLY" --scope project
+python3 scripts/py/aecb.py instinct-manager list --scope all
+python3 scripts/py/aecb.py instinct-manager export --scope all
 
 # Evaluar salida del agente en los 5 ejes (Accuracy, Completeness, Clarity, Actionability, Conciseness)
 python scripts/py/self_improve.py --evaluate "All 154 tests passed (exit code 0)." --task "Run verification suite" --json

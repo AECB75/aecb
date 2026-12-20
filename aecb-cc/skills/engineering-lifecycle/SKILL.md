@@ -25,7 +25,7 @@ python <PLUGIN>/scripts/py/new_lifecycle_task.py --task-id "feat/<proyecto>/<id>
 python <PLUGIN>/scripts/py/new_lifecycle_task.py --task-id "feat/<proyecto>/<id>" --phase TODO   # sin ceremonia
 ```
 
-Envoltorios: `<PLUGIN>/scripts/ps1/aecb.ps1 new-lifecycle-task` y `<PLUGIN>/scripts/sh/aecb.sh new-lifecycle-task`. Las rutas salen de `.governance/docs-map.json`.
+Envoltorios: `python3 <PLUGIN>/scripts/py/aecb.py new-lifecycle-task` y `<PLUGIN>/python3 scripts/py/aecb.py new-lifecycle-task`. Las rutas salen de `.governance/docs-map.json`.
 
 ## Qué hacer
 
