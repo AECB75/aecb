@@ -19,10 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb,claude]: Hooks avanzados — SessionStart compact, ConfigChange, CwdChanged/$CLAUDE_ENV_FILE y TeammateIdle/TaskCompleted** (`P2 (Medio / M)`)
-  <!-- aecb-task: id=feat-iss-08-hooks-avanzados-sessionstart-compact-configchang issue=254 -->
-  - Issue: [#254](https://github.com/AECB75/aecb/issues/254)
-  - Etiquetas: `type:feat`, `harness:both`, `area:infra`, `priority:2`
 - [ ] **[feat]-[aecb-cc]: Seguridad declarativa — .claude/security-patterns.yaml, threat-model SARIF y autoMode hard_deny/soft_deny** (`P2 (Medio / M)`)
   <!-- aecb-task: id=feat-iss-09-seguridad-declarativa-claude-security-patterns-y issue=255 -->
   - Issue: [#255](https://github.com/AECB75/aecb/issues/255)
