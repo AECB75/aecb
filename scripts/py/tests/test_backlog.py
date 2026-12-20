@@ -526,3 +526,68 @@ def test_cli_session_context_returns_task_and_handoff(repo: Path, capsys):
     assert payload["repo_root"] == str(ctx.repo.root)
     assert payload["handoff_note"] == "Falta conectar el launcher."
 
+
+# ----------------------------------------------------------------- SQLite opt-in (GH #258)
+
+
+def test_default_store_uses_json_and_does_not_create_db(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("AECB_BACKLOG_STORE", raising=False)
+    ctx = ctx_for(repo)
+    assert backlog.store_backend(ctx.repo) == "json"
+    op_claim(ctx, "logs", "claude", None, False, False)
+    assert (ctx.repo.state_dir / "state.json").is_file()
+    assert not (ctx.repo.state_dir / "state.db").exists()
+
+
+def test_sqlite_store_opt_in_via_env_and_does_not_touch_json(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("AECB_BACKLOG_STORE", "sqlite")
+    ctx = ctx_for(repo)
+    assert backlog.store_backend(ctx.repo) == "sqlite"
+    entry = op_claim(ctx, "logs", "agy", None, False, False)
+    assert entry["owner"] == "agy"
+    assert (ctx.repo.state_dir / "state.db").is_file()
+    assert not (ctx.repo.state_dir / "state.json").exists()
+    assert load_state(ctx.repo)["tasks"]["logs"]["owner"] == "agy"
+
+
+def test_sqlite_store_opt_in_via_project_config_and_cli_flag(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys):
+    monkeypatch.delenv("AECB_BACKLOG_STORE", raising=False)
+    cfg_path = repo / ".governance" / "aecb.json"
+    cfg_path.write_text(json.dumps({"backlog": {"store": "sqlite"}}), encoding="utf-8")
+    ctx = ctx_for(repo)
+    assert backlog.store_backend(ctx.repo) == "sqlite"
+    assert main(["--repo", str(repo), "claim", "logs", "--agent", "claude"]) == 0
+    assert (ctx.repo.state_dir / "state.db").is_file()
+    capsys.readouterr()
+
+    # CLI --store overrides config to json cleanly
+    assert main(["--repo", str(repo), "--store", "json", "--json", "list", "--all"]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert {r["id"]: r["status"] for r in rows}["logs"] == "todo"
+
+    # Invalid store backend fails explicitly
+    monkeypatch.setenv("AECB_BACKLOG_STORE", "postgres")
+    with pytest.raises(BacklogError, match="postgres"):
+        backlog.store_backend(ctx.repo)
+
+
+def test_sqlite_concurrent_claims_have_single_winner(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("AECB_BACKLOG_STORE", "sqlite")
+    winners = []
+    errors = []
+
+    def attempt(agent: str) -> None:
+        try:
+            op_claim(ctx_for(repo), "configurar-tls-en-el-proxy", agent, None, False, False)
+            winners.append(agent)
+        except BacklogError as exc:
+            errors.append(str(exc))
+
+    threads = [threading.Thread(target=attempt, args=(a,)) for a in ("claude", "agy") * 4]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    owner = load_state(locate_repo(repo))["tasks"]["configurar-tls-en-el-proxy"]["owner"]
+    assert set(winners) == {owner}
+    assert errors

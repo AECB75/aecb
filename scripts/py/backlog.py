@@ -71,10 +71,12 @@ from backlog_store import (  # noqa: E402, F401
     BRIEF_MAX_LINES,
     CMD_GH_SYNC,
     CMD_SESSION_CONTEXT,
+    DB_FILE_NAME,
     DEFAULT_TTL_HOURS,
     DOCS_MAP_REL,
     ENCODING,
     ENV_AGENT,
+    ENV_STORE,
     ENV_TTL,
     EPIC_HEADER,
     EPIC_ISSUE_RE,
@@ -103,8 +105,11 @@ from backlog_store import (  # noqa: E402, F401
     ST_TODO,
     STATE_DIR_NAME,
     STATE_FILE_NAME,
+    STORE_JSON,
+    STORE_SQLITE,
     TASK_LINE,
     TITLE_PREFIX,
+    VALID_STORES,
     WORKTREE_SUFFIX,
     Backlog,
     BacklogError,
@@ -134,6 +139,7 @@ from backlog_store import (  # noqa: E402, F401
     save_state,
     slugify,
     state_lock,
+    store_backend,
     ttl_hours,
     utc_now,
     validate_agent,
@@ -159,6 +165,7 @@ HELP_GH_STATUS = "Refleja el estado en los labels status:* de la GitHub Issue vi
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Backlog compartido entre Claude Code y Antigravity.")
     parser.add_argument("--repo", type=Path, default=Path("."), help="Carpeta del repositorio (por defecto, la actual).")
+    parser.add_argument("--store", choices=VALID_STORES, default=None, help="Almacén de estado (json por defecto; sqlite opt-in).")
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
     parser.add_argument(OPT_QUIET, action="store_true", help="Sin salida (para hooks).")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -382,7 +389,7 @@ def _claim_lines(entry: Dict[str, Any]) -> List[str]:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     cwd = args.repo.resolve()
-    ctx = Context(repo=locate_repo(cwd), cwd=cwd)
+    ctx = Context(repo=locate_repo(cwd, store=getattr(args, "store", None)), cwd=cwd)
     auto = getattr(args, "auto", False)
     try:
         if auto and not ctx.repo.todo_path.is_file():

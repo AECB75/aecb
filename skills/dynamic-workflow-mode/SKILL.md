@@ -1,6 +1,6 @@
 ---
 name: dynamic-workflow-mode
-description: "Design task-local harnesses, ev. Use when building a task-local harness, adding eval gates, or extracting a reusable skill from ad-hoc work."
+description: "Design task-local harnesses and the 6 dynamic workflow patterns with token budgets and eval gates."
 metadata:
   origin: AECB
 ---
@@ -15,7 +15,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 
 ## Qué hacer
 
-Sigue las secciones de abajo en orden: When To Activate, Core Contract, Dynamic Harness Decision Tree, Task-Local Harness Template, Shared Skill Extraction, Control Pane Checkpoints.
+Sigue las secciones de abajo en orden: When To Activate, Core Contract, Dynamic Harness Decision Tree, Six Reusable Patterns, Task-Local Harness Template, Shared Skill Extraction, Control Pane Checkpoints.
 
 ## When To Activate
 
@@ -41,6 +41,19 @@ Dynamic workflow mode should produce a task-local harness only when the harness 
 3. **Repeated task across teammates or repos**: extract the pattern into a shared skill.
 4. **Task with external state, queueing, or approvals**: add control pane visibility before adding more automation.
 5. **Task with safety risk**: add an eval gate and a human merge gate before autonomous execution.
+
+## Six Reusable Patterns
+
+Generate and validate DAGs with `scripts/py/workflow_patterns.py` and `scripts/py/task_graph.py plan --pattern <name> --token-budget <N>`. Detailed templates live in [`references/patterns.md`](references/patterns.md).
+
+| Pattern | Topology | When to use |
+| --- | --- | --- |
+| `classify-and-act` | `classify -> act-* -> finalize` | Heterogeneous inputs needing triage before action |
+| `fan-out-and-synthesize` | `plan -> worker-* -> synthesize` | Parallelizable audits, research, or multi-module edits |
+| `adversarial-verification` | `implement -> verify-adversarial -> adjudicate` | Security-critical or architecture changes (`adversarial verification`) |
+| `generate-and-filter` | `generate-* -> filter -> select` | Multiple drafts pruned by deterministic tests/linters |
+| `tournament` | `candidate-* -> match-* -> champion` | Pairwise ranking of competing designs |
+| `loop-until-done` | `iter-1 -> check-1 -> ... -> done-gate` | Bounded retries (`loop until done`) unrolled as an acyclic DAG |
 
 ## Task-Local Harness Template
 
@@ -90,15 +103,15 @@ When extracting, write the skill first in `skills/<name>/SKILL.md`. Add command 
 
 ## Control Pane Checkpoints
 
-Dynamic workflow mode becomes team-usable when it exposes state. Record these checkpoints whenever the task spans more than one session:
+Record checkpoints whenever the task spans more than one session:
 
-- **Plan**: objective, owner, acceptance criteria, and risky external systems.
+- **Plan**: objective, owner, acceptance criteria, and `token_budget`.
 - **Queue**: work items, assigned agent role, branch/worktree, and dependency edges.
-- **Run**: active harness, current loop step, recent eval result, and token/cost signal if available.
+- **Run**: active harness, current loop step, recent eval result, and token usage.
 - **Gate**: test results, browser screenshots, security review, and merge readiness.
 - **Handoff**: what is done, what failed, what needs a human decision.
 
-If the repo has AECB2 state enabled, prefer adding or reading checkpoints through the AECB control pane or state-store-backed scripts instead of scattering untracked notes.
+For multi-agent contention, `backlog.py` supports opt-in SQLite (`AECB_BACKLOG_STORE=sqlite` or `backlog.store = "sqlite"`), keeping `state.json` as the default.
 
 ## Eval Gates
 
@@ -130,6 +143,13 @@ Finish with:
 - The eval commands and results.
 - The control pane or handoff artifact path.
 - The next reusable extraction candidate.
+
+## Gotchas
+
+- Never encode `loop-until-done` as a cyclic edge in `task_graph.json`: unroll it into bounded `iter-N -> check-N -> done-gate` nodes.
+- Set `token_budget` explicitly on multi-agent DAGs; omitting it disables pre/post budget checks (only needed for legacy compatibility).
+- Never enable SQLite state migration silently: `state.json` stays the default unless `AECB_BACKLOG_STORE=sqlite`, `--store sqlite`, or `backlog.store = "sqlite"` is opted in.
+- Keep generated `@workflows.define` functions parameterless and free of `print()`/`yield` so `agent_runner.validate_workflow_source` passes.
 
 ## Paridad
 

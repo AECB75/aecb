@@ -69,10 +69,10 @@ EXIT_INVALID = 2
 # nada, pero el doctor avisa (suele ser una errata).
 PROJECT_KEYS = frozenset({"projects", "sdk", "quality_gates", "ingress", "ci", "llm", "budget",
                           "consumer_refs", "ui", "session", "github", "workflow", "runtime",
-                          "autonomous_loop", "pr_steward"})
+                          "autonomous_loop", "pr_steward", "backlog"})
 ENV_KEYS = frozenset({"hosts", "domains", "paths", "llm", "mcp_proxy", "secrets_env", "budget",
                       "consumer_refs", "ui", "session", "security", "workflow", "runtime",
-                      "autonomous_loop", "pr_steward"})
+                      "autonomous_loop", "pr_steward", "backlog"})
 
 # Un valor con pinta de secreto no debe estar en el fichero de entorno.
 # Claves que solo se aceptan de la capa de entorno o de variables AECB_*. El repo
