@@ -22,6 +22,8 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+import aecb_config  # noqa: E402
+import backlog_sqlite  # noqa: E402
 from docs_map import DOCS_MAP_REL, resolve_doc_path  # noqa: E402, F401
 from file_lock import LockTimeout, file_lock, write_atomic  # noqa: E402
 
@@ -42,10 +44,17 @@ BRIEF_MAX_LINES = 15
 HISTORY_MAX = 20
 STATE_DIR_NAME = "aecb-backlog"
 STATE_FILE_NAME = "state.json"
+DB_FILE_NAME = backlog_sqlite.DB_FILE_NAME
 LOCK_FILE_NAME = "state.lock"
 WORKTREE_SUFFIX = ".wt"
+STORE_JSON = "json"
+STORE_SQLITE = "sqlite"
+VALID_STORES: Tuple[str, ...] = (STORE_JSON, STORE_SQLITE)
 ENV_AGENT = "AECB_AGENT"
 ENV_TTL = "AECB_BACKLOG_TTL_HOURS"
+ENV_STORE = "AECB_BACKLOG_STORE"
+ENV_SQLITE_WAL = "AECB_BACKLOG_SQLITE_WAL"
+CFG_STORE_KEY = "backlog.store"
 ENCODING = "utf-8"
 K_UPDATED = "updated"
 K_WORKTREE = "worktree"
@@ -247,6 +256,7 @@ class Repo:
     root: Path
     state_dir: Path
     is_git: bool
+    store: Optional[str] = None
 
     @property
     def todo_path(self) -> Path:
@@ -261,20 +271,35 @@ class Repo:
         return resolve_doc_path(self.root, "todo_done")
 
 
-def locate_repo(start: Path) -> Repo:
+def store_backend(repo: Repo) -> str:
+    """Resuelve backend de estado (``json`` por defecto; ``sqlite`` solo con opt-in explícito)."""
+    raw = repo.store if repo.store is not None else aecb_config.get(CFG_STORE_KEY, STORE_JSON, start=repo.root)
+    chosen = str(raw or STORE_JSON).strip().lower()
+    if chosen not in VALID_STORES:
+        raise BacklogError(f"Almacén de backlog inválido: '{raw}' (usa {'|'.join(VALID_STORES)}).")
+    return chosen
+
+
+def _sqlite_wal_enabled() -> bool:
+    return os.environ.get(ENV_SQLITE_WAL, "1").strip().lower() not in ("0", "false", "no")
+
+
+def locate_repo(start: Path, store: Optional[str] = None) -> Repo:
     start = start.resolve()
     top = run_git(start, GIT_REV_PARSE, "--show-toplevel")
     if top is None:
-        return Repo(root=start, state_dir=start / ".aecb-backlog", is_git=False)
+        return Repo(root=start, state_dir=start / ".aecb-backlog", is_git=False, store=store)
     root = Path(top).resolve()
     common = run_git(root, GIT_REV_PARSE, "--git-common-dir") or ".git"
     common_path = Path(common)
     if not common_path.is_absolute():
         common_path = (root / common_path).resolve()
-    return Repo(root=root, state_dir=common_path / STATE_DIR_NAME, is_git=True)
+    return Repo(root=root, state_dir=common_path / STATE_DIR_NAME, is_git=True, store=store)
 
 
 def load_state(repo: Repo) -> Dict[str, Any]:
+    if store_backend(repo) == STORE_SQLITE:
+        return backlog_sqlite.load_state(repo.state_dir / DB_FILE_NAME, wal=_sqlite_wal_enabled())
     path = repo.state_dir / STATE_FILE_NAME
     try:
         data = json.loads(path.read_text(encoding=ENCODING))
@@ -286,6 +311,9 @@ def load_state(repo: Repo) -> Dict[str, Any]:
 
 
 def save_state(repo: Repo, state: Dict[str, Any]) -> None:
+    if store_backend(repo) == STORE_SQLITE:
+        backlog_sqlite.save_state(repo.state_dir / DB_FILE_NAME, state, wal=_sqlite_wal_enabled())
+        return
     write_atomic(
         repo.state_dir / STATE_FILE_NAME,
         json.dumps(state, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
