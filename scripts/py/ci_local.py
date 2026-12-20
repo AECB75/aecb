@@ -37,7 +37,6 @@ import os
 from pathlib import Path
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import time
@@ -95,17 +94,11 @@ MD_CONFIG = ".markdownlint.json"
 MD_TARGETS = ("doc/**/*.md", "README.md")
 
 
-def _markdownlint() -> Tuple[str, ...]:
-    cli2 = shutil.which(f"{MD_LINT}-cli2")
-    if cli2:
-        return (cli2, *MD_TARGETS)
-    cli = shutil.which(MD_LINT)
-    if cli:
-        return (cli, "--config", MD_CONFIG, *MD_TARGETS)
-    npx = shutil.which("npx")
-    if npx:
-        return (npx, "--yes", f"{MD_LINT}-cli", "--config", MD_CONFIG, *MD_TARGETS)
-    return ()
+def _markdownlint(root: Path) -> Tuple[str, ...]:
+    script = _plugin_script(root, "markdown_lint.py")
+    if not Path(script).is_file():
+        return ()
+    return (PY, script, "--check", "--config", MD_CONFIG, "--root", str(root), *MD_TARGETS)
 
 
 def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
@@ -127,9 +120,9 @@ def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
 
 def default_steps(root: Path) -> List[Step]:
     tests = [d for d in ("scripts/py/tests", "aecb-llm/scripts/py/tests", "aecb-secdev/scripts/py/tests",
-                         "skills/skill-comply/tests", "scripts/ps1/tests", "scripts/sh/tests") if (root / d).is_dir()]
+                         "skills/skill-comply/tests") if (root / d).is_dir()]
     steps = [
-        Step(MD_LINT, _markdownlint(), needs=(MD_CONFIG,)),
+        Step(MD_LINT, _markdownlint(root), needs=(MD_CONFIG,)),
         Step("pytest", (PY, "-m", "pytest", "-q", "-rs", *tests), fast=False, needs=tuple(tests[:1])),
         Step("workspace_audit", (PY, _script(root, "workspace_audit.py"), "--skip-sonar", "--skip-security"),
              needs=("scripts/py/workspace_audit.py",)),

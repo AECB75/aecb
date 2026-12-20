@@ -74,7 +74,7 @@
 ```mermaid
 flowchart TD
     UserReq["Petición del Usuario / Objetivo"] --> Harness["Agent Harness Engine"]
-    
+
     subgraph HarnessDetails["Anatomía del Harness de Agente"]
         ContextMgr["Gestor de Contexto & Presupuesto (Token Budget)"]
         ActionSpace["Espacio de Acciones (Herramientas Tipadas)"]

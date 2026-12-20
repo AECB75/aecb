@@ -515,7 +515,7 @@ def run_capture(argv: Sequence[str], stdin: str = "", timeout_s: float = 4.0, cw
 
 
 REQUIRED_GIT_HOOKS: Tuple[str, ...] = ("pre-commit", "commit-msg")
-MSG_NO_GIT_HOOKS = "Git hooks del repo no instalados (scripts/ps1/install-git-hooks.ps1 o scripts/sh/install-git-hooks.sh)."
+MSG_NO_GIT_HOOKS = "Git hooks del repo no instalados (python3 scripts/py/install_git_hooks.py)."
 
 
 def git_hooks_dir(repo_root: Path) -> Optional[Path]:

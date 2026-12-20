@@ -350,7 +350,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
    - Fusionada `rules/pr-automerge-lifecycle.md` dentro de [`rules/AGENTS.md`](../rules/AGENTS.md) y compactado el archivo único a `< 12 KB` (~7.8 KB / ~2.050 tokens) delegando tutoriales a skills *lazy-loaded*.
    - Reducido [`AGENTS.md`](../AGENTS.md) de raíz a 14 líneas (~1 KB) preservando el marcador de Prompt Caching y retirada la copia duplicada `~/.gemini/config/plugins/antigravity` dejando únicamente `~/.gemini/config/plugins/antigravity`.
 3. **Renombrado y Paridad Total `claude/`**:
-   - Renombrado `aecb/` a `claude/`, actualizados [`package.json`](../package.json) (`workspaces: ["claude"]`), `claude/package.json`, [`claude/.claude-plugin/plugin.json`](../aecb-cc/.claude-plugin/plugin.json) y [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
+   - Renombrado `aecb/` a `claude/`, actualizados `package.json` (`workspaces: ["claude"]`, retirado en Bloque 2 `#269`), `claude/package.json`, [`claude/.claude-plugin/plugin.json`](../aecb-cc/.claude-plugin/plugin.json) y [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
 
 ---
 

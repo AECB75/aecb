@@ -1,36 +1,63 @@
-#!/bin/sh
-# Git hook: commit-msg
-# Valida que el mensaje de commit cumpla el estándar Conventional Commit estructurado
+#!/usr/bin/env python3
+"""Git hook: commit-msg (Python 3 puro).
 
-if [ "$GIT_HOOKS_BYPASS" = "1" ]; then
-    exit 0
-fi
+Valida que el mensaje de commit cumpla el estándar Conventional Commit
+estructurado usando ``scripts/py/format_commit.py --validate-file --strict``.
+"""
 
-MSG_FILE="$1"
-if [ -z "$MSG_FILE" ] || [ ! -f "$MSG_FILE" ]; then
-    exit 0
-fi
+from __future__ import annotations
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
-if [ -z "$REPO_ROOT" ]; then
-    REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-fi
+import os
+from pathlib import Path
+import subprocess
+import sys
 
-PYTHON_BIN="python"
-if command -v python3 >/dev/null 2>&1; then
-    PYTHON_BIN="python3"
-fi
+ENCODING = "utf-8"
 
-"$PYTHON_BIN" "$REPO_ROOT/scripts/py/format_commit.py" --validate-file "$MSG_FILE" --strict
-EXIT_CODE=$?
 
-if [ $EXIT_CODE -ne 0 ]; then
-    echo ""
-    echo "[GIT HOOK ERROR] El mensaje de commit no cumple con el formato requerido."
-    echo "Formato esperado: [type]-[projects]: <title> o type(project): <title>"
-    echo "Ejemplo: [feat]-[aecb]: nueva funcionalidad implementada"
-    echo "Y un cuerpo explicativo de al menos 20 caracteres."
-    exit 1
-fi
+def _repo_root() -> Path:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            encoding=ENCODING,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return Path(proc.stdout.strip()).resolve()
+    except OSError:
+        pass
+    return Path(__file__).resolve().parents[2]
 
-exit 0
+
+def main() -> int:
+    if os.environ.get("GIT_HOOKS_BYPASS") == "1":
+        return 0
+    if len(sys.argv) < 2:
+        return 0
+    msg_file = Path(sys.argv[1])
+    if not msg_file.is_file():
+        return 0
+
+    repo_root = _repo_root()
+    formatter = repo_root / "scripts" / "py" / "format_commit.py"
+    if not formatter.is_file():
+        return 0
+
+    proc = subprocess.run(
+        [sys.executable, str(formatter), "--validate-file", str(msg_file), "--strict"],
+        check=False,
+    )
+    if proc.returncode != 0:
+        print()
+        print("[GIT HOOK ERROR] El mensaje de commit no cumple con el formato requerido.")
+        print("Formato esperado: [type]-[projects]: <title> o type(project): <title>")
+        print("Ejemplo: [feat]-[aecb]: nueva funcionalidad implementada")
+        print("Y un cuerpo explicativo de al menos 20 caracteres.")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

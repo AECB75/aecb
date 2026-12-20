@@ -117,7 +117,7 @@ def test_ci_quality_gate_template_is_pinned() -> None:
     text = path.read_text(encoding="utf-8")
     assert sca.workflow_findings(path.name, text) == []
     assert "permissions:\n  contents: read" in text
-    assert "markdownlint-cli@" in text and "pytest==" in text
+    assert "markdownlint-cli" not in text and "pytest==" in text
 
 
 def test_feature_list_guard_asks_in_manual_and_denies_in_auto(tmp_path: Path, monkeypatch) -> None:

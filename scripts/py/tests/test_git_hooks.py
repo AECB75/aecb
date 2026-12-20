@@ -1,117 +1,86 @@
-"""
-Tests unitarios para la infraestructura de Git hooks (pre-commit, commit-msg, instalador).
-"""
-import os
+"""Tests unitarios para los Git hooks en Python 3 puro e instalador."""
+
+from __future__ import annotations
+
 from pathlib import Path
 import subprocess
 import sys
-
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _SCRIPTS_PY_DIR = REPO_ROOT / "scripts" / "py"
 if str(_SCRIPTS_PY_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_PY_DIR))
 
-import doctor_core  # noqa: E402
+import install_git_hooks  # noqa: E402
 
 HOOKS_DIR = REPO_ROOT / "scripts" / "py" / "hooks"
-SCRIPTS_PS1_DIR = REPO_ROOT / "scripts" / "ps1"
-SCRIPTS_SH_DIR = REPO_ROOT / "scripts" / "sh"
 
 
-def test_hook_files_exist_and_executable():
-    pre_commit = HOOKS_DIR / "pre-commit"
-    commit_msg = HOOKS_DIR / "commit-msg"
-
-    assert pre_commit.exists(), "Hook pre-commit debe existir en scripts/py/hooks/"
-    assert commit_msg.exists(), "Hook commit-msg debe existir en scripts/py/hooks/"
-
-    pre_content = pre_commit.read_text(encoding="utf-8")
-    msg_content = commit_msg.read_text(encoding="utf-8")
-
-    assert pre_content.startswith("#!/bin/sh"), "pre-commit debe ser un script POSIX sh"
-    assert msg_content.startswith("#!/bin/sh"), "commit-msg debe ser un script POSIX sh"
+def test_hook_files_exist_with_python_shebang():
+    for name in ("pre-commit", "commit-msg", "pre-push"):
+        hook = HOOKS_DIR / name
+        assert hook.is_file(), f"Hook {name} debe existir en scripts/py/hooks/"
+        content = hook.read_text(encoding="utf-8")
+        assert content.startswith("#!/usr/bin/env python3"), f"{name} debe usar shebang Python 3"
 
 
-def test_commit_msg_hook_validation(tmp_path):
-    commit_msg = HOOKS_DIR / "commit-msg"
+def test_commit_msg_hook_validation(tmp_path: Path):
     format_commit = REPO_ROOT / "scripts" / "py" / "format_commit.py"
-
-    # Caso 1: Mensaje inválido (wip)
     invalid_file = tmp_path / "msg_invalid.txt"
     invalid_file.write_text("wip", encoding="utf-8")
-
     proc_invalid = subprocess.run(
         [sys.executable, str(format_commit), "--validate-file", str(invalid_file), "--strict"],
         capture_output=True,
         text=True,
+        check=False,
     )
-    assert proc_invalid.returncode != 0, "Mensaje 'wip' debe ser rechazado en modo strict"
+    assert proc_invalid.returncode != 0
 
-    # Caso 2: Mensaje válido con cuerpo explicativo
     valid_file = tmp_path / "msg_valid.txt"
-    valid_content = (
+    valid_file.write_text(
         "[feat]-[aecb]: implementacion de nueva funcionalidad\n\n"
-        "Cuerpo explicativo detallado con mas de veinte caracteres para pasar el modo strict."
+        "Cuerpo explicativo detallado con mas de veinte caracteres para pasar el modo strict.",
+        encoding="utf-8",
     )
-    valid_file.write_text(valid_content, encoding="utf-8")
-
     proc_valid = subprocess.run(
         [sys.executable, str(format_commit), "--validate-file", str(valid_file), "--strict"],
         capture_output=True,
         text=True,
+        check=False,
     )
-    assert proc_valid.returncode == 0, f"Mensaje válido debe ser aceptado. Error: {proc_valid.stderr}"
+    assert proc_valid.returncode == 0, proc_valid.stderr
 
 
-def test_installer_scripts_exist():
-    ps1_installer = SCRIPTS_PS1_DIR / "install-git-hooks.ps1"
-    sh_installer = SCRIPTS_SH_DIR / "install-git-hooks.sh"
-
-    assert ps1_installer.exists(), "install-git-hooks.ps1 debe existir en scripts/ps1/"
-    assert sh_installer.exists(), "install-git-hooks.sh debe existir en scripts/sh/"
+def test_installer_script_exists():
+    assert (_SCRIPTS_PY_DIR / "install_git_hooks.py").is_file()
+    assert not (REPO_ROOT / "scripts" / "ps1").exists()
+    assert not (REPO_ROOT / "scripts" / "sh").exists()
 
 
 def test_hook_content_matches_requirements():
-    pre_commit = HOOKS_DIR / "pre-commit"
-    commit_msg = HOOKS_DIR / "commit-msg"
-
-    pre_text = pre_commit.read_text(encoding="utf-8")
-    msg_text = commit_msg.read_text(encoding="utf-8")
-
-    assert "GIT_HOOKS_BYPASS" in pre_text, "pre-commit debe soportar variable GIT_HOOKS_BYPASS"
-    assert "GIT_HOOKS_BYPASS" in msg_text, "commit-msg debe soportar variable GIT_HOOKS_BYPASS"
-    assert "format_commit.py" in msg_text, "commit-msg debe invocar format_commit.py"
-    assert "lint-markdown" in pre_text, "pre-commit debe invocar lint-markdown"
+    pre_text = (HOOKS_DIR / "pre-commit").read_text(encoding="utf-8")
+    msg_text = (HOOKS_DIR / "commit-msg").read_text(encoding="utf-8")
+    push_text = (HOOKS_DIR / "pre-push").read_text(encoding="utf-8")
+    assert "GIT_HOOKS_BYPASS" in pre_text and "security_events.py" in pre_text
+    assert "hook_manifest_guard.py" in pre_text and "markdown_lint" in pre_text
+    assert "GIT_HOOKS_BYPASS" in msg_text and "format_commit.py" in msg_text
+    assert "GIT_HOOKS_BYPASS" in push_text and "ci_local.py" in push_text
 
 
-
-def test_pre_push_runs_local_ci():
-    pre_push = (HOOKS_DIR / "pre-push").read_text(encoding="utf-8")
-    assert "GIT_HOOKS_BYPASS" in pre_push and "ci_local.py" in pre_push
-    for installer in (SCRIPTS_PS1_DIR / "install-git-hooks.ps1", SCRIPTS_SH_DIR / "install-git-hooks.sh"):
-        assert "pre-push" in installer.read_text(encoding="utf-8-sig")
-
-
-def test_sh_installer_works_from_worktree(tmp_path):
-    """#210: desde un worktree (.git es un fichero) instala en el common dir del checkout principal."""
+def test_py_installer_works_from_worktree(tmp_path: Path):
     import shutil
-    import pytest
-    sh = doctor_core.posix_shell("sh")
-    if shutil.which("git") is None or sh is None:
-        pytest.skip("necesita git y sh")
+
     main = tmp_path / "aecb"
-    (main / "scripts" / "sh").mkdir(parents=True)
-    shutil.copy2(SCRIPTS_SH_DIR / "install-git-hooks.sh", main / "scripts" / "sh")
+    (main / "scripts" / "py").mkdir(parents=True)
     shutil.copytree(HOOKS_DIR, main / "scripts" / "py" / "hooks")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run([*git, "init", "-q", str(main)], check=True, timeout=30)
     subprocess.run([*git, "-C", str(main), "add", "-A"], check=True, timeout=30)
     subprocess.run([*git, "-C", str(main), "commit", "-q", "--no-verify", "-m", "init"], check=True, timeout=30)
-    worktree = tmp_path / "aecb-claude"
+    worktree = tmp_path / "aecb-wt"
     subprocess.run([*git, "-C", str(main), "worktree", "add", "-q", "--detach", str(worktree)], check=True, timeout=30)
-    proc = subprocess.run([sh, str(worktree / "scripts" / "sh" / "install-git-hooks.sh")],
-                          capture_output=True, text=True, timeout=30)
-    assert proc.returncode == 0, proc.stderr
+    assert install_git_hooks.install_hooks(worktree) == 0
     for name in ("pre-commit", "commit-msg", "pre-push"):
-        assert (main / ".git" / "hooks" / name).is_file()
+        hook = main / ".git" / "hooks" / name
+        assert hook.is_file()
+        assert hook.read_text(encoding="utf-8").startswith(f"#!{Path(sys.executable).as_posix()}")

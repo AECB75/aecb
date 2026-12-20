@@ -7,7 +7,6 @@ metadata:
 
 # Safety Guard — Prevent Destructive Operations
 
-
 ## Uso
 
 Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su nombre: `safety-guard`.
@@ -16,6 +15,7 @@ Se carga sola cuando la tarea encaja con su `description`, o al pedirla por su n
 
 - Si algo de aquí choca con `rules/AGENTS.md`, manda `rules/AGENTS.md`.
 - No escribas datos de proyectos consumidores ni credenciales en el resultado.
+
 ## When to Use
 
 - When working on production systems
