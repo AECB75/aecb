@@ -39,13 +39,22 @@ def test_install_cc_preserves_settings_and_review_md(tmp_path: Path) -> None:
     (proj / ".claude").mkdir(parents=True)
     custom_settings = '{"keep": true}\n'
     custom_review = "# custom review\n"
+    custom_patterns = "version: 1\nopt_in: true\npatterns: []\n"
+    custom_guidance = "# custom guidance\n"
+    custom_mcp = '{"allowManagedPermissionRulesOnly": false}\n'
     (proj / ".claude" / "settings.json").write_text(custom_settings, encoding="utf-8")
+    (proj / ".claude" / "security-patterns.yaml").write_text(custom_patterns, encoding="utf-8")
+    (proj / ".claude" / "claude-security-guidance.md").write_text(custom_guidance, encoding="utf-8")
+    (proj / ".claude" / "managed-mcp.example.json").write_text(custom_mcp, encoding="utf-8")
     (proj / "REVIEW.md").write_text(custom_review, encoding="utf-8")
 
     rc = installer.main(["aecb-cc", "--destination", str(proj), "--no-plugin", "--repo-root", str(fake_repo)])
     assert rc == 0
     assert (proj / "CLAUDE.md").is_file()
     assert (proj / ".claude" / "settings.json").read_text(encoding="utf-8") == custom_settings
+    assert (proj / ".claude" / "security-patterns.yaml").read_text(encoding="utf-8") == custom_patterns
+    assert (proj / ".claude" / "claude-security-guidance.md").read_text(encoding="utf-8") == custom_guidance
+    assert (proj / ".claude" / "managed-mcp.example.json").read_text(encoding="utf-8") == custom_mcp
     assert (proj / "REVIEW.md").read_text(encoding="utf-8") == custom_review
 
 

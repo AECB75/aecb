@@ -1,0 +1,111 @@
+# Opt-in declarative security patterns for Claude Code and aecb-secdev.
+# Copy to .claude/security-patterns.yaml and tune paths/severities per project.
+# Pure regex catalog: contains zero real credentials or PII.
+version: 1
+opt_in: true
+
+patterns:
+  # --- Secrets & credentials ---
+  - id: SEC-SECRET-AWS-KEY
+    category: secrets
+    severity: critical
+    cwe: CWE-798
+    enabled: true
+    pattern: "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b"
+    message: "Posible AWS Access Key ID embebida; mover a gestor de secretos."
+
+  - id: SEC-SECRET-GITHUB-TOKEN
+    category: secrets
+    severity: critical
+    cwe: CWE-798
+    enabled: true
+    pattern: "\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\\b|\\bgithub_pat_[A-Za-z0-9_]{22,}\\b"
+    message: "Posible token de GitHub embebido; rotar y cargar por entorno."
+
+  - id: SEC-SECRET-CLOUD-KEY
+    category: secrets
+    severity: high
+    cwe: CWE-798
+    enabled: true
+    pattern: "\\b(?:AIza[0-9A-Za-z_-]{35}|sk_live_[0-9A-Za-z]{20,}|rk_live_[0-9A-Za-z]{20,}|xoxb-[0-9A-Za-z-]{20,})\\b"
+    message: "Posible API key o token de proveedor embebido en codigo."
+
+  - id: SEC-SECRET-PRIVATE-KEY
+    category: secrets
+    severity: critical
+    cwe: CWE-321
+    enabled: true
+    pattern: "-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"
+    message: "Cabecera de clave privada PEM detectada; prohibido versionarla."
+
+  - id: SEC-SECRET-JWT
+    category: secrets
+    severity: medium
+    cwe: CWE-532
+    enabled: true
+    pattern: "\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b"
+    message: "Posible JWT literal en codigo, fixture o log."
+
+  - id: SEC-SECRET-ASSIGNMENT
+    category: secrets
+    severity: medium
+    cwe: CWE-798
+    enabled: true
+    pattern: "(?i)\\b(?:password|passwd|api_?key|client_?secret)\\s*[:=]\\s*['\"][^'\"\\s$]{8,}['\"]"
+    message: "Posible secreto literal asignado; verificar si debe venir de env/KMS."
+
+  # --- Multi-tenant isolation ---
+  - id: SEC-TENANT-SQL-NO-SCOPE
+    category: multi_tenant
+    severity: high
+    cwe: CWE-639
+    enabled: true
+    paths: ["**/*.py", "**/*.go", "**/*.java", "**/*.sql"]
+    pattern: "(?i)\\b(?:UPDATE|DELETE\\s+FROM)\\s+[a-z0-9_]+\\s+(?:SET\\s+.+?\\s+)?WHERE\\b(?!.*(?:tenant_id|org_id|account_id))"
+    message: "Sentencia UPDATE/DELETE sin filtro explicito de tenant_id/org_id."
+
+  - id: SEC-TENANT-HEADER-TRUST
+    category: multi_tenant
+    severity: high
+    cwe: CWE-284
+    enabled: true
+    paths: ["**/*.py", "**/*.go", "**/*.java"]
+    pattern: "(?i)(?:headers|header)\\s*(?:\\[|\\.get\\()\\s*['\"]x-(?:tenant|org|account)-id['\"]"
+    message: "Lectura directa de cabecera X-Tenant-Id/X-Org-Id; validar contra claims firmados."
+
+  - id: SEC-TENANT-CACHE-KEY
+    category: multi_tenant
+    severity: medium
+    cwe: CWE-200
+    enabled: true
+    paths: ["**/*.py", "**/*.go", "**/*.java"]
+    pattern: "(?i)cache(?:_key)?\\s*=\\s*f?['\"](?!.*(?:tenant|org|account))[a-z0-9_:-]*\\{"
+    message: "Clave de cache sin prefijo de tenant; riesgo de fuga entre inquilinos."
+
+  # --- Unsafe execution / transport defaults ---
+  - id: SEC-EXEC-SHELL-TRUE
+    category: insecure_defaults
+    severity: high
+    cwe: CWE-78
+    enabled: true
+    paths: ["**/*.py"]
+    pattern: "\\bsubprocess\\.(?:run|Popen|call|check_output|check_call)\\([^)]*shell\\s*=\\s*True"
+    message: "Uso de subprocess con shell=True; pasar argv como lista."
+
+  - id: SEC-EXEC-OS-SYSTEM
+    category: insecure_defaults
+    severity: high
+    cwe: CWE-78
+    enabled: true
+    paths: ["**/*.py"]
+    pattern: "\\bos\\.(?:system|popen)\\s*\\("
+    message: "Uso de os.system/os.popen; sustituir por subprocess sin shell."
+
+  - id: SEC-TLS-VERIFY-FALSE
+    category: insecure_defaults
+    severity: high
+    cwe: CWE-295
+    enabled: true
+    paths: ["**/*.py"]
+    pattern: "\\bverify\\s*=\\s*False\\b"
+    message: "Verificacion TLS deshabilitada (verify=False)."

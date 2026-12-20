@@ -439,3 +439,37 @@ def test_doc13_and_doc18_cover_six_admin_keys(tmp_path: Path, repo: Path, claude
     harnesses = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
     assert "admin_plugin_governance" in harnesses["asymmetries"]["agy"]
 
+
+def test_doc18_validates_declarative_security_keys(tmp_path: Path, claude_home: Path):
+    project = tmp_path / "proj-decl-sec"
+    _write(
+        project / ".claude" / "settings.json",
+        json.dumps({
+            "permissions": {"deny": ["Read(./.env)", "Read(./secrets/**)"]},
+            "allowManagedPermissionRulesOnly": "invalid",
+            "managedMcpServers": [123],
+        }),
+    )
+    res18 = _run(_ctx(tmp_path, claude_home, _REPO_ROOT, project), "DOC-18")
+    assert res18.status == core.STATUS_WARN
+    joined = " ".join((res18.message, *res18.evidence))
+    assert "allowManagedPermissionRulesOnly" in joined
+    assert "managedMcpServers" in joined
+
+    _write(
+        project / ".claude" / "settings.json",
+        json.dumps({
+            "permissions": {"deny": ["Read(./.env)", "Read(./secrets/**)"]},
+            "allowManagedPermissionRulesOnly": True,
+            "managedMcpServers": {"internal-mcp": {"command": "python3"}},
+        }),
+    )
+    res_ok = _run(_ctx(tmp_path, claude_home, _REPO_ROOT, project), "DOC-18")
+    assert res_ok.status in (core.STATUS_PASS, core.STATUS_SKIP)
+    assert "debería ser" not in " ".join((res_ok.message, *res_ok.evidence))
+    assert "debe " not in " ".join((res_ok.message, *res_ok.evidence))
+    assert len((_ECC / "scripts" / "py" / "doctor_claude.py").read_text(encoding="utf-8").splitlines()) <= 800
+
+    harnesses = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
+    assert "declarative_security_settings" in harnesses["asymmetries"]["agy"]
+

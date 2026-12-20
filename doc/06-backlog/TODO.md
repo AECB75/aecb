@@ -19,10 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb-cc]: Seguridad declarativa — .claude/security-patterns.yaml, threat-model SARIF y autoMode hard_deny/soft_deny** (`P2 (Medio / M)`)
-  <!-- aecb-task: id=feat-iss-09-seguridad-declarativa-claude-security-patterns-y issue=255 -->
-  - Issue: [#255](https://github.com/AECB75/aecb/issues/255)
-  - Etiquetas: `type:feat`, `harness:claude`, `area:infra`, `security`, `priority:2`
 - [ ] **[feat]-[aecb,claude]: Sección ## Gotchas en skills, progressive disclosure (>250L) y plugin relevance signals** (`P2 (Medio / S)`)
   <!-- aecb-task: id=feat-iss-10-secci-n-gotchas-en-skills-progressive-disclosure issue=256 -->
   - Issue: [#256](https://github.com/AECB75/aecb/issues/256)

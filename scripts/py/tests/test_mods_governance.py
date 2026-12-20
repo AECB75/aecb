@@ -181,3 +181,34 @@ def test_doctor_mods_notes_checks_project_and_user_settings(tmp_path: Path):
     assert any("disableSideloadFlags" in w for w in warnings)
     assert any("allowManagedHooksOnly" in i for i in infos)
 
+
+def test_validate_declarative_security_settings(tmp_path: Path, capsys):
+    valid_dict = {
+        "allowManagedPermissionRulesOnly": True,
+        "managedMcpServers": {"sec": {"command": "python3"}},
+    }
+    assert mods_check.validate_declarative_security_settings(valid_dict) == ([], [])
+
+    valid_list = {
+        "allowManagedPermissionRulesOnly": False,
+        "managedMcpServers": ["sec-a", {"name": "sec-b"}],
+    }
+    assert mods_check.validate_declarative_security_settings(valid_list) == ([], [])
+
+    bad = {
+        "allowManagedPermissionRulesOnly": "yes",
+        "managedMcpServers": {"": {"command": "python3"}},
+    }
+    warns, missing = mods_check.validate_declarative_security_settings(bad)
+    assert missing == []
+    assert any("allowManagedPermissionRulesOnly" in w for w in warns)
+    assert any("managedMcpServers" in w for w in warns)
+
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_text(json.dumps({"managedMcpServers": "bad"}), encoding="utf-8")
+    assert mods_check.main(["--settings", str(settings_file), "--check", "--json"]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "FAIL"
+    assert any("managedMcpServers" in w for w in out["warnings"])
+    assert set(out["missing_keys"]) == set(mods_check.ADMIN_POLICY_KEYS)
+

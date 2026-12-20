@@ -50,6 +50,12 @@ FILE_HOOKS_JSON = "hooks.json"
 FILE_REVIEW_MD = "REVIEW.md"
 FILE_SETTINGS_JSON = "settings.json"
 FILE_CLAUDE_MD = "CLAUDE.md"
+PRESERVED_TEMPLATE_FILES = frozenset({
+    FILE_SETTINGS_JSON,
+    "security-patterns.yaml",
+    "claude-security-guidance.md",
+    "managed-mcp.example.json",
+})
 PLUGIN_ROOT_TOKEN = "${AECB_PLUGIN_ROOT}"
 DEFAULT_PLUGINS_HOME = Path(".gemini", "config", "plugins")
 CLEANUP_DIRS = frozenset({"__pycache__", "tests"})
@@ -113,7 +119,7 @@ def _copy_project_template(source_dir: Path, destination: Path) -> None:
         dst_file = (dst_claude / rel).resolve()
         if base_resolved not in dst_file.parents:
             raise ValueError(f"Ruta fuera del destino de plantilla: {rel}")
-        if rel.as_posix() == FILE_SETTINGS_JSON and dst_file.exists():
+        if rel.as_posix() in PRESERVED_TEMPLATE_FILES and dst_file.exists():
             print(f"[i] Se conserva {dst_file} existente.")
             continue
         dst_file.parent.mkdir(parents=True, exist_ok=True)

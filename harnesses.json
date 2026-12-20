@@ -132,7 +132,8 @@
       "hooks.ConfigChange": "Antigravity no expone el evento ConfigChange; en Claude Code registra cambios en .claude/settings* y skills/ vía scripts/py/hook_config_change.py con redacción de secretos en .agents/config-changes.jsonl.",
       "hooks.CwdChanged": "Antigravity no expone el evento CwdChanged ni CLAUDE_ENV_FILE; plantilla opcional y helper seguro en scripts/py/hook_config_change.py --event cwd_changed.",
       "hooks.TeammateIdle": "Antigravity no expone el evento TeammateIdle (Agent Teams de Claude Code); motor de gate en scripts/py/session_gate.py --event teammate_idle y plantilla opcional.",
-      "hooks.TaskCompleted": "Antigravity no expone el evento TaskCompleted (Agent Teams de Claude Code); motor de gate en scripts/py/session_gate.py --event task_completed y plantilla opcional."
+      "hooks.TaskCompleted": "Antigravity no expone el evento TaskCompleted (Agent Teams de Claude Code); motor de gate en scripts/py/session_gate.py --event task_completed y plantilla opcional.",
+      "declarative_security_settings": "Las claves de .claude/settings.json (permissions.blockReadsOutsideWorkingDirectories, permissions.blockWritesOutsideWorkingDirectories, autoMode environment/hard_deny/soft_deny/classifyAllShell, allowManagedPermissionRulesOnly, managedMcpServers) son específicas de Claude Code; ambos harnesses comparten las plantillas opt-in en aecb-secdev/templates/ y el triaje SARIF 2.1.0 en aecb-secdev/scripts/py/sarif_triage.py."
     },
     "claude": {
       "programmatic_sdk_runner": "google-antigravity SDK (localharness) es específico del runtime Antigravity; aecb-cc usa hooks declarativos en aecb-cc/hooks/hooks.json y runners CLI stdlib."

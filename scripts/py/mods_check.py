@@ -30,6 +30,12 @@ KEY_DISABLE_SIDELOAD = "disableSideloadFlags"
 KEY_DISABLE_CMD_PLUGIN_SRCS = "disableCommandPluginSources"
 KEY_PLUGIN_REDIRECTS = "pluginRedirects"
 KEY_PREPEND_PLUGINS = "prependPlugins"
+KEY_ALLOW_MANAGED_PERM_RULES = "allowManagedPermissionRulesOnly"
+KEY_MANAGED_MCP_SERVERS = "managedMcpServers"
+DECLARATIVE_SECURITY_KEYS: Tuple[str, ...] = (
+    KEY_ALLOW_MANAGED_PERM_RULES,
+    KEY_MANAGED_MCP_SERVERS,
+)
 TYPE_BOOL = "bool"
 TYPE_DICT = "dict"
 TYPE_LIST = "list"
@@ -247,11 +253,57 @@ def validate_admin_settings(data: Dict[str, Any], label: str = _FILE_SETTINGS) -
     return warnings, missing
 
 
+def _check_managed_mcp_value(label: str, val: Any) -> Optional[str]:
+    if isinstance(val, dict):
+        valid_dict = all(isinstance(k, str) and bool(k.strip()) and isinstance(v, dict) for k, v in val.items())
+        return None if valid_dict else f"{label}: '{KEY_MANAGED_MCP_SERVERS}' debe mapear nombres no vacíos a dicts."
+    if isinstance(val, list):
+        valid_list = all((isinstance(item, str) and bool(item.strip())) or isinstance(item, dict) for item in val)
+        return None if valid_list else f"{label}: '{KEY_MANAGED_MCP_SERVERS}' debe contener nombres o diccionarios."
+    return f"{label}: '{KEY_MANAGED_MCP_SERVERS}' debería ser dict o list."
+
+
+def validate_declarative_security_settings(
+    data: Dict[str, Any],
+    label: str = _FILE_SETTINGS,
+) -> Tuple[List[str], List[str]]:
+    """Valida allowManagedPermissionRulesOnly y managedMcpServers (DOC-18)."""
+    warnings: List[str] = []
+    missing: List[str] = []
+    if KEY_ALLOW_MANAGED_PERM_RULES not in data:
+        missing.append(KEY_ALLOW_MANAGED_PERM_RULES)
+    elif not isinstance(data[KEY_ALLOW_MANAGED_PERM_RULES], bool):
+        warnings.append(f"{label}: '{KEY_ALLOW_MANAGED_PERM_RULES}' debería ser bool.")
+    if KEY_MANAGED_MCP_SERVERS not in data:
+        missing.append(KEY_MANAGED_MCP_SERVERS)
+    else:
+        mcp_warn = _check_managed_mcp_value(label, data[KEY_MANAGED_MCP_SERVERS])
+        if mcp_warn:
+            warnings.append(mcp_warn)
+    return warnings, missing
+
+
+def _audit_settings_file(
+    data: Dict[str, Any],
+    scope_label: str,
+    file_label: str,
+) -> Tuple[List[str], List[str]]:
+    warnings, missing = validate_admin_settings(data, file_label)
+    infos: List[str] = []
+    if missing:
+        infos.append(f"Recomendación admin ({scope_label}): considera definir " + ", ".join(missing) + ".")
+    sec_warns, sec_missing = validate_declarative_security_settings(data, file_label)
+    warnings.extend(sec_warns)
+    if sec_missing:
+        infos.append(f"Recomendación seguridad declarativa ({scope_label}): considera definir " + ", ".join(sec_missing) + ".")
+    return warnings, infos
+
+
 def doctor_mods_notes(
     claude_home: Optional[Path],
     project_settings: Optional[Path] = None,
 ) -> Tuple[List[str], List[str]]:
-    """Comprueba gobernanza admin de plugins/mods (6 claves) en settings.json (DOC-18)."""
+    """Comprueba gobernanza admin (6 claves) y seguridad declarativa en settings.json (DOC-18)."""
     if claude_home is None and project_settings is None:
         return [], []
     warnings: List[str] = []
@@ -267,17 +319,15 @@ def doctor_mods_notes(
         raw_plugins = installed.get(_K_PLUGINS)
         plugins = raw_plugins if isinstance(raw_plugins, dict) else {}
         if settings_path.is_file():
-            w, missing = validate_admin_settings(settings, f"usuario/{_FILE_SETTINGS}")
+            w, info = _audit_settings_file(settings, "usuario", f"usuario/{_FILE_SETTINGS}")
             warnings.extend(w)
-            if missing:
-                infos.append("Recomendación admin (usuario): considera definir " + ", ".join(missing) + ".")
+            infos.extend(info)
 
     if project_settings is not None and Path(project_settings).is_file():
         proj_data = _read_json(Path(project_settings))
-        w, missing = validate_admin_settings(proj_data, f"proyecto/{_FILE_SETTINGS}")
+        w, info = _audit_settings_file(proj_data, "proyecto", f"proyecto/{_FILE_SETTINGS}")
         warnings.extend(w)
-        if missing:
-            infos.append("Recomendación admin (proyecto): considera definir " + ", ".join(missing) + ".")
+        infos.extend(info)
 
     has_mods_plugin = any("mods" in str(name).lower() for name in plugins)
     has_sec_default = any(SEC_DEFAULT_PLUGIN in str(name).lower() for name in plugins)
@@ -292,7 +342,7 @@ def doctor_mods_notes(
 
 
 def run_admin_policy_check(settings_path: Path) -> Dict[str, Any]:
-    """Audita un fichero settings.json contra las 6 claves admin recomendadas."""
+    """Audita un fichero settings.json contra las 6 claves admin y controles declarativos."""
     target = Path(settings_path)
     if not target.is_file():
         return {
@@ -304,7 +354,11 @@ def run_admin_policy_check(settings_path: Path) -> Dict[str, Any]:
         }
     data = _read_json(target)
     warnings, missing = validate_admin_settings(data, target.name)
+    sec_warnings, sec_missing = validate_declarative_security_settings(data, target.name)
+    warnings.extend(sec_warnings)
     infos = [f"Recomendación admin: considera definir {', '.join(missing)}."] if missing else []
+    if sec_missing:
+        infos.append(f"Recomendación seguridad declarativa: considera definir {', '.join(sec_missing)}.")
     status = "FAIL" if warnings else "OK"
     reason = f"{len(warnings)} error(es) de tipo en claves admin." if warnings else "Claves admin válidas."
     return {
