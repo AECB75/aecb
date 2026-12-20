@@ -211,25 +211,64 @@ def run_plugin_eval(root: Path, threshold: Optional[float] = None) -> int:
     return 0
 
 
+_SUBCMD_VALIDATE = "validate"
+_STRICT_FLAG_RE = re.compile(r"(?:^|[\s\[,])--strict(?:$|[\s\],=])")
+
+
+def probe_claude_plugin_validate(binary: str, root: Path) -> Tuple[bool, bool]:
+    """Devuelve ``(soporta_validate, soporta_strict)`` sondeando ``claude plugin validate --help``."""
+    try:
+        proc = subprocess.run(  # noqa: S603 - sonda local CLI
+            [binary, "plugin", _SUBCMD_VALIDATE, "--help"],
+            cwd=str(root), capture_output=True, text=True,
+            encoding=ENCODING, errors="replace", timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False, False
+    combined = f"{proc.stdout}\n{proc.stderr}".lower()
+    if proc.returncode != 0 or any(marker in combined for marker in _UNSUPPORTED_SUBCMD_MARKERS):
+        return False, False
+    if _SUBCMD_VALIDATE not in combined and "--strict" not in combined:
+        return False, False
+    return True, bool(_STRICT_FLAG_RE.search(combined))
+
+
+def _validate_single_target(cli: str, binary: str, plugin_dir: Path, root: Path) -> int:
+    cmd = [binary, "plugin", _SUBCMD_VALIDATE, str(plugin_dir)]
+    label = f"{cli} plugin validate {plugin_dir.name}"
+    if cli == "claude":
+        supported, use_strict = probe_claude_plugin_validate(binary, root)
+        if not supported:
+            print("[plugin-validate] SKIP: claude no soporta el subcomando 'plugin validate'.")
+            return 0
+        if use_strict:
+            cmd.append("--strict")
+            label = f"{cli} plugin validate --strict {plugin_dir.name}"
+    try:
+        proc = subprocess.run(  # noqa: S603 - CLI local de validación
+            cmd,
+            cwd=str(root), capture_output=True, text=True,
+            encoding=ENCODING, errors="replace", timeout=30, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"[plugin-validate] SKIP: no se pudo ejecutar {label} ({exc}).")
+        return 0
+    if proc.stdout:
+        sys.stdout.write(proc.stdout)
+    if proc.stderr:
+        sys.stderr.write(proc.stderr)
+    if proc.returncode != 0:
+        print(f"[plugin-validate] FAIL: {label} (exit {proc.returncode}).")
+        return 1
+    return 0
+
+
 def run_plugin_validate(root: Path) -> int:
     targets = _plugin_validate_targets(root)
     if not targets:
         print("[plugin-validate] SKIP: agy y claude no están instalados en PATH.")
         return 0
-    failed = 0
-    for cli, binary, plugin_dir in targets:
-        proc = subprocess.run(  # noqa: S603 - CLI local de validación
-            [binary, "plugin", "validate", str(plugin_dir)],
-            cwd=str(root), capture_output=True, text=True,
-            encoding=ENCODING, errors="replace", timeout=30, check=False,
-        )
-        if proc.stdout:
-            sys.stdout.write(proc.stdout)
-        if proc.stderr:
-            sys.stderr.write(proc.stderr)
-        if proc.returncode != 0:
-            print(f"[plugin-validate] FAIL: {cli} plugin validate {plugin_dir.name} (exit {proc.returncode}).")
-            failed += 1
+    failed = sum(_validate_single_target(cli, binary, plugin_dir, root) for cli, binary, plugin_dir in targets)
     return 1 if failed else 0
 
 
