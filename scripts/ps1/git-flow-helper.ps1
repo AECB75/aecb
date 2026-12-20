@@ -176,9 +176,9 @@ try {
                 throw "Debe proporcionar un título para la PR (-Title '[type]-[projects]: <title>')."
             }
             Write-Host "[+] Verificando pre-merge Quality Gate en rama '$currentBranch'..." -ForegroundColor Cyan
-            $auditScript = Join-Path $PSScriptRoot "aecb.ps1"
+            $auditScript = Join-Path $PSScriptRoot "..\py\aecb.py"
             if (Test-Path $auditScript) {
-                pwsh -NoProfile -File $auditScript workspace-audit --clean
+                python $auditScript workspace-audit --clean
                 if ($LASTEXITCODE -ne 0) {
                     throw "Quality Gate falló. Corrija los errores antes de abrir la PR."
                 }
@@ -225,13 +225,13 @@ $Title
         }
 
         "complete-task" {
-            $completeScript = Join-Path $PSScriptRoot "aecb.ps1"
+            $completeScript = Join-Path $PSScriptRoot "..\py\aecb.py"
             $cmdArgs = @("complete-task-pr")
             if ($Title) { $cmdArgs += @("--title", $Title) }
             if ($Body) { $cmdArgs += @("--body", $Body) }
             if ($ReviewOnly) { $cmdArgs += "--review-only" }
             if ($Yes) { $cmdArgs += "--yes" }
-            pwsh -NoProfile -File $completeScript @cmdArgs
+            python $completeScript @cmdArgs
         }
     }
 } finally {

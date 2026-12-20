@@ -124,8 +124,7 @@ def test_safety_gate_is_one_engine_for_both_plugins():
     assert "scripts/py/hook_pretool.py\\\" --format agy" in agy_hooks
     assert "scripts/py/hook_pretool.py\\\" --format claude" in ecc_hooks
     assert "hook_safety.py" not in agy_hooks and "hook_safety.py" not in ecc_hooks
-    for launcher in ("scripts/ps1/aecb.ps1", "scripts/sh/aecb.sh"):
-        assert "DROP" not in (_REPO_ROOT / launcher).read_text(encoding="utf-8-sig")
+    assert "DROP" not in (_REPO_ROOT / "scripts/py/aecb.py").read_text(encoding="utf-8")
     mirrored = _REPO_ROOT / "aecb-cc" / "scripts" / "py" / "hook_safety.py"
     assert mirrored.read_bytes() == (_SCRIPTS_DIR / "hook_safety.py").read_bytes()
 
@@ -214,27 +213,21 @@ def test_session_start_real_plugin_rules_present():
     assert session_start_rules.build_response() != {}
 
 
-_PROFILES_SH = """case "$PHASE" in
-  generic)
-    SKILLS=(tdd-workflow)
-    AGENTS=(planner.md)
-    ;;
-  go)
-    SKILLS=(golang-patterns tdd-workflow)
-    AGENTS=(go-reviewer.md)
-    ;;
-esac
-"""
-
-
 @pytest.fixture
-def profiled_repo(repo: Path) -> Path:
+def profiled_repo(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    import stack_profiles as sp  # noqa: PLC0415
+
+    fake_profiles = {
+        "generic": sp.ProfileSpec(skills=("tdd-workflow",), agents=("planner.md",)),
+        "go": sp.ProfileSpec(skills=("golang-patterns", "tdd-workflow"), agents=("go-reviewer.md",)),
+    }
+    monkeypatch.setattr(sp, "PROFILES", fake_profiles)
     for name in ("golang-patterns", "healthcare"):
         (repo / "skills" / name).mkdir()
         (repo / "skills" / name / "SKILL.md").write_text(f"# {name}\n", encoding="utf-8")
     (repo / "agents" / "go-reviewer.md").write_text("# go\n", encoding="utf-8")
-    (repo / "scripts" / "sh").mkdir(parents=True)
-    (repo / "scripts" / "sh" / "aecb-sync.sh").write_text(_PROFILES_SH, encoding="utf-8")
+    (repo / "scripts" / "py").mkdir(parents=True, exist_ok=True)
+    (repo / "scripts" / "py" / "stack_profiles.py").write_text("# profiles marker\n", encoding="utf-8")
     manifest_dir = repo / "aecb-cc" / ".claude-plugin"
     manifest_dir.mkdir(parents=True)
     (manifest_dir / "plugin.json").write_text(json.dumps({"name": "aecb-cc", "version": "9.9.9", "license": "MIT"}),

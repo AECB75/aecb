@@ -16,21 +16,19 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 import repo_profiles as rp  # noqa: E402
+import stack_profiles as sp  # noqa: E402
 
-SYNC_SH = (
-    "case x in\n"
-    "  generic)\n    SKILLS=(base)\n    AGENTS=(planner.md)\n    ;;\n"
-    "  go)\n    SKILLS=(golang base)\n    AGENTS=(go-reviewer.md planner.md)\n    ;;\n"
-    "  python)\n    SKILLS=(py-patterns)\n    AGENTS=(py-reviewer.md)\n    ;;\n"
-    "esac\n"
-)
+FAKE_PROFILES = {
+    "generic": sp.ProfileSpec(skills=("base",), agents=("planner.md",)),
+    "go": sp.ProfileSpec(skills=("golang", "base"), agents=("go-reviewer.md", "planner.md")),
+    "python": sp.ProfileSpec(skills=("py-patterns",), agents=("py-reviewer.md",)),
+}
 
 
 @pytest.fixture()
-def aecb(tmp_path: Path) -> Path:
+def aecb(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(sp, "PROFILES", FAKE_PROFILES)
     root = tmp_path / "aecb"
-    (root / "scripts" / "sh").mkdir(parents=True)
-    (root / "scripts" / "sh" / "aecb-sync.sh").write_text(SYNC_SH, encoding="utf-8")
     for skill in ("base", "golang", "py-patterns"):
         (root / "skills" / skill).mkdir(parents=True)
         (root / "skills" / skill / "SKILL.md").write_text(f"# {skill}\n", encoding="utf-8")
@@ -98,15 +96,14 @@ def test_missing_manifest_fails_with_exit_code(tmp_path: Path, aecb: Path) -> No
     assert rp.main(["install", "--repo", str(tmp_path), "--aecb-root", str(aecb)]) == 1
 
 
-STACK_CASES = {"status", "generic", "network-infra", "java-spring", "angular", "go", "python", "all", "infra", "*"}
+STACK_CASES = {"generic", "network-infra", "java-spring", "angular", "go", "python"}
 
 
 def test_real_profiles_are_stack_named_and_agnostic() -> None:
-    text = (_REPO_ROOT / "scripts" / "sh" / "aecb-sync.sh").read_text(encoding="utf-8")
-    for profile in ("network-infra", "java-spring", "angular", "go", "python"):
+    assert set(sp.PROFILES) == STACK_CASES
+    for profile in sp.STACK_PROFILES:
         assert rp.expected_catalog(_REPO_ROOT, profile) is not None, profile
-    cases = re.findall(r"^  ([a-z|-]+)\)$", text, re.MULTILINE)
-    assert all(set(c.split("|")) <= STACK_CASES for c in cases), cases
+    assert sp.validate_profiles(_REPO_ROOT) == ()
 
 
 # --- auto-escaneo (#173) ---------------------------------------------------------

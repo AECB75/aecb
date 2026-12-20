@@ -88,10 +88,9 @@ def test_quarantine_agents_in_own_workflows_and_sync_profiles() -> None:
     assert "aecb-secdev/agents/secdev-quarantine-reader" in ws.OWN_WORKFLOWS
     assert ws.audit(_REPO_ROOT) == []
 
-    sync_sh = (_REPO_ROOT / "scripts" / "sh" / "aecb-sync.sh").read_text(encoding="utf-8")
-    sync_ps1 = (_REPO_ROOT / "scripts" / "ps1" / "aecb-sync.ps1").read_text(encoding="utf-8")
-    assert "quarantine-reader.md" in sync_sh
-    assert "quarantine-reader.md" in sync_ps1
+    import stack_profiles as sp  # noqa: PLC0415
+
+    assert "quarantine-reader.md" in sp.PROFILES["generic"].agents
     assert "bookmarks.py" in sh.MIRRORED_PY_MODULES
 
 

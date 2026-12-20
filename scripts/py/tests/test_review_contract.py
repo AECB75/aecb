@@ -124,22 +124,21 @@ def test_doc_templates_check_dir_skips_readme_and_checks_github(tmp_path: Path) 
     assert ".github/ISSUE_TEMPLATE/bug.md" in dt.check_github(tmp_path)
 
 
-@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="requiere bash POSIX")
-def test_install_sh_copies_and_preserves_review_md(tmp_path: Path) -> None:
+def test_install_py_copies_and_preserves_review_md(tmp_path: Path) -> None:
     fake_repo = tmp_path / "aecb"
     (fake_repo / "scripts" / "py").mkdir(parents=True)
     for mod in ("sync_harness.py", "install_manifest.py"):
         (fake_repo / "scripts" / "py" / mod).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
     shutil.copytree(REPO_ROOT / "aecb-cc" / "project-template", fake_repo / "aecb-cc" / "project-template")
-    shutil.copy2(REPO_ROOT / "install.sh", fake_repo / "install.sh")
+    shutil.copy2(REPO_ROOT / "install.py", fake_repo / "install.py")
 
     dest = tmp_path / "proj"
     env = dict(os.environ, AECB_NO_PLUGIN="1")
-    proc = subprocess.run(["bash", str(fake_repo / "install.sh"), "aecb-cc", str(dest)], env=env, check=False)
+    proc = subprocess.run([sys.executable, str(fake_repo / "install.py"), "aecb-cc", str(dest)], env=env, check=False)
     assert proc.returncode == 0
     assert (dest / "REVIEW.md").is_file()
 
     (dest / "REVIEW.md").write_text(VALID_REVIEW_MD + "\n<!-- custom -->\n", encoding="utf-8")
-    proc2 = subprocess.run(["bash", str(fake_repo / "install.sh"), "aecb-cc", str(dest)], env=env, check=False)
+    proc2 = subprocess.run([sys.executable, str(fake_repo / "install.py"), "aecb-cc", str(dest)], env=env, check=False)
     assert proc2.returncode == 0
     assert "<!-- custom -->" in (dest / "REVIEW.md").read_text(encoding="utf-8")

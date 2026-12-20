@@ -142,14 +142,13 @@ def test_ca01_doc13_validates_rules_settings_and_automode(tmp_path: Path) -> Non
     assert run_doc13().status == core.STATUS_PASS
 
 
-@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="requiere bash POSIX")
-def test_ca01_install_sh_preserves_existing_settings_json(tmp_path: Path) -> None:
+def test_ca01_install_py_preserves_existing_settings_json(tmp_path: Path) -> None:
     fake_repo = tmp_path / "aecb"
     (fake_repo / "scripts" / "py").mkdir(parents=True)
     for mod in ("sync_harness.py", "install_manifest.py"):
         (fake_repo / "scripts" / "py" / mod).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
     shutil.copytree(_REPO_ROOT / "aecb-cc" / "project-template", fake_repo / "aecb-cc" / "project-template")
-    shutil.copy2(_REPO_ROOT / "install.sh", fake_repo / "install.sh")
+    shutil.copy2(_REPO_ROOT / "install.py", fake_repo / "install.py")
 
     dest = tmp_path / "consumer-proj"
     (dest / ".claude").mkdir(parents=True)
@@ -158,7 +157,7 @@ def test_ca01_install_sh_preserves_existing_settings_json(tmp_path: Path) -> Non
 
     env = dict(os.environ, AECB_NO_PLUGIN="1")
     proc = subprocess.run(
-        ["bash", str(fake_repo / "install.sh"), "aecb-cc", str(dest)],
+        [sys.executable, str(fake_repo / "install.py"), "aecb-cc", str(dest)],
         env=env, capture_output=True, text=True, check=False,
     )
     assert proc.returncode == 0, proc.stderr
@@ -169,7 +168,7 @@ def test_ca01_install_sh_preserves_existing_settings_json(tmp_path: Path) -> Non
     # Si no existe settings.json en destino, sí lo copia desde la plantilla
     dest_fresh = tmp_path / "fresh-proj"
     proc2 = subprocess.run(
-        ["bash", str(fake_repo / "install.sh"), "aecb-cc", str(dest_fresh)],
+        [sys.executable, str(fake_repo / "install.py"), "aecb-cc", str(dest_fresh)],
         env=env, capture_output=True, text=True, check=False,
     )
     assert proc2.returncode == 0, proc2.stderr

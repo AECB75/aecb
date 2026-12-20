@@ -92,7 +92,7 @@ flowchart LR
    - Ampliar `DOC-16` para comprobar que el comando/script registrado en `mcp_config.json` / `.mcp.json` existe en disco, validar configuración de `session_sink` (URL válida si `enabled=true`, cero secretos literales) y reportar en evidencias las sesiones `.json` registradas.
    - En `session_start_rules.py`: añadir aviso compacto de 1 línea si `AECB_ENV_DIR` no existe o `mode == "tool"` no alcanza Ollama/modelo.
 
-6. **[`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py), [`install.ps1`](../../../install.ps1) e [`install.sh`](../../../install.sh)**:
+6. **[`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py), `install.ps1` e `install.sh`**:
    - Añadir `"local_model_telemetry.py"` a `MIRRORED_PY_MODULES` en `sync_harness.py`.
    - En `install.ps1` / `install.sh` (`target agy`): invocar de forma idempotente `local_model.py register-agy` (con parámetro opt-out `-NoRegisterMcp` / `AECB_NO_REGISTER_MCP=1`).
 

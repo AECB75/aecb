@@ -3,7 +3,7 @@
 Fase 4 (complete_task_pr.py): revisión previa, gate de calidad, commit, push y PR.
 
 Motor único de los dos plugins. Se lanza con ``aecb complete-task-pr`` (lanzador
-``scripts/ps1/aecb.ps1`` o ``scripts/sh/aecb.sh``) y ``claude`` lo trae en
+``scripts/py/aecb.py``) y ``claude`` lo trae en
 ``scripts/py/`` (sync_harness.py), así que
 funciona en cualquier repo con solo los scripts del plugin (CA-06).
 

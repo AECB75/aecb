@@ -9,7 +9,7 @@ perfiles (sin lo que ya aporta el perfil global `generic`) en `<repo>/.agents/`,
 registra lo instalado en `.agents/.aecb-profiles.lock.json` y mantiene un bloque
 gestionado en `.agents/.gitignore` para que las copias no se versionen.
 
-Las listas de cada perfil se leen de `scripts/sh/aecb-sync.sh` (fuente única,
+Las listas de cada perfil se leen de `scripts/py/stack_profiles.py` (fuente única,
 igual que /aecb-doctor). Solo toca los elementos que gestiona: las skills y
 agentes propios del repositorio nunca se modifican.
 
@@ -38,8 +38,8 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-from doctor_agy import expected_catalog  # noqa: E402
 import stack_detect  # noqa: E402
+from stack_profiles import expected_catalog  # noqa: E402
 
 PROFILES_FILE = ".governance/aecb-profiles.json"
 AGENTS_DIR = ".agents"
@@ -91,7 +91,7 @@ def resolve_selection(aecb_root: Path, profiles: Sequence[str]) -> Selection:
     for profile in profiles:
         catalog = expected_catalog(aecb_root, profile)
         if catalog is None:
-            raise ValueError(f"Perfil desconocido: '{profile}' (ver scripts/sh/aecb-sync.sh).")
+            raise ValueError(f"Perfil desconocido: '{profile}' (ver scripts/py/stack_profiles.py).")
         skills.update(dict.fromkeys(s for s in catalog[0] if s not in base[0]))
         agents.update(dict.fromkeys(a for a in catalog[1] if a not in base[1]))
     return Selection(tuple(profiles), tuple(skills), tuple(agents))

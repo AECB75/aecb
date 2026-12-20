@@ -2,7 +2,7 @@
 """
 Manifiesto de instalación de antigravity / claude (install_manifest.py).
 
-Los instaladores (install.ps1, install.sh, aecb-sync.ps1, aecb-sync.sh)
+Los instaladores (install.py, aecb_sync.py)
 escriben `.aecb-install.json` en el destino para que los doctors sepan qué
 se instaló: harness, perfil, versión, commit, fecha, repo de origen y la lista
 de ficheros instalados por perfil, con su hash SHA-256 (RF-16).

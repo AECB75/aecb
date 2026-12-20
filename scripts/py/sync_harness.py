@@ -8,11 +8,11 @@ motores Python que usan sus hooks. Este script la genera desde la raíz del
 repositorio (fuente única de verdad) y, con --check, detecta deriva sin escribir.
 
 Para no cargar el catálogo completo en cada sesión, el reparto sigue los perfiles
-de stack de scripts/sh/aecb-sync.sh (ADR-0004): el plugin núcleo claude lleva el
+de stack de scripts/py/stack_profiles.py (ADR-0004): el plugin núcleo claude lleva el
 perfil global `generic`; cada perfil de stack se publica como paquete opcional
 claude/packs/<perfil>/ (plugin `claude-<perfil>`) y lo que no está en ningún
 perfil va al paquete `extras`. Cada usuario o repo habilita solo los paquetes que
-necesita. Sin aecb-sync.sh todo va al núcleo.
+necesita. Sin stack_profiles.py todo va al núcleo.
 
 Uso:
   python scripts/py/sync_harness.py            # regenera los espejos
@@ -27,7 +27,6 @@ from dataclasses import asdict, dataclass
 import json
 import logging
 from pathlib import Path
-import re
 import shutil
 import sys
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
@@ -39,6 +38,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 import harness_registry  # noqa: E402
+import stack_profiles  # noqa: E402
 
 DEFAULT_HARNESS = "claude"
 STATUS_IN_SYNC = "IN_SYNC"
@@ -125,6 +125,9 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "env_issue_report.py",
     "mods_check.py",
     "audit_eval.py",
+    "stack_profiles.py",
+    "aecb_sync.py",
+    "aecb.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.
@@ -176,8 +179,7 @@ FILE_MARKETPLACE = ".claude-plugin/marketplace.json"
 FILE_ICON = ".claude-plugin/icon.png"
 FILE_README = "README.md"
 PY_DIR = Path("scripts", "py")
-PROFILES_SCRIPT = Path("scripts", "sh", "aecb-sync.sh")
-_PROFILE_BLOCK = re.compile(r"^\s*([a-z0-9-]+)\)\s*\n\s*SKILLS=\(([^)]*)\)\s*\n\s*AGENTS=\(([^)]*)\)", re.MULTILINE)
+PROFILES_MODULE = Path("scripts", "py", "stack_profiles.py")
 MANIFEST_SHARED_KEYS = ("author", "homepage", "repository", "license", "icon")
 
 Source = Union[Path, bytes]
@@ -226,12 +228,10 @@ def _normalized_bytes(path: Path) -> bytes:
 
 
 def read_profiles(repo_root: Path) -> Dict[str, Catalog]:
-    """Perfiles {nombre: (skills, agentes .md)} en el orden de aecb-sync.sh; {} si no existe."""
-    script = repo_root / PROFILES_SCRIPT
-    if not script.is_file():
+    """Perfiles {nombre: (skills, agentes .md)} desde stack_profiles.py; {} si no existe en repo_root."""
+    if not (repo_root / PROFILES_MODULE).is_file():
         return {}
-    text = script.read_text(encoding="utf-8")
-    return {m.group(1): (set(m.group(2).split()), set(m.group(3).split())) for m in _PROFILE_BLOCK.finditer(text)}
+    return stack_profiles.profiles_as_sets()
 
 
 def _available(repo_root: Path) -> Catalog:
