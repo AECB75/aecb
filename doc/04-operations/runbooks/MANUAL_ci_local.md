@@ -99,7 +99,7 @@ El plugin no nombra a ningún proyecto, máquina ni usuario que lo use (RF-14, D
    `you`…) y los ficheros bajo `tests/` o `fixtures/`.
 2. **Términos concretos** (nombres de proyectos, hosts, rutas de tu máquina): no se
    versionan. Se declaran en `consumer_refs` de la capa de entorno
-   (`<AECB_ENV_DIR>/aecb/env.json`); un repo consumidor puede añadir los suyos en
+   (`~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`, override opcional `AECB_ENV_DIR`); un repo consumidor puede añadir los suyos en
    `.governance/aecb.json`, que es el único fichero excluido de la búsqueda.
 
 ```json

@@ -124,7 +124,7 @@ python scripts/py/complete_task_pr.py --yes --title "[feat]-[aecb]: descripcion 
 | `manual` (por defecto) | Pregunta antes de cada `git commit`, `git push`, `gh pr create`, fusión o acción destructiva | Pregunta antes de publicar; fusiona solo con `--merge` |
 | `auto` | Commit, push y PR sin preguntar; sigue preguntando ante fusiones directas y acciones destructivas | No pregunta y fusiona solo si el gate de esa ejecución sale en verde; con `--skip-gate` no fusiona |
 
-- `auto` solo se activa desde la capa de entorno (`<AECB_ENV_DIR>/aecb/env.json`, `{"workflow": {"mode": "auto"}}`)
+- `auto` solo se activa desde la capa de entorno (`~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`, override opcional `AECB_ENV_DIR`, `{"workflow": {"mode": "auto"}}`)
   o con `AECB_WORKFLOW_MODE=auto`. En `.governance/aecb.json` un repo solo puede endurecer a `manual`; el doctor
   avisa si pide `auto`.
 - Las denegaciones de `hook_safety` (comandos catastróficos, ramas mal nombradas) se aplican en los dos modos.

@@ -59,7 +59,7 @@ python scripts/py/aecb_ui.py statusline on --harness agy    # o off
 
 ## 3. Configuración (`ui.*`)
 
-Se lee con `aecb_config` (proyecto `.governance/aecb.json`, entorno `<AECB_ENV_DIR>/aecb/env.json`
+Se lee con `aecb_config` (proyecto `.governance/aecb.json`, entorno `~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`, override opcional `AECB_ENV_DIR`,
 o variables `AECB_UI_*`). Los avisos son una preferencia personal: lo normal es ponerlos en la capa de entorno.
 
 | Clave | Variable | Por defecto |

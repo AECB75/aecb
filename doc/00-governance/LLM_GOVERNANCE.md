@@ -10,7 +10,7 @@
 ## 1. Principios e invariantes
 
 1. **Agnóstico (`consumer_refs`)**: el addon no incluye nombres de modelo, URLs de máquina ni referencias a proyectos
-   consumidores. Todo entra por las 3 capas de `aecb_config` (`AECB_*` > `.governance/aecb.json` > `<AECB_ENV_DIR>/aecb/env.json`).
+   consumidores. Todo entra por las 3 capas de `aecb_config` (`AECB_*` > `.governance/aecb.json` > `~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`, override opcional `AECB_ENV_DIR`).
 2. **Opcional y aislado**: los plugins de harness no importan `llm`. Lo localizan con
    [`aecb_llm_locate.py`](../../scripts/py/aecb_llm_locate.py) y lo ejecutan como proceso aparte; sin él siguen funcionando.
 3. **Un dialecto, un endpoint**: solo API compatible con OpenAI contra `llm.url`. Enrutado, respaldo y cuotas son del

@@ -16,7 +16,7 @@ El repo consumidor implementa un modelo de desarrollo basado en tronco canónico
   - `LIVE`: etiqueta `vX.Y.Z` desplegada en el host `hosts.live`.
 
 Los hosts no viven en el plugin: se leen de la capa de entorno de `aecb_config`
-(`<AECB_ENV_DIR>/aecb/env.json`) o de `AECB_HOSTS_SANDBOX` / `AECB_HOSTS_LIVE`.
+(`~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`, override opcional `AECB_ENV_DIR`) o de `AECB_HOSTS_SANDBOX` / `AECB_HOSTS_LIVE`.
 Si falta el del entorno pedido, `-Deploy` para y dice qué clave declarar.
 
 La acción `promote` de `git_flow_helper.py` automatiza el etiquetado, la publicación en GitHub y el despliegue físico desatendido con sondas de salud y rollback instantáneo.

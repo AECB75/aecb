@@ -45,7 +45,7 @@ En un repo consumidor, usa el script del plugin (`<PLUGIN>/scripts/py/security_m
 | `SM-04` | `reviewed` tiene más de `review_days` días (90 por defecto) | `WARN` |
 | `SM-05` | Un nombre que captura una regla `coverage` (p. ej. un router de Traefik) no pertenece a ningún componente ni a `coverage_ignore` | `WARN` (`FAIL` con `"level": "fail"`) |
 
-**Cadenas prohibidas de confianza** (`SM-03`): el dominio real, correos o nombres de host que no deben salir del home lab se declaran en la máquina, nunca en el repo: clave `security.forbidden_strings` de `env.json` (`AECB_ENV_DIR`) o la variable `AECB_SECURITY_FORBIDDEN` (separadas por `;`). El informe dice «cadena prohibida de confianza n.º N» sin repetir el valor.
+**Cadenas prohibidas de confianza** (`SM-03`): el dominio real, correos o nombres de host que no deben salir del home lab se declaran en la máquina, nunca en el repo: clave `security.forbidden_strings` de `~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json` (override opcional `AECB_ENV_DIR`) o la variable `AECB_SECURITY_FORBIDDEN` (separadas por `;`). El informe dice «cadena prohibida de confianza n.º N» sin repetir el valor.
 
 ## 4. Manifiesto
 

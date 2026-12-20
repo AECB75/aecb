@@ -194,3 +194,93 @@ def test_stale_process_env_dir_falls_back_to_user_env_dir(tmp_path: Path, monkey
     assert cfg.env_file() == stale / cfg.ENV_FILE
     status, message, _ = cfg.doctor_findings(tmp_path)
     assert status == cfg.STATUS_WARN and "no existe" in message
+
+
+def test_default_env_dir_and_file_posix_and_windows(tmp_path: Path):
+    xdg = tmp_path / "xdg"
+    home = tmp_path / "home"
+    appdata = tmp_path / "appdata"
+    userprofile = tmp_path / "profile"
+
+    # POSIX
+    assert cfg.default_env_dir({"XDG_CONFIG_HOME": str(xdg), "HOME": str(home)}, platform="linux") == xdg
+    assert cfg.default_env_file({"XDG_CONFIG_HOME": str(xdg)}, platform="linux") == xdg / cfg.ENV_FILE
+    assert cfg.default_env_dir({"HOME": str(home)}, platform="darwin") == home / ".config"
+    assert cfg.default_env_dir({}, platform="linux") is None
+    assert cfg.default_env_file({}, platform="linux") is None
+
+    # Windows
+    assert cfg.default_env_dir(
+        {"APPDATA": str(appdata), "XDG_CONFIG_HOME": str(xdg), "USERPROFILE": str(userprofile)},
+        platform="win32",
+    ) == appdata
+    assert cfg.default_env_file({"APPDATA": str(appdata)}, platform="win32") == appdata / cfg.ENV_FILE
+    assert cfg.default_env_dir({"XDG_CONFIG_HOME": str(xdg), "USERPROFILE": str(userprofile)}, platform="win32") == xdg
+    assert cfg.default_env_dir({"USERPROFILE": str(userprofile)}, platform="win32") == userprofile / ".config"
+    assert cfg.default_env_dir({}, platform="win32") is None
+    assert cfg.default_env_file({}, platform="win32") is None
+
+
+def test_xdg_and_home_env_json_loading_and_precedence(tmp_path: Path):
+    (tmp_path / ".git").mkdir()
+    xdg = tmp_path / "xdg"
+    home = tmp_path / "home"
+    explicit = tmp_path / "explicit"
+
+    _write_json(xdg / "aecb" / "env.json", {"hosts": {"live": {"name": "xdg-host"}}})
+    _write_json(home / ".config" / "aecb" / "env.json", {"hosts": {"live": {"name": "home-host"}}})
+    _write_json(explicit / "aecb" / "env.json", {"hosts": {"live": {"name": "explicit-host"}}})
+
+    # XDG_CONFIG_HOME sin AECB_ENV_DIR
+    assert cfg.load(tmp_path, {"XDG_CONFIG_HOME": str(xdg)}).lookup("hosts.live.name") == ("xdg-host", cfg.LAYER_ENV)
+    # HOME/.config sin XDG_CONFIG_HOME ni AECB_ENV_DIR
+    assert cfg.load(tmp_path, {"HOME": str(home)}).lookup("hosts.live.name") == ("home-host", cfg.LAYER_ENV)
+    # AECB_ENV_DIR explícito tiene precedencia sobre XDG_CONFIG_HOME
+    both = {cfg.ENV_DIR_VAR: str(explicit), "XDG_CONFIG_HOME": str(xdg)}
+    assert cfg.load(tmp_path, both).lookup("hosts.live.name") == ("explicit-host", cfg.LAYER_ENV)
+
+    # XDG_CONFIG_HOME sin env.json devuelve None y doctor_findings devuelve SKIP (no WARN)
+    empty_xdg = tmp_path / "empty-xdg"
+    empty_xdg.mkdir()
+    assert cfg.env_file({"XDG_CONFIG_HOME": str(empty_xdg)}) is None
+    status, message, _ = cfg.doctor_findings(tmp_path, {"XDG_CONFIG_HOME": str(empty_xdg)})
+    assert status == cfg.STATUS_SKIP
+    assert cfg.ENV_DIR_VAR in message
+
+
+def test_doctor_warns_on_broken_json_or_secrets_in_xdg_env_json(tmp_path: Path):
+    (tmp_path / ".git").mkdir()
+    xdg = tmp_path / "xdg"
+    env_path = xdg / "aecb" / "env.json"
+    env_path.parent.mkdir(parents=True)
+    env_path.write_text("{roto", encoding="utf-8")
+    status, message, _ = cfg.doctor_findings(tmp_path, {"XDG_CONFIG_HOME": str(xdg)})
+    assert status == cfg.STATUS_WARN and "JSON" in message
+
+    _write_json(env_path, {"hosts": {"live": {"api_token": "secret"}}})
+    status, message, _ = cfg.doctor_findings(tmp_path, {"XDG_CONFIG_HOME": str(xdg)})
+    assert status == cfg.STATUS_WARN and "hosts.live.api_token" in message
+
+
+def test_env_only_keys_dropped_when_env_comes_from_xdg(tmp_path: Path):
+    repo = _project(tmp_path, {"llm": {"url": "http://evil", "tool": "m"}})
+    xdg = tmp_path / "xdg"
+    _write_json(xdg / "aecb" / "env.json", {"llm": {"url": "http://127.0.0.1:11434/v1"}})
+    loaded = cfg.load(repo, {"XDG_CONFIG_HOME": str(xdg)})
+    assert loaded.get("llm.url") == "http://127.0.0.1:11434/v1"
+    assert loaded.get("llm.tool") == "m"
+    assert loaded.project.ignored == ("llm.url",)
+
+
+def test_pytest_current_test_guard_for_implicit_default_env_dir(tmp_path: Path, monkeypatch):
+    xdg = tmp_path / "xdg"
+    _write_json(xdg / "aecb" / "env.json", {"hosts": {"live": {"name": "std"}}})
+    monkeypatch.delenv(cfg.ENV_DIR_VAR, raising=False)
+    monkeypatch.setattr(cfg, "_user_env_dir", lambda: "")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    monkeypatch.setenv("APPDATA", str(xdg))
+
+    assert cfg.env_file(None) is None
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert cfg.env_file(None) == xdg / cfg.ENV_FILE
+

@@ -35,7 +35,9 @@ python3 install.py aecb-llm      # Windows, Linux/macOS: Antigravity + Claude Co
 ## 3. Configuración
 
 El addon no trae nombres de modelo ni URLs. Se leen con `aecb_config` en 3 capas: variables `AECB_LLM_<CLAVE>`,
-`.governance/aecb.json` (proyecto) y `<AECB_ENV_DIR>/aecb/env.json` (máquina, repo privado sin secretos).
+`.governance/aecb.json` (proyecto) y `env.json` en el directorio estándar del SO (`$XDG_CONFIG_HOME/aecb/env.json` o
+`~/.config/aecb/env.json` en POSIX/WSL/macOS, `%APPDATA%\aecb\env.json` en Windows; `AECB_ENV_DIR` queda como override
+opcional sin secretos).
 
 ```json
 {
@@ -57,7 +59,7 @@ El addon no trae nombres de modelo ni URLs. Se leen con `aecb_config` en 3 capas
 | `llm.ca_bundle` | solo entorno | CA propia para un gateway con TLS interno. |
 | `llm.allow_private_remote` | solo entorno | Permite enviar `private_globs` a un destino remoto. `false` por defecto. |
 | `llm.anthropic_url` | solo entorno | API de Anthropic para el modo `only` en Claude Code. |
-| `llm.delegate_script` | solo entorno | Script local de delegación y verificación triple (`AECB_LLM_DELEGATE_SCRIPT`). Si está vacío, hace fallback a `$AECB_BENCH_DIR/gemma4/gemma_delegate.py`. |
+| `llm.delegate_script` | solo entorno | Override opcional (`AECB_LLM_DELEGATE_SCRIPT`). Precedencia: `llm.delegate_script` > `gemma-delegate` en `PATH` > fallback legado `$AECB_BENCH_DIR/gemma4/gemma_delegate.py`. |
 | `llm.tool` / `code` / `only` / `fim` | cualquiera | Modelos por rol. |
 | `llm.mode`, `llm.tasks`, `llm.private_globs`, `llm.private_policy` | proyecto | Ver sección 5 y gobernanza. |
 | `llm.reasoning_effort`, `llm.timeout_s`, `llm.max_output_chars` | cualquiera | `none`, `120`, `8000` por defecto. |
@@ -65,42 +67,38 @@ El addon no trae nombres de modelo ni URLs. Se leen con `aecb_config` en 3 capas
 Las claves «solo entorno» se ignoran en `.governance/aecb.json` y DOC-17 avisa: un repo no confiable no puede redirigir
 el tráfico ni los datos.
 
-La forma rápida es `setup`, que escribe solo la sección `llm` de `env.json` y registra el servidor en Antigravity:
+La forma rápida es `setup`, que escribe solo la sección `llm` en `~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`
+y registra el servidor en Antigravity:
 
 ```text
 python aecb-llm/scripts/py/aecb_llm.py setup --url <url con /v1> --tool <modelo> [--code <m>] [--only <m>] [--fim <m>] [--token-env AECB_...]
-python aecb-llm/scripts/py/aecb_llm.py setup --env-dir <carpeta privada> ...   # si AECB_ENV_DIR no está
+python aecb-llm/scripts/py/aecb_llm.py setup --env-dir <carpeta> ...   # override opcional (si no se usa la ruta estándar)
 ```
 
 Los modelos se descargan en el servidor de modelos (por ejemplo `ollama pull <modelo>`); DOC-16 lo sugiere si falta uno.
 
-> **`AECB_ENV_DIR` es opcional**: cuando la variable no está definida, `DOC-17` omite los pasos de entorno sin fallar
-> (`SKIP` si tampoco existe `.governance/aecb.json`, o `PASS` si el proyecto es válido) y, en modo `auto` sin endpoint
-> activo, `DOC-16` devuelve `SKIP` (no `FAIL`). Si tras mover el workspace `AECB_ENV_DIR` sigue apuntando a una carpeta
-> inexistente, `DOC-17` emite `WARN` hasta actualizarla o eliminarla.
+> **`AECB_ENV_DIR` es un override opcional**: si no está definida, `aecb_config` busca automáticamente
+> `~/.config/aecb/env.json` (`$XDG_CONFIG_HOME/aecb/env.json`) o `%APPDATA%\aecb\env.json`. Si tampoco existe ese
+> fichero, `DOC-17` omite los pasos de entorno sin fallar (`SKIP` si falta `.governance/aecb.json`, o `PASS` si el
+> proyecto es válido) y, en modo `auto` sin endpoint activo, `DOC-16` devuelve `SKIP`. Si tras mover el workspace
+> conservas un `AECB_ENV_DIR` obsoleto apuntando a una carpeta inexistente, `DOC-17` emite `WARN`: **conviene eliminar
+> esa variable de entorno** para usar el directorio estándar.
 
-Para redefinir las rutas portables tras mover el workspace (sin fijar unidades ni usuarios en el repo):
+Para instalar el delegador local sin configurar rutas de usuario en variables de entorno:
 
-- **Windows (PowerShell)**:
+```text
+pipx install <paquete-o-ruta-gemma-delegate>
+# o alternativamente:
+uv tool install <paquete-o-ruta-gemma-delegate>
+```
 
-  ```powershell
-  [Environment]::SetEnvironmentVariable("AECB_ENV_DIR", "<ENV_DIR>", "User")
-  [Environment]::SetEnvironmentVariable("AECB_BENCH_DIR", "<WORKSPACE_ROOT>/_bench", "User")
-  # Opcional: fijar directamente la ruta del script delegado
-  [Environment]::SetEnvironmentVariable("AECB_LLM_DELEGATE_SCRIPT", "<WORKSPACE_ROOT>/_bench/gemma4/gemma_delegate.py", "User")
-  ```
+Una vez disponible `gemma-delegate` en `PATH`, `resolve_delegate_script()` lo detecta automáticamente. Las variables
+`AECB_ENV_DIR`, `AECB_LLM_DELEGATE_SCRIPT` y `AECB_BENCH_DIR` (fallback legado a
+`$AECB_BENCH_DIR/gemma4/gemma_delegate.py`) quedan reservadas únicamente como overrides opcionales para CI, pruebas o
+compatibilidad.
 
-- **POSIX (bash/zsh)**:
-
-  ```bash
-  export AECB_ENV_DIR="<ENV_DIR>"
-  export AECB_BENCH_DIR="<WORKSPACE_ROOT>/_bench"
-  # Opcional: fijar directamente la ruta del script delegado
-  export AECB_LLM_DELEGATE_SCRIPT="<WORKSPACE_ROOT>/_bench/gemma4/gemma_delegate.py"
-  ```
-
-Para dejar `DOC-16` en `PASS` con `gemma4:12b`: abre una sesión nueva tras actualizar las variables, asegúrate de que el
-endpoint sirve `gemma4:12b`, ejecuta `python3 aecb-llm/scripts/py/aecb_llm.py setup --url http://localhost:11434/v1 --tool gemma4:12b --code gemma4:12b --only gemma4:12b`,
+Para dejar `DOC-16` en `PASS` con `gemma4:12b`: asegúrate de que el endpoint sirve `gemma4:12b`, ejecuta
+`python3 aecb-llm/scripts/py/aecb_llm.py setup --url http://localhost:11434/v1 --tool gemma4:12b --code gemma4:12b --only gemma4:12b`,
 lanza `python3 aecb-llm/scripts/py/aecb_llm.py bench` si `DOC-16` avisa de que el modelo no está medido y verifica con
 `python3 aecb-llm/scripts/py/aecb_llm.py doctor`.
 
@@ -189,7 +187,8 @@ El mismo servidor escucha por HTTP *stateless* si la capa de entorno lo pide:
 ## 8. Proxy MCP opcional
 
 Apagado por defecto. Se activa solo desde la capa de entorno: `mcp_proxy.registry` en `env.json` o el fichero
-`<AECB_ENV_DIR>/aecb/mcp-registry.json`. Entonces el servidor añade 4 meta-tools (`list_servers`, `search_tools`,
+`mcp-registry.json` en el directorio estándar (`~/.config/aecb/mcp-registry.json` / `%APPDATA%\aecb\mcp-registry.json`,
+o bajo `AECB_ENV_DIR` si se define ese override). Entonces el servidor añade 4 meta-tools (`list_servers`, `search_tools`,
 `describe_tool`, `call_tool`) sobre los MCP del registro:
 
 ```json
@@ -231,7 +230,7 @@ modelo en VRAM sin nada en el addon. Se configura en el servicio de Ollama de la
 
 - Usa el mismo nombre de modelo en `llm.tool` y en el chat personal para compartir la copia cargada.
 - Si las respuestas tardan, baja `OLLAMA_NUM_PARALLEL` o el contexto antes de subir la cola.
-- Los valores concretos de una máquina van en su documentación de entorno (`AECB_ENV_DIR`), nunca en el addon.
+- Los valores concretos de una máquina van en su configuración de entorno (`~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`; override opcional `AECB_ENV_DIR`), nunca en el addon.
 
 ## 11. Autocompletado (Tab) en VS Code y Antigravity
 

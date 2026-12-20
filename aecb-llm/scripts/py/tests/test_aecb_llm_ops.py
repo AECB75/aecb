@@ -135,6 +135,21 @@ def test_cli_setup_writes_env_layer(tmp_path: Path, fake, monkeypatch, capsys) -
     assert json.loads((env_dir / "aecb" / "env.json").read_text(encoding="utf-8"))["llm"]["tool"] == MODEL
 
 
+def test_cli_setup_defaults_to_standard_env_dir(tmp_path: Path, fake, monkeypatch, capsys) -> None:
+    _, url = fake
+    xdg = tmp_path / "xdg"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AECB_ENV_DIR", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg))
+    monkeypatch.setenv("APPDATA", str(xdg))
+    code = ops.main(["setup", "--url", url, "--tool", MODEL, "--agy-config", str(tmp_path / "agy.json")])
+    assert code == 0
+    capsys.readouterr()
+    target = xdg / "aecb" / "env.json"
+    assert target.is_file()
+    assert json.loads(target.read_text(encoding="utf-8"))["llm"]["tool"] == MODEL
+
+
 # --------------------------------------------------------------------------- only
 
 def test_only_anthropic_url_is_derived_only_for_local(tmp_path: Path) -> None:
