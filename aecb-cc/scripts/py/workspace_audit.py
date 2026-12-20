@@ -516,14 +516,16 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--optimize", action="store_true", help="Poda redundancias y optimiza descripciones.")
     parser.add_argument("--skip-sonar", action="store_true", help="Omite auditoría estática SonarQube.")
     parser.add_argument("--skip-security", action="store_true", help="Omite auditoría de seguridad.")
+    parser.add_argument("--html", nargs="?", const="-", default=None, metavar="RUTA", help="Emite reporte HTML estático.")
     return parser.parse_args(argv)
 
 
-def _audit_targets_budget(targets: Sequence[AgentTarget]) -> int:
+def _audit_targets_budget(targets: Sequence[AgentTarget]) -> Tuple[int, List[Tuple[str, BudgetReport]]]:
     logger.info("\n=== [2/4] PRESUPUESTO DE TOKENS Y FRONTMATTER ===")
-    total_violations = 0
+    total_violations, reports = 0, []
     for target in targets:
         report = audit_target_budget(target)
+        reports.append((target.label, report))
         rules_info = f", Rules={report.rules_chars}c (~{report.rules_tokens}t)" if target.include_rules else ""
         mcp_info = f", MCPs={report.mcp_active_count}/{report.mcp_count} (~{report.mcp_tokens}t)" if report.mcp_count > 0 else ""
         logger.info(
@@ -540,17 +542,17 @@ def _audit_targets_budget(targets: Sequence[AgentTarget]) -> int:
         for v in report.violations:
             total_violations += 1
             logger.warning("  [VIOLATION] %s", v)
-    return total_violations
+    return total_violations, reports
 
 
-def _run_delegated_checks(root: Path, skip_sonar: bool, skip_security: bool) -> int:
-    script_dir = Path(__file__).resolve().parent
+def _run_delegated_checks(root: Path, skip_sonar: bool, skip_security: bool, to_stderr: bool = False) -> int:
+    script_dir, out = Path(__file__).resolve().parent, (sys.stderr if to_stderr else None)
     delegated_code = 0
     if not skip_sonar:
         sonar_script = script_dir / "sonar_audit.py"
         if sonar_script.is_file():
             logger.info("\n=== [4/4] AUDITORÍA SONARQUBE QUALITY GATE A ===")
-            res = subprocess.run([sys.executable, str(sonar_script), "--root", str(root)], check=False)
+            res = subprocess.run([sys.executable, str(sonar_script), "--root", str(root)], stdout=out, check=False)
             if res.returncode != 0:
                 delegated_code = res.returncode
 
@@ -558,7 +560,7 @@ def _run_delegated_checks(root: Path, skip_sonar: bool, skip_security: bool) -> 
         sec_script = script_dir / "security_audit.py"
         if sec_script.is_file():
             logger.info("\n=== VERIFICACIÓN DE SEGURIDAD ESTÁTICA ===")
-            res = subprocess.run([sys.executable, str(sec_script), "--root", str(root)], check=False)
+            res = subprocess.run([sys.executable, str(sec_script), "--root", str(root)], stdout=out, check=False)
             if res.returncode != 0:
                 delegated_code = res.returncode
     return delegated_code
@@ -619,12 +621,13 @@ POSTMORTEM_PLACEHOLDERS: Tuple[str, ...] = (
     "`<pregunta>`",
 )
 POSTMORTEM_ARCHIVE_DIR: str = "archive"
+KEY_POSTMORTEMS: str = "postmortems"
 
 
 def find_unfilled_postmortems(root: Path) -> List[Path]:
     """#143: post-mortems generados que siguen siendo la plantilla (se ignora ``archive/``)."""
     try:
-        pm_dir = resolve_doc_path(root, "postmortems")
+        pm_dir = resolve_doc_path(root, KEY_POSTMORTEMS)
     except (KeyError, ValueError, OSError):
         return []
     if not pm_dir.is_dir():
@@ -713,7 +716,8 @@ def _audit_prompts(root: Path) -> int:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent.parent
-    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout, force=True)
+    to_stderr = args.html == "-"
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr if to_stderr else sys.stdout, force=True)
 
     logger.info("==================================================================")
     logger.info("           AUDITORÍA DE TOKENS, HIGIENE Y HARNESS (AECB)          ")
@@ -739,24 +743,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         targets.append(AgentTarget(f"{PLUGIN_NAME_AECB} distribution", root / PLUGIN_NAME_AECB, include_rules=True, is_plugin=True))
     _append_addon_targets(root, targets)
 
-    total_violations = _audit_targets_budget(targets)
+    total_violations, budgets = _audit_targets_budget(targets)
 
     docs_map_issues = _audit_docs_map_integrity(root)
     for dm_issue in docs_map_issues:
         logger.warning("  [DOCS-MAP] %s", dm_issue)
-    total_violations += len(docs_map_issues)
-    total_violations += _audit_workflow_skeleton(root)
-    total_violations += _audit_consumer_refs(root)
-    total_violations += _audit_catalog_descriptions(root)
-    total_violations += _audit_scoped_rules(root)
-    total_violations += _audit_review_docs(root)
-    _audit_postmortems(root)
-    total_violations += _audit_prompts(root)
+    checks = {
+        "docs-map": len(docs_map_issues), "skeleton": _audit_workflow_skeleton(root),
+        "consumer-refs": _audit_consumer_refs(root), "descriptions": _audit_catalog_descriptions(root),
+        "scoped-rules": _audit_scoped_rules(root), "review-md": _audit_review_docs(root),
+        KEY_POSTMORTEMS: _audit_postmortems(root), "prompts": _audit_prompts(root),
+    }
     import language_purity  # noqa: PLC0415
     purity_issues = language_purity.check_language_purity(root)
     for item in purity_issues[:20]:
         logger.warning("  [LANGUAGE-PURITY] %s (%s) - %s", item.path, item.rule, item.message)
-    total_violations += len(purity_issues)
+    checks["language-purity"] = len(purity_issues)
+    total_violations += sum(v for k, v in checks.items() if k != KEY_POSTMORTEMS)
 
     # 3. Artefactos muertos
     logger.info("\n=== [3/4] ARTEFACTOS MUERTOS O HUÉRFANOS ===")
@@ -771,9 +774,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     exit_code = 1 if (total_violations > 0 or dead_report.total_issues > 0) else 0
 
-    delegated_code = _run_delegated_checks(root, args.skip_sonar, args.skip_security)
+    delegated_code = _run_delegated_checks(root, args.skip_sonar, args.skip_security, to_stderr=to_stderr)
     if delegated_code != 0:
         exit_code = delegated_code
+    if args.html is not None:
+        import audit_html  # noqa: PLC0415
+        audit_html.emit_html(audit_html.render_workspace_report(root, hygiene, budgets, checks, dead_report, exit_code == 0), args.html)
 
     if exit_code == 0:
         logger.info("\n[PASS] Todas las comprobaciones de higiene y presupuesto de tokens cumplen exitosamente.")

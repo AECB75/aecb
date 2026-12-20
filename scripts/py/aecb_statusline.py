@@ -28,7 +28,9 @@ de ccusage la lleva aecb_ccusage.py. Solo stdlib. Se espeja en claude/scripts/py
 from __future__ import annotations
 
 import argparse
+import configparser
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,18 +38,22 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+import urllib.parse
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import aecb_config  # noqa: E402
+import file_lock  # noqa: E402
 
 ENCODING = "utf-8"
 SEG_CONTEXT = "context"
 KEY_CONTEXT_WINDOW = "context_window"
+KEY_TRANSCRIPT_PATH = "transcript_path"
 AGENT_AGY = "agy"
 KEY_WINDOW_SIZE = "context_window_size"
 DEFAULT_SEGMENTS = ("model", "branch", SEG_CONTEXT, "cost", "llm", "task", "usage")
@@ -58,6 +64,10 @@ DEFAULT_CONTEXT_SIZE = 200_000
 GIT_TIMEOUT_S = 1.0
 SEP = " | "
 TAIL_BYTES = 256 * 1024
+CACHE_DIR_NAME = "aecb-statusline-cache"
+_ALLOWED_OSC8_SCHEMES = frozenset({"https", "http", "file"})
+_SSH_REMOTE_RE = re.compile(r"^git@([A-Za-z0-9.-]+):([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$")
+_ISSUE_LEAD_RE = re.compile(r"^#(\d+)\b")
 
 RESET = "\033[0m"
 COLORS = {"dim": "\033[2m", "green": "\033[32m", "yellow": "\033[33m", "red": "\033[31m", "cyan": "\033[36m"}
@@ -73,6 +83,8 @@ class UiSettings:
     crit_pct: int
     ccusage: bool
     color: bool
+    osc8: bool = False
+    refresh_interval: int = 0
 
 
 def as_bool(value: Any, default: bool) -> bool:
@@ -96,6 +108,7 @@ def load_ui(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] =
     if isinstance(raw_segments, str):
         raw_segments = [s.strip() for s in raw_segments.split(",")]
     segments = tuple(s for s in (raw_segments or DEFAULT_SEGMENTS) if s in DEFAULT_SEGMENTS)
+    ttl = cfg.get("ui.refresh_interval", 0)
     return UiSettings(
         enabled=as_bool(cfg.get("ui.statusline", True), True),
         segments=segments,
@@ -103,11 +116,35 @@ def load_ui(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] =
         crit_pct=_as_int(cfg.get("ui.context_crit_pct", DEFAULT_CRIT_PCT), DEFAULT_CRIT_PCT),
         ccusage=as_bool(cfg.get("ui.ccusage", False), False),
         color=as_bool(cfg.get("ui.color", True), True) and not env.get("NO_COLOR"),
+        osc8=as_bool(cfg.get("ui.osc8", False), False),
+        refresh_interval=max(0, _as_int(ttl, 0)),
     )
 
 
 def paint(text: str, color: str, enabled: bool) -> str:
     return f"{COLORS[color]}{text}{RESET}" if enabled and color in COLORS else text
+
+
+def is_safe_osc8_url(url: str) -> bool:
+    """Valida que una URL sea segura para OSC 8 (https/http/file, sin controles ni credenciales)."""
+    if not isinstance(url, str) or not url:
+        return False
+    if any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or ch.isspace() for ch in url):
+        return False
+    parsed = urllib.parse.urlsplit(url)
+    scheme = parsed.scheme.lower()
+    if scheme not in _ALLOWED_OSC8_SCHEMES or parsed.username or parsed.password:
+        return False
+    if scheme == "file":
+        return bool(parsed.path)
+    return bool(parsed.netloc)
+
+
+def osc8_link(label: str, url: Optional[str], enabled: bool) -> str:
+    """Envuelve ``label`` en un enlace OSC 8 si ``enabled`` y la URL pasa validación."""
+    if not enabled or not url or not is_safe_osc8_url(url):
+        return label
+    return f"\x1b]8;;{url}\x1b\\{label}\x1b]8;;\x1b\\"
 
 
 # --------------------------------------------------------------------------- contexto
@@ -153,7 +190,7 @@ def context_usage(data: Mapping[str, Any]) -> Optional[Tuple[int, int, float]]:
     current = window.get("current_usage")
     used: Optional[int] = _usage_tokens(current) if isinstance(current, dict) else None
     if used is None:
-        used = transcript_tokens(data.get("transcript_path"))
+        used = transcript_tokens(data.get(KEY_TRANSCRIPT_PATH))
     pct_raw = window.get("used_percentage")
     if used is None and pct_raw is None:
         return None
@@ -169,6 +206,16 @@ def _kilo(n: int) -> str:
     return f"{n / 1000:.0f}k" if n >= 1000 else str(n)
 
 
+def _transcript_uri(path: Optional[str]) -> Optional[str]:
+    if not path:
+        return None
+    candidate = Path(str(path))
+    try:
+        return candidate.resolve().as_uri() if candidate.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
 def segment_context(data: Mapping[str, Any], ui: UiSettings) -> Optional[str]:
     found = context_usage(data)
     if found is None:
@@ -178,7 +225,8 @@ def segment_context(data: Mapping[str, Any], ui: UiSettings) -> Optional[str]:
     text = f"ctx {_kilo(used)}/{_kilo(size)} {pct:.0f}%"
     if pct >= ui.crit_pct:
         text += " /compact"
-    return paint(text, color, ui.color)
+    painted = paint(text, color, ui.color)
+    return osc8_link(painted, _transcript_uri(data.get(KEY_TRANSCRIPT_PATH)), ui.osc8)
 
 
 # --------------------------------------------------------------------------- git y backlog
@@ -270,6 +318,7 @@ class _Ctx:
     folder: Path
     branch: Optional[str]
     common: Optional[Path]
+    repo_url: Optional[str] = None
 
 
 def _section(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
@@ -277,10 +326,66 @@ def _section(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _normalize_remote_url(raw: str) -> Optional[str]:
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    ssh_match = _SSH_REMOTE_RE.match(cleaned)
+    if ssh_match:
+        cleaned = f"https://{ssh_match.group(1)}/{ssh_match.group(2)}"
+    if cleaned.endswith(".git"):
+        cleaned = cleaned[:-4]
+    cleaned = cleaned.rstrip("/")
+    parsed = urllib.parse.urlsplit(cleaned)
+    if parsed.scheme.lower() not in {"https", "http"} or not is_safe_osc8_url(cleaned):
+        return None
+    return cleaned
+
+
+def _repo_https_url(common_dir: Optional[Path], data: Mapping[str, Any]) -> Optional[str]:
+    explicit = data.get("repository_url") or _section(data, "workspace").get("repository_url")
+    if isinstance(explicit, str):
+        norm = _normalize_remote_url(explicit)
+        if norm:
+            return norm
+    if common_dir is None:
+        return None
+    cfg_path = common_dir / "config"
+    if not cfg_path.is_file():
+        return None
+    parser = configparser.RawConfigParser()
+    try:
+        parser.read(cfg_path, encoding=ENCODING)
+        raw = parser.get('remote "origin"', "url", fallback="")
+    except (OSError, configparser.Error):
+        return None
+    return _normalize_remote_url(raw)
+
+
 def _seg_model(ctx: _Ctx) -> Optional[str]:
     model = _section(ctx.data, "model")
     text = model.get("display_name") or model.get("id")
     return paint(text, "cyan", ctx.ui.color) if text else None
+
+
+def _seg_branch(ctx: _Ctx) -> Optional[str]:
+    if not ctx.branch:
+        return None
+    if ctx.ui.osc8 and ctx.repo_url and ctx.branch != "HEAD":
+        encoded = urllib.parse.quote(ctx.branch, safe="/")
+        return osc8_link(ctx.branch, f"{ctx.repo_url}/tree/{encoded}", True)
+    return ctx.branch
+
+
+def _seg_task(ctx: _Ctx) -> Optional[str]:
+    label = active_task(ctx.common, ctx.folder, ctx.agent)
+    if not label:
+        return None
+    if ctx.ui.osc8 and ctx.repo_url:
+        match = _ISSUE_LEAD_RE.match(label)
+        if match:
+            return osc8_link(label, f"{ctx.repo_url}/issues/{match.group(1)}", True)
+    return label
 
 
 def _seg_cost(ctx: _Ctx) -> Optional[str]:
@@ -296,11 +401,11 @@ def _seg_llm(ctx: _Ctx) -> Optional[str]:
 
 SEGMENTS = {
     "model": _seg_model,
-    "branch": lambda ctx: ctx.branch,
+    "branch": _seg_branch,
     SEG_CONTEXT: lambda ctx: segment_context(ctx.data, ctx.ui),
     "cost": _seg_cost,
     "llm": _seg_llm,
-    "task": lambda ctx: active_task(ctx.common, ctx.folder, ctx.agent),
+    "task": _seg_task,
     "usage": lambda ctx: segment_usage(ctx.ui),
 }
 
@@ -311,9 +416,86 @@ def render(data: Mapping[str, Any], ui: UiSettings, agent: str = "claude", cwd: 
     workspace = _section(data, "workspace")
     folder = Path(workspace.get("current_dir") or data.get("cwd") or cwd or Path.cwd())
     branch, common = git_info(folder) if {"branch", "task"} & set(ui.segments) else (None, None)
-    ctx = _Ctx(data, ui, agent, folder, branch, common)
+    repo_url = _repo_https_url(common, data) if ui.osc8 else None
+    ctx = _Ctx(data, ui, agent, folder, branch, common, repo_url)
     parts = [SEGMENTS[name](ctx) for name in ui.segments]
     return SEP.join(part for part in parts if part)
+
+
+def session_cache_path(session_id: str, cache_dir: Optional[Path] = None) -> Path:
+    """Ruta segura (hash SHA-256) para la caché por ``session_id``."""
+    base = cache_dir if cache_dir is not None else Path(tempfile.gettempdir()) / CACHE_DIR_NAME
+    digest = hashlib.sha256(session_id.encode(ENCODING)).hexdigest()[:16]
+    return base / f"session-{digest}.json"
+
+
+def read_session_cache(
+    path: Path,
+    ttl_s: float,
+    now: Optional[float] = None,
+    *,
+    color: bool = False,
+    osc8: bool = False,
+) -> Optional[str]:
+    """Devuelve la línea cacheada si no expiró y coincide con ``(color, osc8)``."""
+    if ttl_s <= 0:
+        return None
+    ts = time.time() if now is None else now
+    try:
+        payload = json.loads(path.read_text(encoding=ENCODING))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("color") != color or payload.get("osc8") != osc8:
+        return None
+    try:
+        age = ts - float(payload["at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    line = payload.get("line")
+    return line if (0 <= age < ttl_s and isinstance(line, str)) else None
+
+
+def write_session_cache(
+    path: Path,
+    line: str,
+    now: Optional[float] = None,
+    *,
+    color: bool = False,
+    osc8: bool = False,
+) -> None:
+    """Guarda de forma atómica la línea renderizada para ``session_id``."""
+    ts = time.time() if now is None else now
+    payload = json.dumps({"at": ts, "line": line, "color": color, "osc8": osc8}, ensure_ascii=False)
+    try:
+        file_lock.write_atomic(path, payload, encoding=ENCODING)
+    except OSError:
+        return
+
+
+def render_with_cache(
+    data: Mapping[str, Any],
+    ui: UiSettings,
+    agent: str = "claude",
+    cwd: Optional[Path] = None,
+    *,
+    cache_dir: Optional[Path] = None,
+    now: Optional[float] = None,
+) -> str:
+    """Renderiza usando caché por ``session_id`` cuando ``ui.refresh_interval > 0``."""
+    if not ui.enabled:
+        return ""
+    sid = str(data.get("session_id") or data.get("conversation_id") or "").strip()
+    if sid and ui.refresh_interval > 0:
+        cpath = session_cache_path(sid, cache_dir)
+        cached = read_session_cache(cpath, ui.refresh_interval, now, color=ui.color, osc8=ui.osc8)
+        if cached is not None:
+            return cached
+        line = render(data, ui, agent, cwd)
+        write_session_cache(cpath, line, now, color=ui.color, osc8=ui.osc8)
+        return line
+    return render(data, ui, agent, cwd)
 
 
 def agy_context(transcript: Optional[str] = None) -> Dict[str, Any]:
@@ -335,7 +517,7 @@ def agy_cli_data(data: Dict[str, Any]) -> Dict[str, Any]:
 
     aecb_notify.agy_status_changed(data)
     if context_usage(data) is None:
-        data = {**data, **agy_context(data.get("transcript_path"))}
+        data = {**data, **agy_context(data.get(KEY_TRANSCRIPT_PATH))}
     return data
 
 
@@ -351,8 +533,11 @@ def read_stdin() -> Dict[str, Any]:
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Status line de aecb (Claude Code) y estado en una línea (Antigravity).")
-    parser.add_argument("--plain", action="store_true", help="Sin JSON por stdin ni colores (Antigravity).")
+    parser.add_argument("--plain", action="store_true", help="Sin JSON por stdin ni colores/OSC 8 (Antigravity).")
     parser.add_argument("--agent", default="claude", help="Agente del backlog (claude o agy).")
+    parser.add_argument("--osc8", action="store_true", help="Activa enlaces clicables OSC 8 (ignorado con --plain).")
+    parser.add_argument("--refresh-interval", type=int, default=None, help="TTL de caché por session_id en segundos (0 desactiva).")
+    parser.add_argument("--cache-dir", type=Path, default=None, help="Directorio opcional para la caché por sesión.")
     return parser.parse_args(argv)
 
 
@@ -360,13 +545,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     try:
         ui = load_ui()
+        ttl = ui.refresh_interval if args.refresh_interval is None else max(0, args.refresh_interval)
+        osc8 = False if args.plain else (ui.osc8 or args.osc8)
         data = read_stdin() if not args.plain else agy_context() if args.agent == AGENT_AGY else {}
         if args.agent == AGENT_AGY and not args.plain:
             data = agy_cli_data(data)
         if args.plain:
             ui = UiSettings(True, tuple(s for s in ui.segments if s in PLAIN_SEGMENTS),
-                            ui.warn_pct, ui.crit_pct, False, False)
-        line = render(data, ui, args.agent)
+                            ui.warn_pct, ui.crit_pct, False, False, False, ttl)
+        else:
+            ui = UiSettings(ui.enabled, ui.segments, ui.warn_pct, ui.crit_pct, ui.ccusage, ui.color, osc8, ttl)
+        line = render_with_cache(data, ui, args.agent, cache_dir=args.cache_dir)
     except Exception as exc:  # noqa: BLE001 (la status line nunca debe romper la sesión)
         line = f"aecb: {type(exc).__name__}"
     if line:

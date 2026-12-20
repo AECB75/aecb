@@ -71,6 +71,55 @@ o variables `AECB_UI_*`). Los avisos son una preferencia personal: lo normal es 
 | `ui.notify` | `AECB_UI_NOTIFY` | `auto` |
 | `ui.notify_min_s` | `AECB_UI_NOTIFY_MIN_S` | `30` |
 | `ui.ccusage` | `AECB_UI_CCUSAGE` | `false` |
+| `ui.osc8` | `AECB_UI_OSC8` | `false` (enlaces clicables OSC 8; siempre apagado con `--plain`) |
+| `ui.refresh_interval` | `AECB_UI_REFRESH_INTERVAL` | `0` (TTL en segundos de la caché por `session_id`; `0` desactiva) |
+
+### 3.1. Enlaces OSC 8 y caché por `session_id` (#260)
+
+- **OSC 8 (`--osc8` / `ui.osc8=true` / `AECB_UI_OSC8=true`)**: envuelve `branch` (hacia `.../tree/<rama>`), `task` (`#<issue>` hacia `.../issues/<issue>`) y `context` (hacia `file://` del `transcript_path` local si existe) con secuencias OSC 8. Solo acepta esquemas `https://`, `http://` y `file://`, rechaza caracteres de control/espacios y descarta remotos con credenciales embebidas (`user:pass@`). Con `--plain`, tanto colores como OSC 8 quedan siempre desactivados.
+- **Caché ligera por `session_id` (`--refresh-interval <s>` / `ui.refresh_interval`)**: guarda la última línea en `<tmp>/aecb-statusline-cache/session-<sha256[:16]>.json` (sin *path traversal*) mediante escritura atómica (`file_lock.write_atomic`) y solo reutiliza la entrada si coincide `(color, osc8)` y no superó el TTL. Complementa el campo nativo `statusLine.refreshInterval` (en segundos) de Claude Code `settings.json`, que controla cada cuánto invoca la CLI al script.
+
+```bash
+python3 scripts/py/aecb_statusline.py --osc8 --refresh-interval 5 < payload.json
+```
+
+### 3.2. Exportación `--html` estática en auditores (#260)
+
+[`audit_html.py`](../../../scripts/py/audit_html.py) genera informes HTML5 estáticos autocontenidos (CSS inline mínimo, `0` CDNs externos, `0` `<script>`, cabecera CSP `default-src 'none'; style-src 'unsafe-inline'` y escape estricto `html.escape(..., quote=True)`):
+
+```bash
+python3 scripts/py/workspace_audit.py --html informe-workspace.html
+python3 scripts/py/harness_audit.py --html informe-harness.html
+python3 scripts/py/audit_eval.py --html informe-eval.html
+python3 scripts/py/harness_audit.py --html   # sin ruta: imprime HTML por stdout
+```
+
+Los archivos `.html` generados se validan con `security_audit.py` (`SEC-HTML-XSS`).
+
+### 3.3. Telemetría OpenTelemetry local ($0, #260)
+
+Receta opt-in sin SaaS externo para exportar métricas y logs OTLP a un colector local (Grafana Alloy + Loki + Prometheus/Mimir, o un OpenTelemetry Collector propio) con atribución opcional por repositorio y host:
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4317",
+    "OTEL_METRICS_INCLUDE_REPOSITORY": "true",
+    "OTEL_RESOURCE_INCLUDE_HOST": "true"
+  },
+  "otelHeadersHelper": "python3 /ruta/al/helper_otel_headers.py"
+}
+```
+
+- `OTEL_METRICS_INCLUDE_REPOSITORY=true`: añade el repositorio remoto como atributo de métrica para desglosar consumo/coste por proyecto.
+- `OTEL_RESOURCE_INCLUDE_HOST=true`: incluye el nombre de host en el recurso OTel (desactivar si no deseas exponer hostnames).
+- `otelHeadersHelper`: comando que emite por `stdout` un JSON de cabeceras HTTP efímeras (p. ej. `{"Authorization":"Bearer ..."}`) si tu colector Alloy/OTLP local exige autenticación; nunca escribas tokens fijos en `settings.json` ni en `.env` del repo.
+- **Stack local `$0` recomendado**: Alloy recibe OTLP en `127.0.0.1:4317` (gRPC) o `127.0.0.1:4318` (HTTP/protobuf), reenvía logs a Loki y métricas a Prometheus/Mimir para visualizarlos en Grafana local.
+- **Asimetría**: la exportación nativa OTel y `otelHeadersHelper` son propios de Claude Code; en Antigravity usa `session_token_monitor.py` y `/aecb-ui usage --harness agy`.
 
 ## 4. Avisos de escritorio
 

@@ -488,10 +488,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--repo", default=".", help="Raíz del repositorio.")
     parser.add_argument("--check", action="store_true", help="Devuelve 1 si existen hallazgos HIGH.")
     parser.add_argument("--json", action="store_true", help="Emite reporte JSON.")
+    parser.add_argument("--html", nargs="?", const="-", default=None, metavar="RUTA",
+                        help="Emite reporte HTML estático (stdout si se omite ruta).")
 
     args = parser.parse_args(argv)
     report = audit_harness(Path(args.repo))
-    if args.json:
+    if args.html is not None:
+        import audit_html  # noqa: PLC0415
+        audit_html.emit_html(audit_html.render_harness_report(report), args.html)
+    elif args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         print(

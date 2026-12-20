@@ -571,6 +571,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--with-agy-sdk", action="store_true", help="Ejecuta evaluación opcional .eval() del SDK (SKIP si falta).")
     parser.add_argument("--regressions-only", action="store_true", help="Evalúa únicamente el banco de regresiones $0.")
     parser.add_argument("--json", action="store_true", help="Emite salida JSON.")
+    parser.add_argument("--html", nargs="?", const="-", default=None, metavar="RUTA",
+                        help="Emite reporte HTML estático (stdout si se omite ruta).")
     parser.add_argument("--list-cases", action="store_true", help="Lista los casos de regresión registrados.")
     parser.add_argument("--register-incident", action="store_true", help="Registra un incidente manual en el banco.")
     parser.add_argument("--register-postmortem", type=Path, default=None, help="Registra desde un PM_*.md.")
@@ -712,11 +714,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.regressions_only:
         reg = evaluate_regression_bank(root, args.bank)
         splits = eval_split.build_split_report(reg[_K_CASES], held_out_ratio=args.held_out_ratio, baseline=baseline)
-        _render_regressions(reg, args.json, splits=splits)
+        if args.html is not None:
+            import audit_html  # noqa: PLC0415
+            audit_html.emit_html(audit_html.render_eval_report(reg, title="Regresiones $0 (audit_eval)"), args.html)
+        else:
+            _render_regressions(reg, args.json, splits=splits)
         return 1 if (args.check and not reg["ok"]) else 0
 
     report = run_eval(root, args.bank, with_agy_sdk=args.with_agy_sdk, held_out_ratio=args.held_out_ratio, baseline=baseline)
-    _render_eval_report(report, args.json)
+    if args.html is not None:
+        import audit_html  # noqa: PLC0415
+        audit_html.emit_html(audit_html.render_eval_report(report), args.html)
+    else:
+        _render_eval_report(report, args.json)
     return 1 if (args.check and not report["ok"]) else 0
 
 

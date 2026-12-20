@@ -19,10 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb,claude]: Telemetría OpenTelemetry enriquecida, statusline OSC 8/refreshInterval y flag --html en auditores** (`P3 (Bajo / S-M)`)
-  <!-- aecb-task: id=feat-iss-14-telemetr-a-opentelemetry-enriquecida-statusline issue=260 -->
-  - Issue: [#260](https://github.com/AECB75/aecb/issues/260)
-  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:3`
 - [ ] **[feat]-[aecb-cc]: Automatización recurrente (/loop con loop.md), plugin validate --strict en CI y configuración por stdin** (`P3 (Bajo / S)`)
   <!-- aecb-task: id=feat-iss-15-automatizaci-n-recurrente-loop-con-loop-md-plugi issue=261 -->
   - Issue: [#261](https://github.com/AECB75/aecb/issues/261)

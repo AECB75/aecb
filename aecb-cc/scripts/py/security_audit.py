@@ -40,6 +40,7 @@ RULE_AGENTSHIELD_BASE_URL: str = "SEC-AGENTSHIELD-BASE-URL"
 RULE_EVIDENCE_SECRET: str = "SEC-EVIDENCE-SECRET"
 RULE_EVIDENCE_PII: str = "SEC-EVIDENCE-PII"
 RULE_EVIDENCE_CRLF: str = "SEC-EVIDENCE-CRLF"
+RULE_HTML_XSS: str = "SEC-HTML-XSS"
 EVIDENCE_DIR = "/evidences/"
 MCP_CONFIG_NAMES = ("mcp_config.json", ".mcp.json", "/mcp.json")
 
@@ -61,6 +62,13 @@ INJECTION_PATTERNS = [
     ("os.system Usage", re.compile(r"""\bos\.system\s*\(""")),
 ]
 
+HTML_XSS_PATTERNS = (
+    ("Etiqueta <script> prohibida", re.compile(r"<\s*script\b", re.IGNORECASE)),
+    ("URI peligrosa en HTML", re.compile(r"""(?:javascript|vbscript)\s*:|data\s*:\s*text/html""", re.IGNORECASE)),
+    ("Manejador de eventos inline", re.compile(r"""<[^>]*\bon[a-z]+\s*=""", re.IGNORECASE)),
+    ("Recurso externo no permitido", re.compile(r"""(?:<\s*(?:link|img|iframe)\b[^>]*(?:src|href)\s*=\s*["']https?://|@import\b)""", re.IGNORECASE)),
+)
+
 
 @dataclass(frozen=True)
 class SecurityFinding:
@@ -71,7 +79,7 @@ class SecurityFinding:
     message: str
 
 
-SCANNED_EXTENSIONS = {".py", ".ts", ".js", ".json", ".yml", ".yaml", ".env", ".ps1", ".sh", ".md"}
+SCANNED_EXTENSIONS = {".py", ".ts", ".js", ".json", ".yml", ".yaml", ".env", ".ps1", ".sh", ".md", ".html"}
 
 
 def iter_scannable_files(root: Path) -> Iterable[Path]:
@@ -356,6 +364,18 @@ def scan_agentshield_mcp(file_path: str, content: str) -> List[SecurityFinding]:
     return findings
 
 
+def scan_html_xss(file_path: str, content: str) -> List[SecurityFinding]:
+    """Detecta vectores XSS y recursos externos en archivos HTML estáticos generados."""
+    if not file_path.lower().endswith(".html"):
+        return []
+    findings: List[SecurityFinding] = []
+    for idx, line in enumerate(content.splitlines(), 1):
+        for label, pattern in HTML_XSS_PATTERNS:
+            if pattern.search(line):
+                findings.append(SecurityFinding(RULE_HTML_XSS, SEVERITY_HIGH, file_path, idx, label))
+    return findings
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Static Security & Secrets Auditor.")
     parser.add_argument("--root", type=Path, default=None, help="Directorio raíz a escanear.")
@@ -382,7 +402,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         findings.extend(scan_agentshield_skills(file_str, content))
         findings.extend(scan_agentshield_mcp(file_str, content))
         findings.extend(scan_agent_settings(file_str, content))
-        findings.extend(scan_evidences(file_str, raw.replace("\r\n", "\n")))
+        findings.extend(scan_evidences(file_str, content))
+        findings.extend(scan_html_xss(file_str, content))
 
     if not findings:
         logger.info("[PASS] Escaneo de seguridad finalizado sin vulnerabilidades detectadas.")
