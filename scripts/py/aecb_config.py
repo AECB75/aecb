@@ -87,6 +87,7 @@ ENV_ONLY_KEYS: Tuple[str, ...] = (
     "llm.anthropic_url",
     "llm.session_sink",
     "llm.log_redact_private",
+    "llm.delegate_script",
     "llm.server",
     "mcp_proxy",
     "paths.workspace",

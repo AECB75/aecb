@@ -131,3 +131,46 @@ def test_real_repo_regression_bank_passes():
     res = audit_eval.evaluate_regression_bank(REPO_ROOT)
     assert res["total"] >= 1
     assert res["ok"] is True
+
+
+def test_kendall_tau_and_proxy_fidelity():
+    import pytest
+
+    assert audit_eval.kendall_tau([1, 2, 3, 4], [1, 2, 3, 4]) == pytest.approx(1.0)
+    assert audit_eval.kendall_tau([1, 2, 3, 4], [4, 3, 2, 1]) == pytest.approx(-1.0)
+    assert audit_eval.kendall_tau([1, 2, 2, 3], [1, 2, 2, 3]) == pytest.approx(1.0)
+
+    good = audit_eval.check_proxy_fidelity([1, 2, 3, 4], [1, 2, 4, 3], min_tau=0.5)
+    assert good["ok"] is True and good["drift"] is False and good["tau"] >= 0.5
+
+    bad = audit_eval.check_proxy_fidelity([1, 2, 3, 4], [4, 3, 2, 1], min_tau=0.5)
+    assert bad["ok"] is False and bad["drift"] is True and bad["tau"] < 0.5
+
+    with pytest.raises(ValueError):
+        audit_eval.kendall_tau([1, 2], [1])
+    with pytest.raises(ValueError):
+        audit_eval.kendall_tau([1], [1])
+
+
+def test_audit_eval_with_agy_sdk_skips_cleanly_or_runs_fake(monkeypatch, capsys):
+    import builtins
+    from types import SimpleNamespace
+
+    real_import = builtins.__import__
+
+    def fake_import(name, *args, **kwargs):
+        if name.startswith("google.antigravity"):
+            raise ImportError("no sdk")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fake_import)
+    monkeypatch.delitem(sys.modules, "google.antigravity", raising=False)
+
+    assert audit_eval.main(["--repo", str(REPO_ROOT), "--with-agy-sdk", "--check"]) == 0
+    out = capsys.readouterr().out
+    assert "[SKIP] agy_sdk_eval:" in out
+
+    fake_sdk = SimpleNamespace(__version__="0.1.24", eval=lambda repo_root: {"ok": True, "cases": 3})
+    res = audit_eval.run_agy_sdk_eval(REPO_ROOT, sdk=fake_sdk)
+    assert res["status"] == "PASS" and res["ok"] is True and res["cases"] == 3
+

@@ -125,6 +125,7 @@ def test_cli_parse_and_errors(tmp_path: Path, monkeypatch, capsys) -> None:
 def test_cli_setup_writes_env_layer(tmp_path: Path, fake, monkeypatch, capsys) -> None:
     _, url = fake
     env_dir = tmp_path / "env"
+    monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("AECB_ENV_DIR", raising=False)
     code = ops.main(["setup", "--env-dir", str(env_dir), "--url", url, "--tool", MODEL, "--only", "missing:1b",
                      "--agy-config", str(tmp_path / "agy.json")])

@@ -15,10 +15,6 @@
 
 > REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
 
-- [ ] **[feat]-[aecb,aecb-llm]: AgentRunner multi-harness (agy-sdk, agy -p stream-json, claude -p json), Dynamic Workflows, aecb_llm_only headless y DuoDiscover eval** (`P1 (Alto / M)`)
-  <!-- aecb-task: id=feat-agent-runner-workflows-eval issue=273 deps=272 -->
-  - Issue: [#273](https://github.com/AECB75/aecb/issues/273)
-  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
 - [ ] **[feat]-[aecb,aecb-agy,aecb-cc,aecb-llm]: Auto-routing de skills/agentes/hooks por tarea y delegación segura de skills al LLM local (gemma4:12b)** (`P1 (Alto / M)`)
   <!-- aecb-task: id=feat-skill-router-local-llm-delegation issue=275 deps=273 -->
   - Issue: [#275](https://github.com/AECB75/aecb/issues/275)
