@@ -11,22 +11,39 @@
 
 ## 1. Backlog Activo
 
+## Épica: Motor 100 % Python, alineación Dic-2026 (Antigravity v2.42 / Claude v2.1.353) e integración opcional Antigravity SDK
+
+> REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python verificado: VM `3.12.16` / sistema `3.12.3` / suelo `3.10.22` (upstream `3.15.3` / `3.14.11`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
+
+- [ ] **[refactor]-[aecb,scripts]: Motor 100 % Python (Bloque 1) — stack_profiles.py, aecb_sync.py, install.py, aecb.py y pyproject.toml** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=refactor-pure-python-b1 issue=268 -->
+  - Issue: [#268](https://github.com/AECB75/aecb/issues/268)
+  - Etiquetas: `type:refactor`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
+- [ ] **[refactor]-[aecb,scripts]: Motor 100 % Python (Bloque 2) — markdown_lint.py stdlib, Git hooks Python y git_flow_helper.py** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=refactor-pure-python-b2 issue=269 deps=268 -->
+  - Issue: [#269](https://github.com/AECB75/aecb/issues/269)
+  - Etiquetas: `type:refactor`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
+- [ ] **[refactor]-[aecb,scripts]: Motor 100 % Python (Bloque 3) — portado de scripts .js, retirada de packs/mods TS, DOC-10/notify y language_purity.py** (`P1 (Alto / M-L)`)
+  <!-- aecb-task: id=refactor-pure-python-b3 issue=270 deps=269 -->
+  - Issue: [#270](https://github.com/AECB75/aecb/issues/270)
+  - Etiquetas: `type:refactor`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
+- [ ] **[feat]-[aecb,aecb-agy,aecb-cc]: Alineación Antigravity v2.42 / CLI 1.6 y Claude v2.1.353 — Stop continue, overwriteResult, PowerShell matcher, effort xhigh/max y doctor** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=feat-dec2026-hooks-cli-doctor-alignment issue=271 deps=270 -->
+  - Issue: [#271](https://github.com/AECB75/aecb/issues/271)
+  - Etiquetas: `type:feat`, `harness:both`, `area:infra`, `priority:1`, `agent:agy`
+- [ ] **[feat]-[aecb,aecb-agy]: Adaptador opcional Google Antigravity SDK (agy_sdk_adapter.py) y puente in-process de los 10 hooks (agy_sdk_hooks.py)** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=feat-agy-sdk-adapter-hooks issue=272 deps=271 -->
+  - Issue: [#272](https://github.com/AECB75/aecb/issues/272)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
+- [ ] **[feat]-[aecb,aecb-llm]: AgentRunner multi-harness (agy-sdk, agy -p stream-json, claude -p json), Dynamic Workflows, aecb_llm_only headless y DuoDiscover eval** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=feat-agent-runner-workflows-eval issue=273 deps=272 -->
+  - Issue: [#273](https://github.com/AECB75/aecb/issues/273)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
+
 ## Épica: Mejoras derivadas de `claude.dev`, `claude.dev/mods/`, `claude.dev/terminal/` y `code.claude.com/docs/en/`
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb,claude]: REVIEW.md por módulo, clasificador de riesgo de PR y bucle Incident -> Eval** (`P1 (Alto / M)`)
-  <!-- aecb-task: id=feat-iss-01-review-md-por-m-dulo-clasificador-de-riesgo-de-p issue=247 -->
-  - Issue: [#247](https://github.com/AECB75/aecb/issues/247)
-  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`
-- [ ] **[feat]-[aecb,claude]: Automatización post-PR (aecb pr-steward / /ship local $0)** (`P1 (Alto / M)`)
-  <!-- aecb-task: id=feat-iss-02-automatizaci-n-post-pr-aecb-pr-steward-ship-loca issue=248 -->
-  - Issue: [#248](https://github.com/AECB75/aecb/issues/248)
-  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`
-- [ ] **[feat]-[aecb,claude]: Arquitectura Quarantine-then-Act y bookmarks atómicos para automatizaciones** (`P1 (Alto / S-M)`)
-  <!-- aecb-task: id=feat-iss-03-arquitectura-quarantine-then-act-y-bookmarks-at issue=249 -->
-  - Issue: [#249](https://github.com/AECB75/aecb/issues/249)
-  - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `security`, `priority:1`
 - [ ] **[feat]-[aecb,claude]: Evals con split train/held-out, consistencia de grader y soporte claude plugin eval** (`P1 (Alto / M)`)
   <!-- aecb-task: id=feat-iss-04-evals-con-split-train-held-out-consistencia-de-g issue=250 -->
   - Issue: [#250](https://github.com/AECB75/aecb/issues/250)
@@ -39,7 +56,7 @@
   <!-- aecb-task: id=feat-iss-06-protocolo-effort-first-low-high-patr-n-advisor-y issue=252 -->
   - Issue: [#252](https://github.com/AECB75/aecb/issues/252)
   - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `priority:1`
-- [ ] **[feat]-[aecb-cc]: Ampliación aecb-mods (next-steps, /diff, $.store) y gobernanza admin (allowManagedModsOnly, disableSideloadFlags)** (`P2 (Medio / M)`)
+- [ ] **[feat]-[aecb-cc]: Gobernanza admin de plugins/mods (allowManagedModsOnly, allowManagedHooksOnly, disableCommandPluginSources, pluginRedirects) y utilidades CLI Python** (`P2 (Medio / M)`)
   <!-- aecb-task: id=feat-iss-07-ampliaci-n-aecb-mods-next-steps-diff-store-y-gob issue=253 -->
   - Issue: [#253](https://github.com/AECB75/aecb/issues/253)
   - Etiquetas: `type:feat`, `harness:claude`, `area:infra`, `security`, `priority:2`
