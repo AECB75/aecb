@@ -99,3 +99,41 @@ def test_inherited_without_skeleton_fails(tmp_path):
 def test_cli_exit_codes(capsys):
     assert ws.main(["--repo", str(REPO_ROOT)]) == 0
     assert "sin esqueleto común: 0" in capsys.readouterr().out
+
+
+def test_gotchas_section_optional_and_aliases():
+    with_gotchas = GOOD + "\n## Gotchas\n\n- Cuidado con CRLF.\n"
+    assert ws.check_text(with_gotchas, own=True) == []
+    assert ws.has_gotchas_section(with_gotchas) is True
+    assert ws.has_gotchas_section(GOOD) is False
+    assert ws.has_gotchas_section("## Known Issues\n\n- X\n") is True
+    assert ws.has_gotchas_section("```\n## Gotchas\n```\n") is False
+
+
+def test_recommended_findings_only_warn_skills_and_never_fail(tmp_path, capsys):
+    skill_missing = tmp_path / "skills" / "alpha" / "SKILL.md"
+    skill_missing.parent.mkdir(parents=True)
+    skill_missing.write_text(GOOD, encoding="utf-8")
+    skill_ok = tmp_path / "skills" / "beta" / "SKILL.md"
+    skill_ok.parent.mkdir(parents=True)
+    skill_ok.write_text(GOOD + "\n## Gotchas\n\n- Ok.\n", encoding="utf-8")
+    agent = tmp_path / "agents" / "gamma.md"
+    agent.parent.mkdir(parents=True)
+    agent.write_text(GOOD, encoding="utf-8")
+
+    assert ws.audit(tmp_path) == []
+    recs = ws.recommended_findings(tmp_path)
+    assert [r.key for r in recs] == ["skills/alpha"]
+    assert all(r.level == ws.LEVEL_WARN for r in recs)
+
+    assert ws.main(["--repo", str(tmp_path), "--include-recommended"]) == 0
+    out = capsys.readouterr().out
+    assert "[WARN] skills/alpha" in out
+    assert "Gotchas" in out
+
+    assert ws.main(["--repo", str(tmp_path), "--include-recommended", "--json"]) == 0
+    import json  # noqa: PLC0415
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["findings"] == []
+    assert [r["key"] for r in payload["recommendations"]] == ["skills/alpha"]

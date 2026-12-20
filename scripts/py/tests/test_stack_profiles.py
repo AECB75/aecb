@@ -60,3 +60,48 @@ def test_validate_profiles_reports_missing_entries(tmp_path: Path) -> None:
     assert len(errors) == 2
     assert "missing-skill" in errors[0]
     assert "missing.md" in errors[1]
+
+
+def test_pack_relevance_covers_five_stacks_and_aligns_with_stack_detect() -> None:
+    import re  # noqa: PLC0415
+    import stack_detect as sd  # noqa: PLC0415
+
+    assert set(sp.PACK_RELEVANCE) == set(sp.STACK_PROFILES)
+    assert sp.pack_relevance("generic") is None
+    assert sp.pack_relevance("extras") is None
+    assert sp.pack_relevance("shared") is None
+    assert sp.validate_relevance() == ()
+
+    markers = dict(sd.MARKERS)
+    for profile in sp.STACK_PROFILES:
+        rel = sp.pack_relevance(profile)
+        assert rel is not None
+        signals = rel["signals"]
+        assert isinstance(signals, dict)
+        files_read = signals["filesRead"]
+        for marker in markers[profile]:
+            assert f"**/{marker}" in files_read, (profile, marker)
+        for dep in signals["manifestDeps"]:
+            assert re.compile(dep["file"]) and re.compile(dep["pattern"])
+
+    # Mutation safety: returned dict must be a copy
+    go_rel = sp.pack_relevance("go")
+    assert go_rel is not None
+    go_rel["topic"] = "mutated"
+    assert sp.pack_relevance("go")["topic"] == "Go"
+
+
+def test_validate_relevance_flags_bad_entries() -> None:
+    bad = {
+        "go": {
+            "topic": "x" * 65,
+            "signals": {
+                "filesRead": [],
+                "manifestDeps": [{"file": "[unclosed", "pattern": "ok"}],
+            },
+        }
+    }
+    errors = sp.validate_relevance(bad)
+    assert any("topic" in e for e in errors)
+    assert any("filesRead" in e for e in errors)
+    assert any("regex inválida" in e for e in errors)

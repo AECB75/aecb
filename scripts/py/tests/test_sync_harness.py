@@ -328,3 +328,25 @@ def test_real_packs_have_one_copy_of_each_skill_and_agent():
                 assert name not in seen, f"{name} está en '{seen.get(name)}' y en '{pack}'"
                 seen[name] = pack
     assert "sre-reliability" in packs[PACK_SHARED][0]
+
+
+def test_real_stack_pack_manifests_and_marketplace_declare_relevance():
+    import stack_profiles as sp  # noqa: PLC0415
+
+    packs_dir = _REPO_ROOT / "aecb-cc" / "packs"
+    market = json.loads((_REPO_ROOT / "aecb-cc" / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    by_name = {p["name"]: p for p in market["plugins"]}
+
+    for profile in sp.STACK_PROFILES:
+        manifest = json.loads((packs_dir / profile / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        for target in (manifest, by_name[f"aecb-{profile}"]):
+            signals = target["relevance"]["signals"]
+            assert signals["filesRead"] and signals["manifestDeps"]
+
+    for non_stack in ("extras", "shared"):
+        manifest = json.loads((packs_dir / non_stack / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        assert "relevance" not in manifest
+        assert "relevance" not in by_name[f"aecb-{non_stack}"]
+
+    registry = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
+    assert "plugin_relevance_signals" in registry["asymmetries"]["agy"]

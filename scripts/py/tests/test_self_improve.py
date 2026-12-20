@@ -396,3 +396,50 @@ def test_append_observation_is_safe_across_processes(tmp_path: Path):
     assert all(p.wait(timeout=120) == 0 for p in procs)
     lines = obs.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 80 and all(json.loads(ln) for ln in lines)
+
+
+def test_suggest_gotcha_candidates_from_repeated_failures(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    plugin_data = tmp_path / "plugin_data"
+
+    # Repeated tool error via Stop hook (domain='debugging', id='err-*')
+    payload = {
+        "cwd": str(repo_root),
+        "errors": [
+            "TimeoutError: lock wait exceeded",
+            "TimeoutError: lock wait exceeded",
+        ],
+        "commands": ["pytest -q", "pytest -q"],
+    }
+    assert self_improve.capture_stop_event(payload, repo_root, plugin_data) == {}
+
+    # Single failure below threshold should not be suggested
+    self_improve.record_observation(
+        repo_root=repo_root,
+        pattern_id="one-off-error",
+        trigger="Single failure",
+        learning="One-time connection reset error.",
+        domain="debugging",
+        plugin_data_dir=plugin_data,
+    )
+
+    gotchas = self_improve.suggest_gotcha_candidates(repo_root, plugin_data_dir=plugin_data)
+    assert len(gotchas) == 1
+    assert gotchas[0].candidate_id.startswith("err-")
+    assert gotchas[0].target_section == "## Gotchas"
+    assert "TimeoutError" in gotchas[0].markdown_bullet
+    assert not any(g.candidate_id == "one-off-error" for g in gotchas)
+
+    # CLI --suggest-gotchas --json is read-only and returns gotchas
+    code = self_improve.main([
+        "--suggest-gotchas",
+        "--repo-root", str(repo_root),
+        "--plugin-data", str(plugin_data),
+        "--json",
+    ])
+    assert code == 0
+    data = json.loads(capsys.readouterr().out)
+    assert len(data["gotchas"]) == 1
+    assert data["gotchas"][0]["target_section"] == "## Gotchas"
+    assert not (repo_root / "skills").exists()

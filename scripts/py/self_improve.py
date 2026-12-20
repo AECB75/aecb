@@ -12,6 +12,7 @@ Unifica auto-evolve, instinct_manager y agent-self-evaluation con:
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict, dataclass
 import io
 import json
 import logging
@@ -175,6 +176,72 @@ def evaluate_agent_output(task: Optional[str], output: str) -> EvaluationReport:
     return EvaluationReport(overall_score=avg, verdict=verdict, axes=axes)
 
 
+GOTCHA_SECTION_HEADING = "## Gotchas"
+GOTCHA_DOMAINS = frozenset({"debugging", "error", "errors", "gotcha", "failure", "incident", "troubleshooting"})
+_FAILURE_HINT_RE = re.compile(
+    r"(?i)\b(error|fail(?:ed|ure)?|exception|traceback|timeout|denied|blocked|broken|mismatch|fallo|trampa|gotcha)\b"
+)
+
+
+@dataclass(frozen=True)
+class GotchaCandidate:
+    """Sugerencia de entrada ``## Gotchas`` derivada de fallos repetidos."""
+
+    candidate_id: str
+    occurrences: int
+    domain: str
+    summary: str
+    markdown_bullet: str
+    target_section: str = GOTCHA_SECTION_HEADING
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+def _is_failure_candidate(candidate: PromotionCandidate) -> bool:
+    if candidate.candidate_id.startswith("err-"):
+        return True
+    if candidate.domain.lower() in GOTCHA_DOMAINS:
+        return True
+    return bool(_FAILURE_HINT_RE.search(f"{candidate.trigger}\n{candidate.learning}"))
+
+
+def suggest_gotcha_candidates(
+    repo_root: Path,
+    scope: str = SCOPE_ALL,
+    min_occurrences: int = DEFAULT_MIN_OCCURRENCES,
+    limit: int = DEFAULT_LIMIT,
+    plugin_data_dir: Optional[Path] = None,
+) -> List[GotchaCandidate]:
+    """Sugiere candidatos de ``## Gotchas`` tras fallos repetidos sin modificar skills."""
+    candidates = discover_candidates(
+        repo_root=repo_root,
+        scope=scope,
+        min_occurrences=min_occurrences,
+        limit=max(limit * 4, 20),
+        plugin_data_dir=plugin_data_dir,
+    )
+    gotchas: List[GotchaCandidate] = []
+    for cand in candidates:
+        if not _is_failure_candidate(cand):
+            continue
+        detail = cand.learning.strip() or cand.trigger.strip()
+        prefix = f"[{cand.candidate_id} ({cand.occurrences}x)]"
+        summary = f"{cand.trigger}: {detail}" if cand.trigger else detail
+        gotchas.append(
+            GotchaCandidate(
+                candidate_id=cand.candidate_id,
+                occurrences=cand.occurrences,
+                domain=cand.domain,
+                summary=summary,
+                markdown_bullet=f"- **{prefix}**: {detail}",
+            )
+        )
+        if len(gotchas) >= max(1, limit):
+            break
+    return gotchas
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Motor Unificado de Autodescubrimiento y Automejora (aecb)."
@@ -182,6 +249,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--repo-root", type=Path, default=Path("."), help="Raíz del repositorio objetivo.")
     parser.add_argument("--plugin-data", type=Path, default=None, help="Ruta a PLUGIN_DATA global.")
     parser.add_argument("--discover", action="store_true", help="Descubre y deduplica patrones candidatos.")
+    parser.add_argument(
+        "--suggest-gotchas",
+        action="store_true",
+        help="Sugiere candidatos para '## Gotchas' a partir de fallos repetidos (solo lectura).",
+    )
     parser.add_argument("--review", type=str, default=None, help="Revisa un candidato y valida gates sin promover.")
     parser.add_argument("--promote", type=str, default=None, help="Promueve un candidato tras superar gates.")
     parser.add_argument("--confirm", action="store_true", help="Confirma explícitamente la escritura del artefacto.")
@@ -254,6 +326,23 @@ def _run_promote_or_review_cli(args: argparse.Namespace, repo_root: Path, target
     return 0 if result.gate_passed else 1
 
 
+def _run_suggest_gotchas_cli(args: argparse.Namespace, repo_root: Path) -> int:
+    gotchas = suggest_gotcha_candidates(
+        repo_root=repo_root,
+        scope=args.scope,
+        min_occurrences=args.min_occurrences,
+        limit=args.limit,
+        plugin_data_dir=args.plugin_data,
+    )
+    if args.json:
+        print(json.dumps({"gotchas": [g.to_dict() for g in gotchas]}, indent=2))
+        return 0
+    logger.info("=== CANDIDATOS PARA %s (%d) ===", GOTCHA_SECTION_HEADING, len(gotchas))
+    for item in gotchas:
+        logger.info("  %s", item.markdown_bullet)
+    return 0
+
+
 def _run_discover_cli(args: argparse.Namespace, repo_root: Path) -> int:
     candidates = discover_candidates(
         repo_root=repo_root,
@@ -300,6 +389,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         else:
             logger.info("Overall Self-Evaluation Score: %.2f/5 — %s", report.overall_score, report.verdict)
         return 0
+
+    if args.suggest_gotchas:
+        return _run_suggest_gotchas_cli(args, repo_root)
 
     target_id = args.promote or args.review
     if target_id:

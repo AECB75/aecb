@@ -211,11 +211,19 @@ def optimize_skills(root_dir: Path) -> int:
 
 
 MAX_DESCRIPTION = 200
+MAX_SKILL_LINES = 250
+REFERENCES_DIR = "references"
 DISABLE_MODEL_INVOCATION_KEY = "disable-model-invocation"
 CATALOG_GLOBS = (
     "skills/*/SKILL.md", "agents/*.md",
     "aecb-cc/commands/*.md", "aecb-cc/packs/*/commands/*.md",
     "aecb-cc/packs/*/skills/*/SKILL.md", "aecb-cc/packs/*/agents/*.md",
+)
+SKILL_SOURCE_GLOBS = (
+    "skills/*/SKILL.md",
+    "aecb-agy/skills/*/SKILL.md",
+    "aecb-llm/skills/*/SKILL.md",
+    "aecb-secdev/skills/*/SKILL.md",
 )
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:\s*(.+)$", re.MULTILINE)
@@ -291,6 +299,19 @@ def long_descriptions(repo_root: Path, limit: int = MAX_DESCRIPTION) -> List[Tup
     return found
 
 
+def progressive_disclosure_warnings(
+    repo_root: Path, max_lines: int = MAX_SKILL_LINES
+) -> List[Tuple[str, int]]:
+    """(ruta, líneas) de cada ``SKILL.md`` > ``max_lines`` sin carpeta ``references/``."""
+    warnings: List[Tuple[str, int]] = []
+    for pattern in SKILL_SOURCE_GLOBS:
+        for path in sorted(repo_root.glob(pattern)):
+            line_count = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+            if line_count > max_lines and not (path.parent / REFERENCES_DIR).is_dir():
+                warnings.append((path.relative_to(repo_root).as_posix(), line_count))
+    return warnings
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     repo_root = Path(__file__).resolve().parent.parent.parent
@@ -298,7 +319,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         too_long = long_descriptions(repo_root)
         for rel, length in too_long:
             print(f"[FAIL] {rel}: description de {length} caracteres (máximo {MAX_DESCRIPTION})")
-        print(f"[catalog] {len(too_long)} descriptions por encima de {MAX_DESCRIPTION} caracteres")
+        disclosure = progressive_disclosure_warnings(repo_root)
+        for rel, lines in disclosure:
+            print(
+                f"[WARN] {rel}: {lines} líneas (> {MAX_SKILL_LINES}) sin carpeta '{REFERENCES_DIR}/' "
+                "(progressive disclosure recomendado)"
+            )
+        print(
+            f"[catalog] {len(too_long)} descriptions por encima de {MAX_DESCRIPTION} caracteres; "
+            f"{len(disclosure)} skills > {MAX_SKILL_LINES} líneas sin '{REFERENCES_DIR}/' (WARN informativo)"
+        )
         return 1 if too_long else 0
     print(f"Optimizing catalog in: {repo_root}")
 

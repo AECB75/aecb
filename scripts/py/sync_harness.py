@@ -314,7 +314,7 @@ K_DESCRIPTION = "description"
 
 
 def pack_manifest(core: Dict[str, object], pack: str, prefix: str = PACK_PREFIX) -> Dict[str, object]:
-    """plugin.json de un paquete: nombre propio, misma versión y autoría que el núcleo."""
+    """plugin.json de un paquete: nombre propio, misma versión, autoría y relevance (si aplica)."""
     owner = str(core.get("name") or prefix.rstrip("-"))
     manifest: Dict[str, object] = {
         "name": f"{prefix}{pack}",
@@ -322,6 +322,9 @@ def pack_manifest(core: Dict[str, object], pack: str, prefix: str = PACK_PREFIX)
         K_DESCRIPTION: f"Paquete opcional de {owner} con las skills y subagentes del perfil '{pack}'. Requiere {owner}.",
     }
     manifest.update({k: core[k] for k in MANIFEST_SHARED_KEYS if k in core})
+    relevance = stack_profiles.pack_relevance(pack)
+    if relevance is not None:
+        manifest["relevance"] = relevance
     return manifest
 
 

@@ -9,5 +9,28 @@
   "homepage": "https://github.com/ACB75/aecb",
   "repository": "https://github.com/ACB75/aecb",
   "license": "MIT",
-  "icon": "./.claude-plugin/icon.png"
+  "icon": "./.claude-plugin/icon.png",
+  "relevance": {
+    "topic": "Python",
+    "signals": {
+      "filesRead": [
+        "**/pyproject.toml",
+        "**/setup.py",
+        "**/setup.cfg",
+        "**/requirements.txt",
+        "**/Pipfile",
+        "**/*.py"
+      ],
+      "manifestDeps": [
+        {
+          "file": "(?:^|[/\\\\])pyproject\\.toml$",
+          "pattern": "\\[(?:project|tool\\.poetry)\\]"
+        },
+        {
+          "file": "(?:^|[/\\\\])requirements(?:-[\\w-]+)?\\.txt$",
+          "pattern": "(?:^|\\n)[A-Za-z0-9][A-Za-z0-9_.-]*"
+        }
+      ]
+    }
+  }
 }

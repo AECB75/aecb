@@ -17,6 +17,7 @@ import argparse
 from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
+import re
 import sys
 from typing import Dict, Mapping, Optional, Sequence, Set, Tuple
 
@@ -29,6 +30,17 @@ DIR_AGENTS = "agents"
 DIR_ADAPTER_AGY = "aecb-agy"
 SKILL_SONAR = "sonarqube-quality-gate"
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
+RELEVANCE_MAX_TOPIC = 64
+RELEVANCE_MAX_FILES_READ = 10
+RELEVANCE_MAX_MANIFEST_DEPS = 10
+RELEVANCE_MAX_VALUE = 256
+_SPRING_BOOT_PATTERN = r"org\.springframework\.boot"
+_K_TOPIC = "topic"
+_K_SIGNALS = "signals"
+_K_FILES_READ = "filesRead"
+_K_MANIFEST_DEPS = "manifestDeps"
+_K_FILE = "file"
+_K_PATTERN = "pattern"
 
 
 @dataclass(frozen=True)
@@ -153,6 +165,81 @@ PROFILES: Dict[str, ProfileSpec] = {
     ),
 }
 
+# Señales de relevancia del marketplace de Claude Code alineadas con stack_detect.MARKERS.
+PACK_RELEVANCE: Dict[str, Dict[str, object]] = {
+    "network-infra": {
+        _K_TOPIC: "Docker, Kubernetes, and infrastructure",
+        _K_SIGNALS: {
+            _K_FILES_READ: [
+                "**/Dockerfile",
+                "**/Containerfile",
+                "**/docker-compose.y*ml",
+                "**/compose.y*ml",
+                "**/Chart.yaml",
+                "**/kustomization.y*ml",
+                "**/*.tf",
+            ],
+            _K_MANIFEST_DEPS: [
+                {_K_FILE: r"(?:^|[/\\])(?:docker-compose|compose)\.ya?ml$", _K_PATTERN: r"(?:^|\n)\s*services\s*:"},
+                {_K_FILE: r"(?:^|[/\\])Chart\.yaml$", _K_PATTERN: r"(?:^|\n)apiVersion\s*:"},
+                {_K_FILE: r"(?:^|[/\\])kustomization\.ya?ml$", _K_PATTERN: r"(?:^|\n)kind\s*:\s*Kustomization\b"},
+            ],
+        },
+    },
+    "java-spring": {
+        _K_TOPIC: "Java and Spring Boot",
+        _K_SIGNALS: {
+            _K_FILES_READ: [
+                "**/pom.xml",
+                "**/build.gradle",
+                "**/build.gradle.kts",
+                "**/settings.gradle",
+                "**/settings.gradle.kts",
+                "**/*.java",
+            ],
+            _K_MANIFEST_DEPS: [
+                {_K_FILE: r"(?:^|[/\\])pom\.xml$", _K_PATTERN: _SPRING_BOOT_PATTERN},
+                {_K_FILE: r"(?:^|[/\\])build\.gradle(?:\.kts)?$", _K_PATTERN: _SPRING_BOOT_PATTERN},
+            ],
+        },
+    },
+    "angular": {
+        _K_TOPIC: "Angular",
+        _K_SIGNALS: {
+            _K_FILES_READ: ["**/angular.json", "**/*.component.ts", "**/*.component.html"],
+            _K_MANIFEST_DEPS: [
+                {_K_FILE: r"(?:^|[/\\])package\.json$", _K_PATTERN: r'"@angular/core"'},
+            ],
+        },
+    },
+    "go": {
+        _K_TOPIC: "Go",
+        _K_SIGNALS: {
+            _K_FILES_READ: ["**/go.mod", "**/go.sum", "**/*.go"],
+            _K_MANIFEST_DEPS: [
+                {_K_FILE: r"(?:^|[/\\])go\.mod$", _K_PATTERN: r"(?:^|\n)go\s+\d+\.\d+"},
+            ],
+        },
+    },
+    "python": {
+        _K_TOPIC: "Python",
+        _K_SIGNALS: {
+            _K_FILES_READ: [
+                "**/pyproject.toml",
+                "**/setup.py",
+                "**/setup.cfg",
+                "**/requirements.txt",
+                "**/Pipfile",
+                "**/*.py",
+            ],
+            _K_MANIFEST_DEPS: [
+                {_K_FILE: r"(?:^|[/\\])pyproject\.toml$", _K_PATTERN: r"\[(?:project|tool\.poetry)\]"},
+                {_K_FILE: r"(?:^|[/\\])requirements(?:-[\w-]+)?\.txt$", _K_PATTERN: r"(?:^|\n)[A-Za-z0-9][A-Za-z0-9_.-]*"},
+            ],
+        },
+    },
+}
+
 STACK_PROFILES: Tuple[str, ...] = tuple(name for name in PROFILES if name != CORE_PROFILE)
 ALL_PROFILE_NAMES: Tuple[str, ...] = tuple(PROFILES)
 CatalogSets = Tuple[Set[str], Set[str]]
@@ -161,6 +248,55 @@ CatalogSets = Tuple[Set[str], Set[str]]
 def get_profile(name: str) -> Optional[ProfileSpec]:
     """Devuelve el ProfileSpec de ``name`` o ``None`` si no existe."""
     return PROFILES.get(name)
+
+
+def pack_relevance(name: str) -> Optional[Dict[str, object]]:
+    """Copia JSON-serializable del bloque ``relevance`` de ``name``, o ``None`` si no aplica."""
+    spec = PACK_RELEVANCE.get(name)
+    if spec is None:
+        return None
+    return json.loads(json.dumps(spec))
+
+
+def _check_manifest_deps(name: str, deps: object) -> list[str]:
+    if not isinstance(deps, list) or len(deps) > RELEVANCE_MAX_MANIFEST_DEPS:
+        return [f"Perfil '{name}': {_K_MANIFEST_DEPS} inválido o > {RELEVANCE_MAX_MANIFEST_DEPS} entradas"]
+    errors: list[str] = []
+    for idx, entry in enumerate(deps):
+        if not isinstance(entry, dict) or set(entry) != {_K_FILE, _K_PATTERN}:
+            errors.append(f"Perfil '{name}': {_K_MANIFEST_DEPS}[{idx}] debe tener solo '{_K_FILE}' y '{_K_PATTERN}'")
+            continue
+        for key in (_K_FILE, _K_PATTERN):
+            value = entry[key]
+            if not isinstance(value, str) or not value or len(value) > RELEVANCE_MAX_VALUE:
+                errors.append(f"Perfil '{name}': {_K_MANIFEST_DEPS}[{idx}].{key} inválido o > {RELEVANCE_MAX_VALUE}")
+                continue
+            try:
+                re.compile(value)
+            except re.error as exc:
+                errors.append(f"Perfil '{name}': regex inválida en {_K_MANIFEST_DEPS}[{idx}].{key}: {exc}")
+    return errors
+
+
+def validate_relevance(relevance_map: Optional[Mapping[str, Dict[str, object]]] = None) -> Tuple[str, ...]:
+    """Valida límites y expresiones regulares de ``PACK_RELEVANCE``."""
+    source = PACK_RELEVANCE if relevance_map is None else relevance_map
+    errors: list[str] = []
+    for name, block in source.items():
+        topic = block.get(_K_TOPIC)
+        if not isinstance(topic, str) or not topic or len(topic) > RELEVANCE_MAX_TOPIC:
+            errors.append(f"Perfil '{name}': {_K_TOPIC} inválido o > {RELEVANCE_MAX_TOPIC} caracteres")
+        signals = block.get(_K_SIGNALS)
+        if not isinstance(signals, dict):
+            errors.append(f"Perfil '{name}': {_K_SIGNALS} debe ser un objeto")
+            continue
+        files_read = signals.get(_K_FILES_READ)
+        if not isinstance(files_read, list) or not files_read or len(files_read) > RELEVANCE_MAX_FILES_READ:
+            errors.append(f"Perfil '{name}': {_K_FILES_READ} inválido o > {RELEVANCE_MAX_FILES_READ} patrones")
+        elif any(not isinstance(p, str) or not p or len(p) > RELEVANCE_MAX_VALUE for p in files_read):
+            errors.append(f"Perfil '{name}': patrón inválido en {_K_FILES_READ}")
+        errors.extend(_check_manifest_deps(name, signals.get(_K_MANIFEST_DEPS)))
+    return tuple(errors)
 
 
 def profiles_as_sets(profiles: Optional[Mapping[str, ProfileSpec]] = None) -> Dict[str, CatalogSets]:
@@ -224,6 +360,8 @@ def validate_profiles(
             errors.append(f"Perfil '{name}': falta skill '{skill}' en {DIR_SKILLS}/")
         for agent in missing_agents:
             errors.append(f"Perfil '{name}': falta agente '{agent}' en {DIR_AGENTS}/")
+    if profiles is None:
+        errors.extend(validate_relevance())
     return tuple(errors)
 
 

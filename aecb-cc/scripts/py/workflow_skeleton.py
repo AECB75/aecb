@@ -32,6 +32,13 @@ SECTION_WHEN = "Cuándo usarlo"
 SECTIONS: Tuple[str, ...] = (SECTION_WHEN, "Uso", "Qué hacer", "Reglas", "Paridad")
 SECTION_PARITY = SECTIONS[-1]
 LEVEL_FAIL = "FAIL"
+LEVEL_WARN = "WARN"
+SECTION_GOTCHAS = "Gotchas"
+OPTIONAL_SECTIONS: Tuple[str, ...] = (SECTION_GOTCHAS,)
+OPTIONAL_ALIASES: Dict[str, Tuple[str, ...]] = {
+    SECTION_GOTCHAS: ("Common Pitfalls", "Known Issues", "Trampas conocidas"),
+}
+GOTCHAS_RECOMMENDATION = f"sección opcional recomendada ausente: '## {SECTION_GOTCHAS}'"
 
 # Nombres equivalentes: "Cuándo usarla" en las propias y los de ECC en las heredadas.
 ALIASES: Dict[str, Tuple[str, ...]] = {
@@ -147,6 +154,32 @@ def workflow_files(repo_root: Path) -> Iterator[Tuple[str, Path]]:
             yield f"{addon_dir}/commands/{path.stem}", path
 
 
+def has_gotchas_section(text: str) -> bool:
+    """True si el workflow declara ``## Gotchas`` o uno de sus alias opcionales."""
+    names = (SECTION_GOTCHAS, *OPTIONAL_ALIASES[SECTION_GOTCHAS])
+    return any(
+        title.lower().startswith(name.lower())
+        for title in headings(text)
+        for name in names
+    )
+
+
+def _is_skill_key(key: str) -> bool:
+    return key.startswith("skills/") or "/skills/" in key
+
+
+def recommended_findings(repo_root: Path) -> List[Finding]:
+    """Avisos opcionales no bloqueantes (WARN) para skills sin sección ``## Gotchas``."""
+    findings: List[Finding] = []
+    for key, path in workflow_files(repo_root):
+        if not _is_skill_key(key):
+            continue
+        text = path.read_text(encoding=ENCODING, errors="replace")
+        if not has_gotchas_section(text):
+            findings.append(Finding(key, LEVEL_WARN, (GOTCHAS_RECOMMENDATION,)))
+    return findings
+
+
 def audit(repo_root: Path) -> List[Finding]:
     findings: List[Finding] = []
     for key, path in workflow_files(repo_root):
@@ -162,18 +195,40 @@ def summary_line(findings: Sequence[Finding]) -> str:
     return f"[workflow-skeleton] sin esqueleto común: {len(findings)} (propios: {own}; heredados: {len(findings) - own})"
 
 
+def _print_findings(items: Sequence[Finding]) -> None:
+    for item in items:
+        print(f"[{item.level}] {item.key}: {'; '.join(item.problems)}")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Esqueleto común de skills, comandos y agentes.")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--include-recommended",
+        action="store_true",
+        help="Muestra también avisos opcionales no bloqueantes (p. ej. '## Gotchas' en skills).",
+    )
     args = parser.parse_args(argv)
-    findings = audit(args.repo.resolve())
+    repo_root = args.repo.resolve()
+    findings = audit(repo_root)
+    recommended = recommended_findings(repo_root)
     if args.json:
-        print(json.dumps([f.__dict__ for f in findings], ensure_ascii=False, indent=2))
+        payload: object = (
+            {"findings": [f.__dict__ for f in findings], "recommendations": [f.__dict__ for f in recommended]}
+            if args.include_recommended
+            else [f.__dict__ for f in findings]
+        )
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
-        for item in findings:
-            print(f"[{item.level}] {item.key}: {'; '.join(item.problems)}")
+        _print_findings(findings)
+        if args.include_recommended:
+            _print_findings(recommended)
         print(summary_line(findings))
+        print(
+            f"[workflow-skeleton] recomendaciones opcionales ('## {SECTION_GOTCHAS}' ausente en skills): "
+            f"{len(recommended)}"
+        )
     return 1 if findings else 0
 
 

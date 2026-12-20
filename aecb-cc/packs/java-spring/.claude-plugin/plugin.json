@@ -9,5 +9,28 @@
   "homepage": "https://github.com/ACB75/aecb",
   "repository": "https://github.com/ACB75/aecb",
   "license": "MIT",
-  "icon": "./.claude-plugin/icon.png"
+  "icon": "./.claude-plugin/icon.png",
+  "relevance": {
+    "topic": "Java and Spring Boot",
+    "signals": {
+      "filesRead": [
+        "**/pom.xml",
+        "**/build.gradle",
+        "**/build.gradle.kts",
+        "**/settings.gradle",
+        "**/settings.gradle.kts",
+        "**/*.java"
+      ],
+      "manifestDeps": [
+        {
+          "file": "(?:^|[/\\\\])pom\\.xml$",
+          "pattern": "org\\.springframework\\.boot"
+        },
+        {
+          "file": "(?:^|[/\\\\])build\\.gradle(?:\\.kts)?$",
+          "pattern": "org\\.springframework\\.boot"
+        }
+      ]
+    }
+  }
 }
