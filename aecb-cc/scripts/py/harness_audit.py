@@ -22,7 +22,7 @@ import mods_check  # noqa: E402
 SEV_HIGH = "HIGH"
 SEV_MEDIUM = "MEDIUM"
 MIN_CONTEXT_THRESHOLD = 80_000
-VALID_EFFORT_VALUES = frozenset({"low", "medium", "high"})
+VALID_EFFORT_VALUES = frozenset({"low", "medium", "high", "xhigh", "max"})
 
 OVERLAPPING_SKILL_PAIRS: Tuple[Tuple[str, str], ...] = (
     ("autonomous-loops", "continuous-agent-loop"),
@@ -201,7 +201,7 @@ def _check_agent_file(agent_file: Path, root: Path) -> List[HarnessFinding]:
             if val not in VALID_EFFORT_VALUES:
                 findings.append(HarnessFinding(
                     "invalid_agent_effort", SEV_HIGH, rel,
-                    f"Valor 'effort:' inválido '{val}' (válidos: low, medium, high).",
+                    f"Valor 'effort:' inválido '{val}' (válidos: low, medium, high, xhigh, max).",
                 ))
     for match in _DEPRECATED_SKILL_REF_RE.finditer(text):
         ref = match.group(1) or match.group(2)

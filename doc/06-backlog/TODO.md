@@ -15,10 +15,6 @@
 
 > REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
 
-- [ ] **[feat]-[aecb,aecb-agy,aecb-cc]: Alineación Antigravity v2.42 / CLI 1.6 y Claude v2.1.353 — Stop continue, overwriteResult, PowerShell matcher, effort xhigh/max y doctor** (`P1 (Alto / M)`)
-  <!-- aecb-task: id=feat-dec2026-hooks-cli-doctor-alignment issue=271 deps=270 -->
-  - Issue: [#271](https://github.com/AECB75/aecb/issues/271)
-  - Etiquetas: `type:feat`, `harness:both`, `area:infra`, `priority:1`, `agent:agy`
 - [ ] **[feat]-[aecb,aecb-agy]: Adaptador opcional Google Antigravity SDK (agy_sdk_adapter.py) y puente in-process de los 10 hooks (agy_sdk_hooks.py)** (`P1 (Alto / M)`)
   <!-- aecb-task: id=feat-agy-sdk-adapter-hooks issue=272 deps=271 -->
   - Issue: [#272](https://github.com/AECB75/aecb/issues/272)

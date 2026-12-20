@@ -161,6 +161,28 @@ def test_only_env_and_preflight(tmp_path: Path, fake) -> None:
     assert only.preflight(_settings(tmp_path / "n", url)[0], needs_anthropic=False).startswith("Falta llm.only")
 
 
+def test_only_claude_env_preserves_x_api_key_when_enabled(tmp_path: Path, fake) -> None:
+    _, url = fake
+    # Con token_env configurado: propaga el token a ANTHROPIC_API_KEY (x-api-key) y ANTHROPIC_AUTH_TOKEN
+    repo_tok, env_tok = make_repo(
+        tmp_path / "tok", None, {"llm": {"url": url, "only": MODEL, "token_env": "AECB_PROXY_TOKEN"}}
+    )
+    env_tok["AECB_PROXY_TOKEN"] = "proxy-secret-1"
+    settings_tok = core.load_settings(repo_tok, env_tok)
+    out_tok = only.claude_env(settings_tok, env_tok)
+    assert out_tok["ANTHROPIC_AUTH_TOKEN"] == "proxy-secret-1"
+    assert out_tok["ANTHROPIC_API_KEY"] == "proxy-secret-1"
+
+    # Sin token_env pero con AECB_LLM_SEND_API_KEY=1: preserva ANTHROPIC_API_KEY del entorno
+    settings_local, _, _ = _settings(tmp_path / "local", url, only=MODEL)
+    out_flag = only.claude_env(settings_local, {"ANTHROPIC_API_KEY": "real-key", "AECB_LLM_SEND_API_KEY": "1"})
+    assert out_flag["ANTHROPIC_API_KEY"] == "real-key"
+
+    # Parámetro explícito send_api_key=False: fuerza vaciado
+    out_off = only.claude_env(settings_tok, env_tok, send_api_key=False)
+    assert out_off["ANTHROPIC_API_KEY"] == ""
+
+
 def test_only_context_warning(tmp_path: Path) -> None:
     local, _, _ = _settings(tmp_path, "http://127.0.0.1:11434/v1")
     assert only.context_warning({"OLLAMA_CONTEXT_LENGTH": "65536"}, local) == ""

@@ -357,3 +357,29 @@ def test_doc16_passes_ctx_home(tmp_path: Path, repo: Path, claude_home: Path, mo
     ctx = _ctx(tmp_path, claude_home, repo)
     assert _run(ctx, "DOC-16").status == core.STATUS_SKIP
     assert captured["home"] == ctx.home
+
+
+def test_doc13_dec2026_config_sandbox_and_admin_checks(tmp_path: Path, repo: Path, claude_home: Path, monkeypatch):
+    project = tmp_path / "proj-dec2026"
+    _write(
+        project / ".claude" / "settings.json",
+        json.dumps({
+            "permissions": {"deny": ["Read(./.env)", "Read(./secrets/**)"]},
+            "sandbox": {"shell": "powershell.exe", "allowedDir": "C:\\work"},
+            "allowManagedHooksOnly": "yes",
+        }),
+    )
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "~/.claude-custom")
+    warns, notes = doc._settings_warnings(
+        project / ".claude" / "settings.json",
+        claude_home / "settings.json",
+        platform="linux",
+    )
+    joined_warns = " ".join(warns)
+    assert "sin expandir" in joined_warns
+    assert "sandbox de Windows" in joined_warns
+    assert "allowManagedHooksOnly" in joined_warns
+    assert any("disableCommandPluginSources" in n and "pluginRedirects" in n for n in notes)
+
+    # En Windows no debe advertir sobre rutas sandbox de Windows
+    assert doc._windows_sandbox_warnings({"sandbox": {"allowedDir": "C:\\work"}}, "s", platform="win32") == []

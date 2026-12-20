@@ -214,7 +214,41 @@ def resolve_fail_closed_guards(
         return ALL_GUARDS
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def _peek_option_value(args: Sequence[str], flag: str) -> Optional[str]:
+    prefix = f"{flag}="
+    for idx, token in enumerate(args):
+        if token == flag and idx + 1 < len(args):
+            return args[idx + 1]
+        if token.startswith(prefix):
+            return token[len(prefix):]
+    return None
+
+
+def _peek_format(args: Sequence[str]) -> str:
+    val = _peek_option_value(args, "--format")
+    return FMT_AGY if val == FMT_AGY else FMT_CLAUDE
+
+
+def _peek_fail_closed(args: Sequence[str], environ: Optional[Mapping[str, str]] = None) -> bool:
+    cli_raw = _peek_option_value(args, "--fail-closed-guards")
+    if cli_raw is not None:
+        cleaned = cli_raw.strip().lower()
+        return bool(cleaned) and cleaned != FAIL_CLOSED_NONE
+    env = os.environ if environ is None else environ
+    raw = str(env.get(ENV_FAIL_CLOSED_GUARDS, "")).strip().lower()
+    return bool(raw) and raw != FAIL_CLOSED_NONE
+
+
+def _handle_top_level_error(exc: BaseException, fmt: str, fail_closed_active: bool) -> int:
+    reason = f"[aecb-hook] error interno en PreToolUse (fail-closed): {exc}"
+    print(reason, file=sys.stderr)
+    if not fail_closed_active:
+        return 0
+    print(json.dumps(render((DENY, reason), fmt), ensure_ascii=True))
+    return 0 if fmt == FMT_AGY else 2
+
+
+def _run_main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Despachador único PreToolUse (Claude Code y Antigravity).")
     parser.add_argument("--format", choices=(FMT_CLAUDE, FMT_AGY), default=FMT_CLAUDE)
     parser.add_argument("--agent", choices=(FMT_CLAUDE, FMT_AGY), default=None, help="Por defecto, el de --format.")
@@ -242,6 +276,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if out:
         print(json.dumps(out, ensure_ascii=True))
     return 0
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    raw_args: Sequence[str] = tuple(sys.argv[1:] if argv is None else argv)
+    fmt = _peek_format(raw_args)
+    fail_closed_active = _peek_fail_closed(raw_args)
+    try:
+        return _run_main(argv)
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except BaseException as exc:  # noqa: BLE001 - fail-closed ante errores inesperados
+        return _handle_top_level_error(exc, fmt, fail_closed_active)
 
 
 if __name__ == "__main__":

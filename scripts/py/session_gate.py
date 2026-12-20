@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -39,11 +40,14 @@ ENCODING = "utf-8"
 DECISION_ALLOW = "allow"
 DECISION_WARN = "warn"
 DECISION_BLOCK = "block"
+DECISION_CONTINUE = "continue"
 FMT_AGY = "agy"
 FMT_CLAUDE = "claude"
 
-PROGRESS_REL = Path(".agents") / "progress.md"
-STOP_COUNT_REL = Path(".agents") / ".stop_block_count"
+AGENTS_DIR = ".agents"
+PROGRESS_REL = Path(AGENTS_DIR) / "progress.md"
+STOP_COUNT_REL = Path(AGENTS_DIR) / ".stop_block_count"
+STOP_COUNTS_DIR_REL = Path(AGENTS_DIR) / ".stop_counts"
 ENV_EPIC_ACTIVE = "AECB_EPIC_ACTIVE"
 ENV_STOP_BLOCK_CAP = "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP"
 DEFAULT_STOP_BLOCK_CAP = 8
@@ -56,6 +60,8 @@ VERIFY_HINT = "Ejecuta 'python scripts/py/feature_list.py verify'."
 TRUE_VALUES = frozenset({"1", "true", "yes", "si", "sí"})
 FALSE_VALUES = frozenset({"0", "false", "no"})
 ACTIVE_BACKLOG_STATES = frozenset({"in_progress", "review"})
+AGY_TERMINAL_STOP_REASONS = frozenset({"ERROR", "USER_CANCELED", "MAX_TOKEN_BUDGET_EXCEEDED"})
+_SAFE_CONV_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
 def resolve_stop_block_cap(environ: Optional[Mapping[str, str]] = None) -> int:
@@ -285,8 +291,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _read_stop_block_count(repo: Path) -> int:
-    target = repo / STOP_COUNT_REL
+def _stop_count_path(repo: Path, root_conv_id: str = "") -> Path:
+    if root_conv_id and _SAFE_CONV_ID_RE.match(root_conv_id):
+        return repo / STOP_COUNTS_DIR_REL / root_conv_id
+    return repo / STOP_COUNT_REL
+
+
+def _read_stop_block_count(repo: Path, root_conv_id: str = "") -> int:
+    target = _stop_count_path(repo, root_conv_id)
     try:
         val = int(target.read_text(encoding=ENCODING).strip())
         return val if val >= 0 else 0
@@ -294,15 +306,15 @@ def _read_stop_block_count(repo: Path) -> int:
         return 0
 
 
-def _write_stop_block_count(repo: Path, count: int) -> None:
-    target = repo / STOP_COUNT_REL
+def _write_stop_block_count(repo: Path, count: int, root_conv_id: str = "") -> None:
+    target = _stop_count_path(repo, root_conv_id)
     target.parent.mkdir(parents=True, exist_ok=True)
     with file_lock(target.with_suffix(".lock")):
         write_atomic(target, f"{max(0, count)}\n")
 
 
-def _increment_stop_block_count(repo: Path) -> int:
-    target = repo / STOP_COUNT_REL
+def _increment_stop_block_count(repo: Path, root_conv_id: str = "") -> int:
+    target = _stop_count_path(repo, root_conv_id)
     target.parent.mkdir(parents=True, exist_ok=True)
     with file_lock(target.with_suffix(".lock")):
         try:
@@ -314,11 +326,45 @@ def _increment_stop_block_count(repo: Path) -> int:
     return nxt
 
 
-def _reset_stop_block_count(repo: Path) -> None:
-    target = repo / STOP_COUNT_REL
+def _reset_stop_block_count(repo: Path, root_conv_id: str = "") -> None:
+    target = _stop_count_path(repo, root_conv_id)
     if not target.exists() and not target.parent.is_dir():
         return
-    _write_stop_block_count(repo, 0)
+    _write_stop_block_count(repo, 0, root_conv_id)
+
+
+def _agy_is_terminal_stop(payload: Mapping[str, Any]) -> bool:
+    reason = str(payload.get("terminationReason") or "").strip().upper()
+    if reason in AGY_TERMINAL_STOP_REASONS:
+        return True
+    return payload.get("fullyIdle") is False
+
+
+def _agy_should_continue(repo: Path, payload: Mapping[str, Any], root_conv_id: str) -> bool:
+    cap = resolve_stop_block_cap()
+    raw_exec = payload.get("executionNum")
+    if isinstance(raw_exec, int) and not isinstance(raw_exec, bool):
+        return 0 <= raw_exec < cap
+    if payload.get("stop_hook_active"):
+        return False
+    if payload.get("continuationActive"):
+        return _read_stop_block_count(repo, root_conv_id) < cap
+    return True
+
+
+def _run_hook_agy(repo: Path, res: GateResult, payload: Mapping[str, Any]) -> int:
+    raw_conv = str(payload.get("rootConversationId") or "").strip()
+    root_conv_id = raw_conv if _SAFE_CONV_ID_RE.match(raw_conv) else ""
+    if res.decision == DECISION_ALLOW:
+        _reset_stop_block_count(repo, root_conv_id)
+        return 0
+    if res.decision == DECISION_BLOCK and _agy_should_continue(repo, payload, root_conv_id):
+        _increment_stop_block_count(repo, root_conv_id)
+        print(json.dumps({"decision": DECISION_CONTINUE, "reason": res.reason}, ensure_ascii=True))
+        return 0
+    if res.reason:
+        print(res.reason, file=sys.stderr)
+    return 0
 
 
 def _run_hook_claude(repo: Path, res: GateResult, payload: Mapping[str, Any]) -> int:
@@ -343,19 +389,13 @@ def _run_hook_claude(repo: Path, res: GateResult, payload: Mapping[str, Any]) ->
 
 def _run_hook(args: argparse.Namespace) -> int:
     payload = _read_hook_stdin()
+    if args.format == FMT_AGY and _agy_is_terminal_stop(payload):
+        return 0
     repo = (args.repo or (Path(str(payload["cwd"])) if payload.get("cwd") else Path.cwd())).resolve()
     res = evaluate(repo, write_handoff=not args.no_progress, extra_note=args.note)
     if args.format == FMT_CLAUDE:
         return _run_hook_claude(repo, res, payload)
-    if res.decision == DECISION_ALLOW:
-        _reset_stop_block_count(repo)
-        return 0
-    decision = DECISION_WARN if (res.decision == DECISION_BLOCK and payload.get("stop_hook_active")) else res.decision
-    if decision == DECISION_BLOCK:
-        print(json.dumps({"decision": DECISION_BLOCK, "reason": res.reason}, ensure_ascii=True))
-    elif decision == DECISION_WARN and res.reason:
-        print(res.reason, file=sys.stderr)
-    return 0
+    return _run_hook_agy(repo, res, payload)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

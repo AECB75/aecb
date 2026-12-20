@@ -213,3 +213,15 @@ def test_markdownlint_uses_native_python_module(tmp_path: Path) -> None:
     assert "--check" in cmd and ci_local.MD_CONFIG in cmd and "--root" in cmd
     assert "npx" not in " ".join(cmd)
 
+
+def test_plugin_validate_skips_when_clis_missing(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = _repo(tmp_path)
+    monkeypatch.setattr(ci_local.shutil, "which", lambda _name: None)
+    assert ci_local._plugin_validate_cmd(root) == ()
+    assert ci_local.main(["--repo", str(root), "plugin-validate"]) == 0
+    assert "SKIP" in capsys.readouterr().out
+    steps = {s.name: s for s in ci_local.default_steps(root)}
+    assert "plugin_validate" in steps
+    res = {n: s for n, s, _ in ci_local.run_steps([steps["plugin_validate"]], root, required=frozenset())}
+    assert res["plugin_validate"].startswith(ci_local.STATUS_SKIP)
+

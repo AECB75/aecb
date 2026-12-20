@@ -37,6 +37,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -118,6 +119,51 @@ def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
     return cmd
 
 
+CMD_PLUGIN_VALIDATE = "plugin-validate"
+PLUGIN_VALIDATE_TARGETS: Tuple[Tuple[str, str, str], ...] = (
+    ("agy", "aecb-agy", "plugin.json"),
+    ("claude", "aecb-cc", ".claude-plugin/plugin.json"),
+)
+
+
+def _plugin_validate_targets(root: Path) -> List[Tuple[str, str, Path]]:
+    found: List[Tuple[str, str, Path]] = []
+    for cli, subdir, manifest in PLUGIN_VALIDATE_TARGETS:
+        binary = shutil.which(cli)
+        plugin_dir = root / subdir
+        if binary and (plugin_dir / manifest).is_file():
+            found.append((cli, binary, plugin_dir))
+    return found
+
+
+def _plugin_validate_cmd(root: Path) -> Tuple[str, ...]:
+    if not _plugin_validate_targets(root):
+        return ()
+    return (PY, _plugin_script(root, "ci_local.py"), "--repo", str(root), CMD_PLUGIN_VALIDATE)
+
+
+def run_plugin_validate(root: Path) -> int:
+    targets = _plugin_validate_targets(root)
+    if not targets:
+        print("[plugin-validate] SKIP: agy y claude no están instalados en PATH.")
+        return 0
+    failed = 0
+    for cli, binary, plugin_dir in targets:
+        proc = subprocess.run(  # noqa: S603 - CLI local de validación
+            [binary, "plugin", "validate", str(plugin_dir)],
+            cwd=str(root), capture_output=True, text=True,
+            encoding=ENCODING, errors="replace", timeout=30, check=False,
+        )
+        if proc.stdout:
+            sys.stdout.write(proc.stdout)
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+        if proc.returncode != 0:
+            print(f"[plugin-validate] FAIL: {cli} plugin validate {plugin_dir.name} (exit {proc.returncode}).")
+            failed += 1
+    return 1 if failed else 0
+
+
 def default_steps(root: Path) -> List[Step]:
     tests = [d for d in ("scripts/py/tests", "aecb-llm/scripts/py/tests", "aecb-secdev/scripts/py/tests",
                          "skills/skill-comply/tests") if (root / d).is_dir()]
@@ -145,6 +191,7 @@ def default_steps(root: Path) -> List[Step]:
         Step("templates", (PY, _script(root, "doc_templates.py"), "check"), needs=("scripts/py/doc_templates.py",)),
         Step("language_purity", (PY, _plugin_script(root, "language_purity.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "language_purity.py"),)),
+        Step("plugin_validate", _plugin_validate_cmd(root)),
         Step("mirror", (PY, _script(root, "sync_harness.py"), "--check"), needs=("scripts/py/sync_harness.py",)),
         Step("parity", (PY, _script(root, "audit_plugin_parity.py")), needs=("scripts/py/audit_plugin_parity.py",)),
     ]
@@ -307,6 +354,10 @@ def _cmd_actions(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _cmd_plugin_validate(_args: argparse.Namespace, root: Path) -> int:
+    return run_plugin_validate(root)
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="CI local de aecb (pre-push).")
     parser.add_argument("--repo", type=Path, default=None)
@@ -316,6 +367,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p_run.add_argument("--e2e", action="store_true", help="Incluye la compuerta E2E aunque se use --fast.")
     p_run.add_argument("--only", default="", help="Pasos separados por comas.")
     sub.add_parser("list", help="Muestra los pasos.")
+    sub.add_parser(CMD_PLUGIN_VALIDATE, help="Valida plugins con agy/claude si están en PATH.")
     p_act = sub.add_parser("actions", help="Plantillas opcionales de GitHub Actions.")
     p_act.add_argument("state", choices=("status", "on", "off"), nargs="?", default="status")
     return parser.parse_args(argv)
@@ -329,7 +381,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if os.environ.get("AECB_CI_SKIP") == "1" and args.command == "run":
         print("[ci-local] AECB_CI_SKIP=1: comprobaciones omitidas.")
         return 0
-    handler = {"run": _cmd_run, "list": _cmd_list, "actions": _cmd_actions}[args.command]
+    handler = {
+        "run": _cmd_run,
+        "list": _cmd_list,
+        CMD_PLUGIN_VALIDATE: _cmd_plugin_validate,
+        "actions": _cmd_actions,
+    }[args.command]
     return handler(args, root)
 
 
