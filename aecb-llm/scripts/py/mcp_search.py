@@ -56,6 +56,9 @@ DEFAULT_SYNONYMS: Tuple[Tuple[str, ...], ...] = (
 )
 
 
+DEFER_LOADING_KEY = "defer_loading"
+
+
 @dataclass(frozen=True)
 class ToolSearchHit:
     server: str
@@ -63,6 +66,7 @@ class ToolSearchHit:
     description: str
     annotations: Dict[str, Any]
     score: float
+    defer_loading: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -72,6 +76,7 @@ class ToolSearchHit:
             "annotations": dict(self.annotations),
             "score": round(self.score, 4),
             "untrusted": True,
+            DEFER_LOADING_KEY: self.defer_loading,
         }
 
 

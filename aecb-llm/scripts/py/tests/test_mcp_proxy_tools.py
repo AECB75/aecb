@@ -88,6 +88,7 @@ def test_definitions_are_fixed_and_annotated() -> None:
     assert [d["name"] for d in defs] == [pt.LIST_SERVERS, pt.SEARCH_TOOLS, pt.DESCRIBE_TOOL, pt.CALL_TOOL]
     assert all(d["annotations"]["readOnlyHint"] for d in defs[:3])
     assert defs[3]["annotations"]["destructiveHint"] is True
+    assert all(d["defer_loading"] is False for d in defs)
     assert defs == pt.definitions()
 
 
@@ -108,6 +109,7 @@ def test_search_refreshes_only_visible_and_reports_unavailable(tools) -> None:
     assert payload["unavailable"] == ["broken"]
     assert "ops" not in pool.listed
     assert all(hit["untrusted"] for hit in payload["results"])
+    assert all(hit["defer_loading"] is True for hit in payload["results"])
     assert {hit["server"] for hit in payload["results"]} == {"tracker"}
     pool.listed.clear()
     proxy.call(pt.SEARCH_TOOLS, {"query": "incidencia", "server": "tracker"}, "dev")
@@ -141,6 +143,7 @@ def test_describe_is_untrusted_and_unknown_tool_denied(tools) -> None:
     proxy, _, _ = tools
     described = proxy.call(pt.DESCRIBE_TOOL, {"server": "tracker", "tool": "get_issue"}, "")
     assert described["untrusted"] is True
+    assert described["defer_loading"] is True
     assert described["inputSchema"] == {"type": "object", "properties": {}}
     assert proxy.call(pt.DESCRIBE_TOOL, {"server": "tracker", "tool": "nope"}, "")["error"].startswith(pt.NOT_AVAILABLE)
 

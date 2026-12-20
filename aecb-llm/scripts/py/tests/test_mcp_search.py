@@ -98,9 +98,12 @@ def test_hits_are_untrusted_and_summarized(setup) -> None:
     hit = search.search_tools(registry, cache, "incidencia", role="", limit=1, now=NOW)[0]
     data = hit.to_dict()
     assert data["untrusted"] is True
+    assert data["defer_loading"] is True
     assert "inputSchema" not in data
     long = search.ToolSearchHit("s", "t", "x" * 500, {}, 1.0).to_dict()
     assert len(long["description"]) == search.MAX_SUMMARY_CHARS
+    eager = search.ToolSearchHit("s", "t", "d", {}, 1.0, defer_loading=False).to_dict()
+    assert eager["defer_loading"] is False
 
 
 def test_rbac_hides_role_restricted_servers(setup) -> None:

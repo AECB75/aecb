@@ -157,6 +157,24 @@ Common sources of duplicate context:
 - Skills that repeat CLAUDE.md instructions
 - Multiple skills covering overlapping domains
 
+### Cache-Safe Forking (Prompt Caching Hygiene)
+
+When compacting (manually via `/compact` or via a forked summary request), reuse the exact static prefix of the active session so provider prompt caching keeps serving cache hits instead of recomputing the entire conversation:
+
+| Prefix Element | Rule During Compaction | Why |
+| :--- | :--- | :--- |
+| System prompt | Reuse byte-for-byte from the parent session | Editing headers, dates, or instructions at the top invalidates the entire KV cache |
+| Tool definitions | Keep the exact same ordered list of schemas | Adding, removing, or reordering tool schemas invalidates cached turns; mark on-demand catalog tools with `defer_loading: true` (as in `aecb-llm` MCP proxy) and keep the core meta-tools fixed |
+| Compaction prompt | Append as the trailing user message (suffix) | Lets both the parent turn and the forked summary read the same cached prefix |
+| Dynamic state | Wrap timestamps, git branch, counters, and backlog briefs in trailing `<system-reminder>` blocks | Isolates changing metadata away from the deterministic prefix |
+
+Applied checklist before triggering `/compact`:
+
+1. Write durable state (plan, open decisions, next command) to a file on disk first.
+2. Confirm no dynamic timestamps, branch names, or telemetry counters were prepended to `AGENTS.md`, `CLAUDE.md`, or `aecb-cc/scripts/hooks/session_start_rules.py` (`python3 scripts/py/prompt_audit.py --check`).
+3. Keep the active tool list unchanged across the compaction boundary; discover optional MCP tools lazily via `search_tools` / `describe_tool` (`defer_loading: true`).
+4. Pass the compaction focus directive at the end of the turn (`/compact Focus on ...`), reusing the parent session's system prompt and tools.
+
 ### Context Optimization Tools
 
 - `token-optimizer` MCP — Automated 95%+ token reduction via content deduplication

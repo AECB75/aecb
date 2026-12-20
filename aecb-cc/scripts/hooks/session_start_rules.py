@@ -106,6 +106,16 @@ def worktree_notice(cwd: Optional[str]) -> str:
         return ""
 
 
+def wrap_system_reminder(text: str) -> str:
+    """Envuelve contexto dinámico en <system-reminder> para preservar la caché de prefijo."""
+    cleaned = text.strip()
+    if not cleaned:
+        return ""
+    if cleaned.startswith("<system-reminder>") and cleaned.endswith("</system-reminder>"):
+        return cleaned
+    return f"<system-reminder>\n{cleaned}\n</system-reminder>"
+
+
 def build_response(rules_file: Optional[Path] = None, extra: str = "") -> Dict[str, Any]:
     """Devuelve el JSON de SessionStart con las reglas (o su índice) y el backlog, o {} si no hay nada."""
     target = rules_file or (plugin_root() / RULES_REL)
@@ -118,7 +128,7 @@ def build_response(rules_file: Optional[Path] = None, extra: str = "") -> Dict[s
         body = text if len(text) <= FULL_TEXT_BUDGET else condense(text, target)
         parts.append(f"{HEADER}:\n\n{body}")
     if extra:
-        parts.append(extra)
+        parts.append(wrap_system_reminder(extra))
     if not parts:
         return {}
     return {
@@ -143,7 +153,8 @@ def main() -> int:
     payload = read_hook_input()
     if only_mode():
         # Modelo pequeño: reglas reducidas en vez del índice completo para dejarle contexto (RF-12).
-        notice = "\n\n".join(p for p in (ONLY_NOTICE, worktree_notice(payload.get("cwd"))) if p)
+        dynamic = wrap_system_reminder(worktree_notice(payload.get("cwd")))
+        notice = "\n\n".join(p for p in (ONLY_NOTICE, dynamic) if p)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": notice}}))
         return 0
     extra = "\n\n".join(
