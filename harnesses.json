@@ -19,7 +19,8 @@
     "pr_steward",
     "skill_overrides",
     "quarantine_reader",
-    "atomic_bookmarks"
+    "atomic_bookmarks",
+    "programmatic_sdk_runner"
   ],
   "harnesses": {
     "agy": {
@@ -125,7 +126,11 @@
       "incident_to_eval": "Motores compartidos en scripts/py/generate_postmortem.py y audit_eval.py (invocados vía CLI aecb).",
       "skill_overrides": "skillOverrides (ship-local: off, steward: off) es exclusivo de .claude/settings.json en Claude Code; Antigravity delega en pr-steward y hook_mode_guard.py.",
       "quarantine_reader": "Subagente compartido agents/quarantine-reader.md en núcleo genérico (distribuido por aecb-sync) y secdev-quarantine-reader en aecb-secdev.",
-      "atomic_bookmarks": "Motor compartido en scripts/py/bookmarks.py (invocado vía CLI aecb, drift_gc.py y backlog.py)."
+      "atomic_bookmarks": "Motor compartido en scripts/py/bookmarks.py (invocado vía CLI aecb, drift_gc.py y backlog.py).",
+      "programmatic_sdk_runner": "Adaptador opcional (soft-dependency) en scripts/py/agy_sdk_adapter.py y puente de los 10 hooks in-process en scripts/py/agy_sdk_hooks.py (google-antigravity)."
+    },
+    "claude": {
+      "programmatic_sdk_runner": "google-antigravity SDK (localharness) es específico del runtime Antigravity; aecb-cc usa hooks declarativos en aecb-cc/hooks/hooks.json y runners CLI stdlib."
     }
   }
 }

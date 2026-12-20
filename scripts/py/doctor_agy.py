@@ -126,11 +126,24 @@ def sync_fix(ctx: AgyContext) -> Optional[core.FixAction]:
 # --------------------------------------------------------------------------- #
 # DOC-01 .. DOC-04
 # --------------------------------------------------------------------------- #
+def _sdk_probe_note(project_dir: Optional[Path] = None) -> str:
+    try:
+        import agy_sdk_adapter  # noqa: PLC0415 - import perezoso opcional
+
+        status = agy_sdk_adapter.sdk_status(start=project_dir)
+    except Exception as exc:  # noqa: BLE001 - sonda informativa nunca bloquea
+        return f"SDK google-antigravity: SKIP ({exc})"
+    if status.available:
+        return f"SDK google-antigravity: PASS (v{status.version}, backends={','.join(status.supported_backends)})"
+    return f"SDK google-antigravity: SKIP ({status.reason})"
+
+
 def check_runtime(ctx: AgyContext) -> core.CheckResult:
+    sdk_note = _sdk_probe_note(ctx.project_dir)
     found = core.which(RUNTIME_BINARY)
     if not found:
-        return core.result("DOC-01", core.STATUS_SKIP, f"'{RUNTIME_BINARY}' no está en el PATH.")
-    return core.result("DOC-01", core.STATUS_PASS, f"Antigravity localizado: {found}")
+        return core.result("DOC-01", core.STATUS_SKIP, f"'{RUNTIME_BINARY}' no está en el PATH.", sdk_note)
+    return core.result("DOC-01", core.STATUS_PASS, f"Antigravity localizado: {found}", sdk_note)
 
 
 def check_plugin_installed(ctx: AgyContext) -> core.CheckResult:
