@@ -30,7 +30,7 @@
 - **`hooks/hooks.json`** y **`scripts/hooks/`**: hooks propios de Claude Code (ver [`hooks/README.md`](hooks/README.md)).
 - **`commands/`**: comandos slash (`/plan`, `/pr`, `/pr-steward`, `/prp-commit`, `/evolve`, `/promote`, `/aecb-doctor`, `/aecb-todo`, `/epic-*`, `/aecb-worktree`, `/aecb-ui`, `/security-scan`, `/test-coverage`...; `/aecb-llm` viene con [`aecb-llm`](../aecb-llm/) y `/secdev-*` con [`aecb-secdev`](../aecb-secdev/)). Ver [`MANUAL_shared_backlog.md`](../doc/04-operations/runbooks/MANUAL_shared_backlog.md), [`MANUAL_agent_worktrees.md`](../doc/04-operations/runbooks/MANUAL_agent_worktrees.md), [`LLM_GOVERNANCE.md`](../doc/00-governance/LLM_GOVERNANCE.md) y [`MANUAL_aecb_llm.md`](../doc/04-operations/runbooks/MANUAL_aecb_llm.md).
 - **`scripts/py/doctor_claude.py`**: motor de `/aecb-doctor` (fuente propia, no espejo). Ver [`MANUAL_aecb_doctor.md`](../doc/04-operations/runbooks/MANUAL_aecb_doctor.md).
-- **`project-template/`**: [`CLAUDE.md`](project-template/CLAUDE.md), [`REVIEW.md`](project-template/REVIEW.md) y `.claude/` (`rules/` con `paths:`, `skills/steward/SKILL.md` y `settings.json`) opcionales para copiar en un proyecto.
+- **`project-template/`**: [`CLAUDE.md`](project-template/CLAUDE.md), [`REVIEW.md`](project-template/REVIEW.md) y `.claude/` (`rules/` con `paths:`, `skills/steward/SKILL.md`, [`loop.md`](project-template/.claude/loop.md) y `settings.json`) opcionales para copiar en un proyecto.
 
 ---
 

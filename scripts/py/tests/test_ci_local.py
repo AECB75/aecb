@@ -226,6 +226,88 @@ def test_plugin_validate_skips_when_clis_missing(tmp_path: Path, monkeypatch, ca
     assert res["plugin_validate"].startswith(ci_local.STATUS_SKIP)
 
 
+def test_plugin_validate_claude_strict_fallback_and_unsupported(tmp_path: Path, monkeypatch, capsys) -> None:
+    from types import SimpleNamespace
+
+    root = _repo(tmp_path)
+    cc_manifest = root / "aecb-cc" / ".claude-plugin" / "plugin.json"
+    cc_manifest.parent.mkdir(parents=True)
+    cc_manifest.write_text('{"name": "aecb-cc"}\n', encoding="utf-8")
+    agy_manifest = root / "aecb-agy" / "plugin.json"
+    agy_manifest.parent.mkdir(parents=True)
+    agy_manifest.write_text('{"name": "aecb-agy"}\n', encoding="utf-8")
+
+    monkeypatch.setattr(ci_local.shutil, "which", lambda name: f"/usr/bin/{name}" if name == "claude" else None)
+
+    # 1. Subcomando no soportado -> SKIP limpio exit 0
+    def fake_unsupported(argv, **_kw):
+        assert argv[1:4] == ["plugin", "validate", "--help"]
+        return SimpleNamespace(returncode=1, stdout="", stderr="error: unknown command 'validate'")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_unsupported)
+    assert ci_local.probe_claude_plugin_validate("/usr/bin/claude", root) == (False, False)
+    assert ci_local.main(["--repo", str(root), "plugin-validate"]) == 0
+    assert "SKIP" in capsys.readouterr().out
+
+    # 2. Subcomando soporta --strict -> añade --strict (OK y FAIL)
+    seen: List[List[str]] = []
+
+    def fake_strict_ok(argv, **_kw):
+        seen.append(list(argv))
+        if "--help" in argv:
+            return SimpleNamespace(returncode=0, stdout="Usage: claude plugin validate [path] [--strict]", stderr="")
+        return SimpleNamespace(returncode=0, stdout="Validation passed\n", stderr="")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_strict_ok)
+    assert ci_local.probe_claude_plugin_validate("/usr/bin/claude", root) == (True, True)
+    assert ci_local.main(["--repo", str(root), "plugin-validate"]) == 0
+    assert seen[-1][-1] == "--strict"
+
+    def fake_strict_fail(argv, **_kw):
+        if "--help" in argv:
+            return SimpleNamespace(returncode=0, stdout="Usage: claude plugin validate [path] --strict", stderr="")
+        return SimpleNamespace(returncode=1, stdout="", stderr="warning treated as error\n")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_strict_fail)
+    assert ci_local.main(["--repo", str(root), "plugin-validate"]) == 1
+    assert "--strict" in capsys.readouterr().out
+
+    # 3. Subcomando sin --strict (y no confunde --strictly) -> fallback sin --strict
+    seen.clear()
+
+    def fake_fallback(argv, **_kw):
+        seen.append(list(argv))
+        if "--help" in argv:
+            return SimpleNamespace(returncode=0, stdout="Usage: claude plugin validate [path] --strictly-unrelated", stderr="")
+        return SimpleNamespace(returncode=0, stdout="Validation passed\n", stderr="")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_fallback)
+    assert ci_local.probe_claude_plugin_validate("/usr/bin/claude", root) == (True, False)
+    assert ci_local.main(["--repo", str(root), "plugin-validate"]) == 0
+    assert "--strict" not in seen[-1]
+
+    # 4. Ambos CLIs presentes: agy sin --strict, claude con --strict
+    monkeypatch.setattr(ci_local.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("agy", "claude") else None)
+    seen.clear()
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_strict_ok)
+    assert ci_local.main(["--repo", str(root), "plugin-validate"]) == 0
+    agy_calls = [c for c in seen if c[0].endswith("agy")]
+    cc_calls = [c for c in seen if c[0].endswith("claude") and "--help" not in c]
+    assert agy_calls and "--strict" not in agy_calls[0]
+    assert cc_calls and cc_calls[0][-1] == "--strict"
+
+    # 5. Error de E/S en la sonda -> SKIP limpio exit 0
+    def fake_oserror(_argv, **_kw):
+        raise OSError("boom")
+
+    monkeypatch.setattr(ci_local.shutil, "which", lambda name: f"/usr/bin/{name}" if name == "claude" else None)
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_oserror)
+    assert ci_local.probe_claude_plugin_validate("/usr/bin/claude", root) == (False, False)
+    assert ci_local.main(["--repo", str(root), "plugin-validate"]) == 0
+    assert "SKIP" in capsys.readouterr().out
+
+
+
 def test_plugin_eval_skips_when_claude_missing_or_unsupported(tmp_path: Path, monkeypatch, capsys) -> None:
     from types import SimpleNamespace
 

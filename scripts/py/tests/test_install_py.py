@@ -42,10 +42,12 @@ def test_install_cc_preserves_settings_and_review_md(tmp_path: Path) -> None:
     custom_patterns = "version: 1\nopt_in: true\npatterns: []\n"
     custom_guidance = "# custom guidance\n"
     custom_mcp = '{"allowManagedPermissionRulesOnly": false}\n'
+    custom_loop = "# custom loop\n"
     (proj / ".claude" / "settings.json").write_text(custom_settings, encoding="utf-8")
     (proj / ".claude" / "security-patterns.yaml").write_text(custom_patterns, encoding="utf-8")
     (proj / ".claude" / "claude-security-guidance.md").write_text(custom_guidance, encoding="utf-8")
     (proj / ".claude" / "managed-mcp.example.json").write_text(custom_mcp, encoding="utf-8")
+    (proj / ".claude" / "loop.md").write_text(custom_loop, encoding="utf-8")
     (proj / "REVIEW.md").write_text(custom_review, encoding="utf-8")
 
     rc = installer.main(["aecb-cc", "--destination", str(proj), "--no-plugin", "--repo-root", str(fake_repo)])
@@ -55,7 +57,30 @@ def test_install_cc_preserves_settings_and_review_md(tmp_path: Path) -> None:
     assert (proj / ".claude" / "security-patterns.yaml").read_text(encoding="utf-8") == custom_patterns
     assert (proj / ".claude" / "claude-security-guidance.md").read_text(encoding="utf-8") == custom_guidance
     assert (proj / ".claude" / "managed-mcp.example.json").read_text(encoding="utf-8") == custom_mcp
+    assert (proj / ".claude" / "loop.md").read_text(encoding="utf-8") == custom_loop
     assert (proj / "REVIEW.md").read_text(encoding="utf-8") == custom_review
+
+
+def test_install_cc_copies_loop_md_template_when_missing(tmp_path: Path) -> None:
+    tpl_loop = _REPO_ROOT / "aecb-cc" / "project-template" / ".claude" / "loop.md"
+    assert tpl_loop.is_file(), "Falta aecb-cc/project-template/.claude/loop.md"
+    content = tpl_loop.read_text(encoding="utf-8")
+    assert len(content.encode("utf-8")) < 25_000
+    assert "/loop" in content
+    assert "aecb.py" in content
+    assert ".ps1" not in content and ".sh" not in content
+    assert "loop.md" in installer.PRESERVED_TEMPLATE_FILES
+
+    fake_repo = tmp_path / "aecb"
+    (fake_repo / "scripts" / "py").mkdir(parents=True)
+    for mod in ("sync_harness.py", "install_manifest.py"):
+        (fake_repo / "scripts" / "py" / mod).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    shutil.copytree(_REPO_ROOT / "aecb-cc" / "project-template", fake_repo / "aecb-cc" / "project-template")
+
+    proj = tmp_path / "fresh-proj"
+    rc = installer.main(["aecb-cc", "--destination", str(proj), "--no-plugin", "--repo-root", str(fake_repo)])
+    assert rc == 0
+    assert (proj / ".claude" / "loop.md").is_file()
 
 
 def test_install_llm_and_secdev_clean_cache_and_expand_hooks(tmp_path: Path) -> None:

@@ -212,3 +212,54 @@ def test_validate_declarative_security_settings(tmp_path: Path, capsys):
     assert any("managedMcpServers" in w for w in out["warnings"])
     assert set(out["missing_keys"]) == set(mods_check.ADMIN_POLICY_KEYS)
 
+
+def test_mods_check_uses_validate_strict_and_fallback(tmp_path: Path):
+    pack = tmp_path / "aecb-cc" / "packs" / "mods"
+    pack.mkdir(parents=True)
+    fake_tools = {"claude": "/usr/bin/claude", "claude_version": "2.1.353", "claude_supported": True, "node": None, "tsc": None}
+
+    # 1. --strict soportado
+    calls_strict = []
+    with (
+        mock.patch.object(mods_check, "detect_tools", return_value=fake_tools),
+        mock.patch.object(ci_local, "probe_claude_plugin_validate", return_value=(True, True)),
+        mock.patch.object(mods_check, "_run_tool", side_effect=lambda argv, _cwd: (calls_strict.append(list(argv)) or (True, "ok"))),
+    ):
+        res_strict = mods_check.run_mods_checks(tmp_path, pack_dir=pack)
+    assert res_strict["status"] == "OK"
+    assert calls_strict[0][-1] == "--strict"
+    assert res_strict["steps"][0]["step"] == "claude plugin validate --strict"
+
+    # 2. Solo validate sin --strict
+    calls_plain = []
+    with (
+        mock.patch.object(mods_check, "detect_tools", return_value=fake_tools),
+        mock.patch.object(ci_local, "probe_claude_plugin_validate", return_value=(True, False)),
+        mock.patch.object(mods_check, "_run_tool", side_effect=lambda argv, _cwd: (calls_plain.append(list(argv)) or (True, "ok"))),
+    ):
+        res_plain = mods_check.run_mods_checks(tmp_path, pack_dir=pack)
+    assert res_plain["status"] == "OK"
+    assert "--strict" not in calls_plain[0]
+    assert res_plain["steps"][0]["step"] == "claude plugin validate"
+
+    # 3. Subcomando validate no soportado -> no ejecuta validate
+    calls_skip = []
+    with (
+        mock.patch.object(mods_check, "detect_tools", return_value=fake_tools),
+        mock.patch.object(ci_local, "probe_claude_plugin_validate", return_value=(False, False)),
+        mock.patch.object(mods_check, "_run_tool", side_effect=lambda argv, _cwd: (calls_skip.append(list(argv)) or (True, "ok"))),
+    ):
+        res_skip = mods_check.run_mods_checks(tmp_path, pack_dir=pack)
+    assert res_skip["status"] == "OK"
+    assert all("validate" not in step["step"] for step in res_skip["steps"])
+    assert all("validate" not in argv for argv in calls_skip)
+
+
+def test_issue_261_asymmetry_declared():
+    harnesses = json.loads((REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
+    agy_asym = harnesses["asymmetries"]["agy"]
+    assert "loop_and_plugin_validate_strict" in agy_asym
+    note = agy_asym["loop_and_plugin_validate_strict"]
+    assert "/loop" in note and "--strict" in note and "CLAUDE_CONFIG_DIR" in note
+
+

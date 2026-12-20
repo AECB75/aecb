@@ -370,6 +370,26 @@ def run_admin_policy_check(settings_path: Path) -> Dict[str, Any]:
     }
 
 
+def _claude_plugin_steps(claude_bin: str, target: Path, root: Path) -> List[Dict[str, Any]]:
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import ci_local  # noqa: PLC0415
+
+    steps: List[Dict[str, Any]] = []
+    supported, use_strict = ci_local.probe_claude_plugin_validate(claude_bin, root)
+    if supported:
+        argv = [claude_bin, "plugin", "validate", str(target)]
+        step_name = "claude plugin validate --strict" if use_strict else "claude plugin validate"
+        if use_strict:
+            argv.append("--strict")
+        ok, out = _run_tool(argv, root)
+        steps.append({"step": step_name, "ok": ok, "output": out[:400]})
+    ok, out = _run_tool([claude_bin, "plugin", "test", str(target)], root)
+    steps.append({"step": "claude plugin test", "ok": ok, "output": out[:400]})
+    return steps
+
+
 def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Ejecuta auditoría estática y, si hay herramientas, validación/tests TS."""
     root = Path(repo_root).resolve()
@@ -389,9 +409,7 @@ def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[st
         return {"status": "SKIP", "reason": f"Paquete de mods no encontrado ({target}).", _K_FINDINGS: [], "steps": []}
 
     if tools["claude_supported"]:
-        for cmd_name in ("validate", "test"):
-            ok, out = _run_tool([str(tools["claude"]), "plugin", cmd_name, str(target)], root)
-            steps.append({"step": f"claude plugin {cmd_name}", "ok": ok, "output": out[:400]})
+        steps.extend(_claude_plugin_steps(str(tools["claude"]), target, root))
     if tools["tsc"] and (target / "tsconfig.json").is_file():
         ok, out = _run_tool([str(tools["tsc"]), "--noEmit", "-p", str(target / "tsconfig.json")], root)
         steps.append({"step": "tsc --noEmit", "ok": ok, "output": out[:400]})

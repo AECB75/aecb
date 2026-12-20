@@ -19,11 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb-cc]: Automatización recurrente (/loop con loop.md), plugin validate --strict en CI y configuración por stdin** (`P3 (Bajo / S)`)
-  <!-- aecb-task: id=feat-iss-15-automatizaci-n-recurrente-loop-con-loop-md-plugi issue=261 -->
-  - Issue: [#261](https://github.com/AECB75/aecb/issues/261)
-  - Etiquetas: `type:feat`, `harness:claude`, `area:infra`, `priority:3`
-
 ## Épica: Auditoría integral 2026-12-06 (integridad, legacy, paridad, docs y rendimiento) (cerrada 2026-12-06 por agy)
 
 > Remediación integral P0–P3 derivada de la auditoría solo lectura sobre `origin/main @ 4380896` (post-PR #212): desbloqueo de `ci_local.py`, cierre de bypasses en guardas y wrappers multi-OS, paridad real `aecb-agy` ↔ `aecb-cc` ↔ `aecb-llm` ↔ `aecb-secdev`, eliminación de código muerto/duplicado, optimización de tests/endpoints y sincronización documental.

@@ -159,3 +159,49 @@ nueva y ejecuta `/aecb-doctor`.
 `hooks.json` raíz no existe, así que un renombrado no llega a `main` con los hooks rotos. Lo que no evita es que una
 caché antigua siga apuntando a nombres viejos. Desde #156, `PreToolUse` pasa por un único despachador con nombre
 estable (`hook_pretool.py`, P-03 del REQ de parcheo): los guardas que se renombren por dentro ya no rompen la caché.
+
+---
+
+## 8. Depuración aislada de configuración y plugins por `stdin` (`#261`)
+
+Utilidades específicas de **Claude Code** (asimetría declarada en [`harnesses.json`](../../../harnesses.json) respecto a Antigravity):
+
+### 8.1. Aislar conflictos con `CLAUDE_CONFIG_DIR` y `--setting-sources user`
+
+Cuando un hook, permiso o MCP no responde como se espera, descarta primero interferencias de configuración en dos pasos:
+
+1. Arranque rápido sin personalizaciones: `claude --safe-mode`.
+2. Si el problema persiste o sospechas de tus propios archivos de ajustes, crea un directorio limpio y lanza Claude Code aislando tanto el perfil de usuario (`CLAUDE_CONFIG_DIR`) como los archivos del proyecto (`--setting-sources user`, que excluye `.claude/settings.json`, `CLAUDE.md` y `.mcp.json`):
+
+```bash
+# Bash / Zsh (Linux, macOS, WSL)
+mkdir -p ~/claude-clean/config
+CLAUDE_CONFIG_DIR=~/claude-clean/config claude --setting-sources user
+# Al terminar, vuelve a la configuración normal (la variable no persiste si se antepone al comando)
+```
+
+```powershell
+# PowerShell (Windows)
+New-Item -ItemType Directory -Force "$HOME\claude-clean\config" | Out-Null
+$env:CLAUDE_CONFIG_DIR = "$HOME\claude-clean\config"
+claude --setting-sources user
+# Restaura el entorno habitual al terminar la prueba:
+Remove-Item Env:CLAUDE_CONFIG_DIR
+```
+
+- Si el fallo **desaparece**, copia `~/.claude.json` y los archivos de `~/.claude/` uno a uno dentro del directorio limpio para aislar el culpable; si ninguno lo reproduce, vuelve al directorio del proyecto y ejecuta sin `--setting-sources user`.
+- Si el fallo **persiste**, revisa ajustes gestionados con `/status`, variables de entorno activas, `claude doctor` y `python3 scripts/py/aecb.py aecb-doctor --harness claude`.
+
+### 8.2. Configurar plugins sin secretos en la línea de comandos (`--values-stdin`)
+
+A partir de Claude Code `v2.1.285`, `claude plugin configure` acepta el nombre **cualificado** `<plugin>@<marketplace>` y lee un objeto JSON por `stdin` mediante `--values-stdin`. Evita pasar credenciales o tokens con `--config KEY=VALUE` en `claude plugin install`, ya que quedan expuestos en `argv` y en el historial del shell:
+
+```bash
+# Ejemplo: inyecta un objeto JSON generado por tu gestor de secretos o script Python (sin literales en el repo)
+python3 -c 'import json, os; print(json.dumps({"apiKey": os.environ["MY_PLUGIN_API_KEY"]}))' \
+  | claude plugin configure my-plugin@my-marketplace --values-stdin
+```
+
+- Nunca imprimas secretos ni los guardes en archivos versionados ni en la línea de comandos.
+- Para validar plugins en CI, `scripts/py/ci_local.py plugin-validate` y `scripts/py/mods_check.py` sondean `claude plugin validate --help` y añaden `--strict` automáticamente si el binario lo soporta (con fallback sin `--strict` y `SKIP` limpio `exit 0` cuando `claude` falta o no soporta el subcomando).
+- Para mantenimiento recurrente dentro de una sesión interactiva (`/loop`), consulta la plantilla [`aecb-cc/project-template/.claude/loop.md`](../../../aecb-cc/project-template/.claude/loop.md) (respaldo global en `~/.claude/loop.md`; `install.py` conserva las personalizaciones existentes).

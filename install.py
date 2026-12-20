@@ -50,8 +50,10 @@ FILE_HOOKS_JSON = "hooks.json"
 FILE_REVIEW_MD = "REVIEW.md"
 FILE_SETTINGS_JSON = "settings.json"
 FILE_CLAUDE_MD = "CLAUDE.md"
+FILE_LOOP_MD = "loop.md"
 PRESERVED_TEMPLATE_FILES = frozenset({
     FILE_SETTINGS_JSON,
+    FILE_LOOP_MD,
     "security-patterns.yaml",
     "claude-security-guidance.md",
     "managed-mcp.example.json",
