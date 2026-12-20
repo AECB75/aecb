@@ -25,8 +25,29 @@ MODS_PACK_REL = Path("aecb-cc") / "packs" / "mods"
 MIN_CLAUDE_VERSION: Tuple[int, int, int] = (2, 1, 287)
 SEC_DEFAULT_PLUGIN = "cc-plugin-sec-default"
 KEY_ALLOW_MANAGED_MODS = "allowManagedModsOnly"
+KEY_ALLOW_MANAGED_HOOKS = "allowManagedHooksOnly"
+KEY_DISABLE_SIDELOAD = "disableSideloadFlags"
+KEY_DISABLE_CMD_PLUGIN_SRCS = "disableCommandPluginSources"
+KEY_PLUGIN_REDIRECTS = "pluginRedirects"
+KEY_PREPEND_PLUGINS = "prependPlugins"
+TYPE_BOOL = "bool"
+TYPE_DICT = "dict"
+TYPE_LIST = "list"
+ADMIN_POLICY_SCHEMA: Tuple[Tuple[str, str], ...] = (
+    (KEY_ALLOW_MANAGED_MODS, TYPE_BOOL),
+    (KEY_ALLOW_MANAGED_HOOKS, TYPE_BOOL),
+    (KEY_DISABLE_SIDELOAD, TYPE_BOOL),
+    (KEY_DISABLE_CMD_PLUGIN_SRCS, TYPE_BOOL),
+    (KEY_PLUGIN_REDIRECTS, TYPE_DICT),
+    (KEY_PREPEND_PLUGINS, TYPE_LIST),
+)
+ADMIN_POLICY_KEYS: Tuple[str, ...] = tuple(k for k, _ in ADMIN_POLICY_SCHEMA)
+_FILE_SETTINGS = "settings.json"
 _K_FINDINGS = "findings"
 _K_PLUGINS = "plugins"
+_K_MISSING = "missing_keys"
+_K_WARNINGS = "warnings"
+_K_INFOS = "infos"
 
 _SKIP_DIRS = frozenset({".git", "node_modules", ".pytest_cache", "__pycache__", ".venv"})
 _BLOCKING_EVENTS = frozenset({"tool.call", "tool.check", "prompt.submit"})
@@ -196,19 +217,71 @@ def _read_json(path: Path) -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def doctor_mods_notes(claude_home: Optional[Path]) -> Tuple[List[str], List[str]]:
-    """Comprueba gobernanza recomendada de mods en ~/.claude/settings.json (DOC-18)."""
-    if claude_home is None:
-        return [], []
-    settings = _read_json(Path(claude_home) / "settings.json")
-    installed = _read_json(Path(claude_home) / _K_PLUGINS / "installed_plugins.json")
-    plugins = installed.get(_K_PLUGINS) if isinstance(installed.get(_K_PLUGINS), dict) else {}
-    has_mods_plugin = any("mods" in str(name).lower() for name in plugins)
-    has_sec_default = any(SEC_DEFAULT_PLUGIN in str(name).lower() for name in plugins)
-    allow_managed = bool(settings.get(KEY_ALLOW_MANAGED_MODS))
+def _check_admin_value(label: str, key: str, expected_type: str, val: Any) -> Optional[str]:
+    if expected_type == TYPE_BOOL and not isinstance(val, bool):
+        return f"{label}: '{key}' debería ser bool."
+    if expected_type == TYPE_DICT:
+        if not isinstance(val, dict):
+            return f"{label}: '{key}' debería ser dict."
+        if not all(isinstance(k, str) and isinstance(v, str) for k, v in val.items()):
+            return f"{label}: '{key}' debe mapear cadenas a cadenas."
+    if expected_type == TYPE_LIST:
+        if not isinstance(val, list):
+            return f"{label}: '{key}' debería ser list."
+        if not all(isinstance(item, (str, dict)) for item in val):
+            return f"{label}: '{key}' debe contener cadenas o diccionarios."
+    return None
 
+
+def validate_admin_settings(data: Dict[str, Any], label: str = _FILE_SETTINGS) -> Tuple[List[str], List[str]]:
+    """Valida tipos de las 6 claves admin de Claude Code; devuelve (warnings, missing_keys)."""
+    warnings: List[str] = []
+    missing: List[str] = []
+    for key, expected_type in ADMIN_POLICY_SCHEMA:
+        if key not in data:
+            missing.append(key)
+            continue
+        warn = _check_admin_value(label, key, expected_type, data[key])
+        if warn:
+            warnings.append(warn)
+    return warnings, missing
+
+
+def doctor_mods_notes(
+    claude_home: Optional[Path],
+    project_settings: Optional[Path] = None,
+) -> Tuple[List[str], List[str]]:
+    """Comprueba gobernanza admin de plugins/mods (6 claves) en settings.json (DOC-18)."""
+    if claude_home is None and project_settings is None:
+        return [], []
     warnings: List[str] = []
     infos: List[str] = []
+    plugins: Dict[str, Any] = {}
+    settings: Dict[str, Any] = {}
+
+    if claude_home is not None:
+        home_path = Path(claude_home)
+        settings_path = home_path / _FILE_SETTINGS
+        settings = _read_json(settings_path)
+        installed = _read_json(home_path / _K_PLUGINS / "installed_plugins.json")
+        raw_plugins = installed.get(_K_PLUGINS)
+        plugins = raw_plugins if isinstance(raw_plugins, dict) else {}
+        if settings_path.is_file():
+            w, missing = validate_admin_settings(settings, f"usuario/{_FILE_SETTINGS}")
+            warnings.extend(w)
+            if missing:
+                infos.append("Recomendación admin (usuario): considera definir " + ", ".join(missing) + ".")
+
+    if project_settings is not None and Path(project_settings).is_file():
+        proj_data = _read_json(Path(project_settings))
+        w, missing = validate_admin_settings(proj_data, f"proyecto/{_FILE_SETTINGS}")
+        warnings.extend(w)
+        if missing:
+            infos.append("Recomendación admin (proyecto): considera definir " + ", ".join(missing) + ".")
+
+    has_mods_plugin = any("mods" in str(name).lower() for name in plugins)
+    has_sec_default = any(SEC_DEFAULT_PLUGIN in str(name).lower() for name in plugins)
+    allow_managed = settings.get(KEY_ALLOW_MANAGED_MODS) is True
     if has_mods_plugin and not allow_managed:
         warnings.append(
             f"Mods instalados sin '{KEY_ALLOW_MANAGED_MODS}': considera activar esta política en entornos gestionados."
@@ -216,6 +289,31 @@ def doctor_mods_notes(claude_home: Optional[Path]) -> Tuple[List[str], List[str]
     if has_mods_plugin and not has_sec_default:
         infos.append(f"Recomendado instalar '{SEC_DEFAULT_PLUGIN}' al habilitar mods TypeScript.")
     return warnings, infos
+
+
+def run_admin_policy_check(settings_path: Path) -> Dict[str, Any]:
+    """Audita un fichero settings.json contra las 6 claves admin recomendadas."""
+    target = Path(settings_path)
+    if not target.is_file():
+        return {
+            "status": "SKIP",
+            "reason": f"Fichero de configuración no encontrado ({target}).",
+            _K_WARNINGS: [],
+            _K_INFOS: [],
+            _K_MISSING: list(ADMIN_POLICY_KEYS),
+        }
+    data = _read_json(target)
+    warnings, missing = validate_admin_settings(data, target.name)
+    infos = [f"Recomendación admin: considera definir {', '.join(missing)}."] if missing else []
+    status = "FAIL" if warnings else "OK"
+    reason = f"{len(warnings)} error(es) de tipo en claves admin." if warnings else "Claves admin válidas."
+    return {
+        "status": status,
+        "reason": reason,
+        _K_WARNINGS: warnings,
+        _K_INFOS: infos,
+        _K_MISSING: missing,
+    }
 
 
 def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[str, Any]:
@@ -261,21 +359,42 @@ def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[st
     }
 
 
+def _emit_result(result: Dict[str, Any], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+    print(f"[mods] {result['status']}: {result['reason']}")
+    for item in result.get(_K_FINDINGS, ()):
+        print(f"- [{item['severity']}] ({item['check']}) {item['path']} - {item['message']}")
+    for warn in result.get(_K_WARNINGS, ()):
+        print(f"- [WARN] {warn}")
+    for info in result.get(_K_INFOS, ()):
+        print(f"- [INFO] {info}")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Valida gobernanza estática y runtime de mods TS (RF-10).")
+    parser = argparse.ArgumentParser(description="Gobernanza admin (6 claves) y auditoría estática de mods.")
     parser.add_argument("--repo", default=".", help="Raíz del repositorio.")
+    parser.add_argument("--settings", default="", help="Ruta a settings.json para validar las 6 claves admin.")
+    parser.add_argument("--claude-home", default="", help="Directorio ~/.claude para comprobar notas DOC-18.")
     parser.add_argument("--check", action="store_true", help="Devuelve 1 ante fallos.")
     parser.add_argument("--json", action="store_true", help="Emite salida JSON.")
     args = parser.parse_args(argv)
 
-    result = run_mods_checks(Path(args.repo))
-    if args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+    if args.settings:
+        result = run_admin_policy_check(Path(args.settings))
+    elif args.claude_home:
+        warnings, infos = doctor_mods_notes(Path(args.claude_home))
+        result = {
+            "status": "FAIL" if warnings else "OK",
+            "reason": f"{len(warnings)} aviso(s) admin." if warnings else "Gobernanza admin OK.",
+            _K_WARNINGS: warnings,
+            _K_INFOS: infos,
+        }
     else:
-        status = result["status"]
-        print(f"[mods] {status}: {result['reason']}")
-        for item in result[_K_FINDINGS]:
-            print(f"- [{item['severity']}] ({item['check']}) {item['path']} - {item['message']}")
+        result = run_mods_checks(Path(args.repo))
+
+    _emit_result(result, args.json)
     return 1 if result["status"] == "FAIL" else 0
 
 
