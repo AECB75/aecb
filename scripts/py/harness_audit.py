@@ -21,8 +21,15 @@ import mods_check  # noqa: E402
 
 SEV_HIGH = "HIGH"
 SEV_MEDIUM = "MEDIUM"
+SEV_LOW = "LOW"
 MIN_CONTEXT_THRESHOLD = 80_000
+MAX_RECOMMENDED_SUBAGENT_DEPTH = 5
+_VAL_WORKTREE = "worktree"
 VALID_EFFORT_VALUES = frozenset({"low", "medium", "high", "xhigh", "max"})
+VALID_ISOLATION_VALUES = frozenset({_VAL_WORKTREE})
+VALID_MEMORY_VALUES = frozenset({"user", "project", "local"})
+VALID_WORKTREE_BASE_REFS = frozenset({"fresh", "head"})
+MUTATING_TOOLS = frozenset({"write", "edit", "multiedit", "notebookedit"})
 
 OVERLAPPING_SKILL_PAIRS: Tuple[Tuple[str, str], ...] = (
     ("autonomous-loops", "continuous-agent-loop"),
@@ -36,6 +43,32 @@ _HOOK_BLOCK = "block"
 _HOOK_PRETOOL_SCRIPT = "hook_pretool.py"
 _HOOK_SESSION_GATE = "session_gate.py"
 _FAIL_CLOSED_FLAG = "--fail-closed-guards"
+_KEY_EFFORT = "effort"
+_KEY_ISOLATION = "isolation"
+_KEY_MEMORY = "memory"
+_KEY_TOOLS = "tools"
+_KEY_DISALLOWED = "disallowedtools"
+_ENV_MAX_DEPTH = "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"
+_KEY_MAX_DEPTH = "max_depth"
+_KEY_SPARSE_PATHS = "sparsePaths"
+_KEY_SPARSE_SNAKE = "sparse_paths"
+_KEY_BASE_REF = "baseRef"
+_KEY_WORKTREE = _VAL_WORKTREE
+_VAL_PROJECT = "project"
+_CHECK_INVALID_DEPTH = "invalid_subagent_depth"
+_CHECK_EXCESSIVE_DEPTH = "excessive_subagent_depth"
+_CHECK_INVALID_SPARSE = "invalid_worktree_sparse_paths"
+_CHECK_SPARSE_ADVISORY = "worktree_sparse_paths_advisory"
+_CHECK_INVALID_BASE_REF = "invalid_worktree_base_ref"
+_SETTINGS_RELS: Tuple[str, ...] = (
+    ".claude/settings.json",
+    ".claude/settings.local.json",
+    "aecb-cc/project-template/.claude/settings.json",
+)
+_GOV_AECB_REL = ".governance/aecb.json"
+_GOV_WORKTREES_REL = ".governance/agent-worktrees.json"
+_DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
+_PATH_SEP_RE = re.compile(r"[/\\]")
 _THRESHOLD_ASSIGN_RE = re.compile(
     r"^\s*(?:DEFAULT_THRESHOLD|TOKEN_BUDGET|CONTEXT_THRESHOLD)\s*(?::\s*int)?\s*=\s*([0-9][0-9_]*)\b",
     re.MULTILINE,
@@ -88,6 +121,16 @@ def _extract_entry_hooks(event: str, entry: Any) -> List[Tuple[str, str, Dict[st
         return []
     matcher = str(entry.get("matcher") or "")
     return [(event, matcher, hook) for hook in entry.get("hooks", []) if isinstance(hook, dict)]
+
+
+def _load_json_dict(path: Path) -> Optional[Dict[str, Any]]:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding=_UTF8))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _audit_hooks_file(path: Path, rel: str, is_claude: bool) -> List[HarnessFinding]:
@@ -188,37 +231,204 @@ def _audit_skills(root: Path) -> List[HarnessFinding]:
     return findings
 
 
-def _check_agent_file(agent_file: Path, root: Path) -> List[HarnessFinding]:
+def _parse_frontmatter(text: str) -> Dict[str, str]:
+    fm = _FRONTMATTER_RE.match(text)
+    if not fm:
+        return {}
+    fields: Dict[str, str] = {}
+    for raw_ln in fm.group(1).splitlines():
+        if ":" not in raw_ln:
+            continue
+        key, raw_val = raw_ln.split(":", 1)
+        fields[key.strip().lower()] = raw_val.strip().strip("\"'")
+    return fields
+
+
+def _split_tool_list(raw: str) -> frozenset[str]:
+    return frozenset(tok.strip().lower() for tok in re.split(r"[,\s]+", raw) if tok.strip())
+
+
+def _check_agent_frontmatter(fields: Dict[str, str], rel: str) -> Tuple[List[HarnessFinding], bool, bool]:
+    findings: List[HarnessFinding] = []
+    if _KEY_EFFORT in fields:
+        effort = fields[_KEY_EFFORT].lower()
+        if effort not in VALID_EFFORT_VALUES:
+            findings.append(HarnessFinding(
+                "invalid_agent_effort", SEV_HIGH, rel,
+                f"Valor 'effort:' inválido '{effort}' (válidos: low, medium, high, xhigh, max).",
+            ))
+    isolation = fields.get(_KEY_ISOLATION, "").lower()
+    if isolation and isolation not in VALID_ISOLATION_VALUES:
+        findings.append(HarnessFinding(
+            "invalid_agent_isolation", SEV_MEDIUM, rel,
+            f"Valor 'isolation:' inválido '{isolation}' (válido: worktree).",
+        ))
+    memory = fields.get(_KEY_MEMORY, "").lower()
+    if memory and memory not in VALID_MEMORY_VALUES:
+        findings.append(HarnessFinding(
+            "invalid_agent_memory", SEV_MEDIUM, rel,
+            f"Valor 'memory:' inválido '{memory}' (válidos: user, project, local).",
+        ))
+    tools = _split_tool_list(fields.get(_KEY_TOOLS, ""))
+    disallowed = _split_tool_list(fields.get(_KEY_DISALLOWED, ""))
+    mutating = (tools & MUTATING_TOOLS) - disallowed
+    if mutating and isolation != _VAL_WORKTREE:
+        joined = ", ".join(sorted(mutating))
+        findings.append(HarnessFinding(
+            "mutating_agent_without_worktree_isolation", SEV_LOW, rel,
+            f"Agente mutador ({joined}) sin 'isolation: worktree' recomendado.",
+        ))
+    return findings, bool(mutating), memory == _VAL_PROJECT
+
+
+def _check_agent_file(agent_file: Path, root: Path) -> Tuple[List[HarnessFinding], bool, bool]:
     text = agent_file.read_text(encoding=_UTF8, errors="replace")
     rel = agent_file.relative_to(root).as_posix()
-    findings: List[HarnessFinding] = []
-    fm = _FRONTMATTER_RE.match(text)
-    if fm:
-        for raw_ln in fm.group(1).splitlines():
-            if not raw_ln.strip().startswith("effort:"):
-                continue
-            val = raw_ln.split(":", 1)[1].strip().strip("\"'").lower()
-            if val not in VALID_EFFORT_VALUES:
-                findings.append(HarnessFinding(
-                    "invalid_agent_effort", SEV_HIGH, rel,
-                    f"Valor 'effort:' inválido '{val}' (válidos: low, medium, high, xhigh, max).",
-                ))
+    findings, is_mutating, has_proj_mem = _check_agent_frontmatter(_parse_frontmatter(text), rel)
     for match in _DEPRECATED_SKILL_REF_RE.finditer(text):
         ref = match.group(1) or match.group(2)
         findings.append(HarnessFinding(
             "stale_skill_reference", SEV_HIGH, rel,
             f"Referencia a skill consolidada/eliminada: '{ref}'.",
         ))
+    return findings, is_mutating, has_proj_mem
+
+
+def _audit_agents(root: Path) -> Tuple[List[HarnessFinding], int, int]:
+    agents_dir = root / "agents"
+    if not agents_dir.is_dir():
+        return [], 0, 0
+    findings: List[HarnessFinding] = []
+    agent_files = sorted(agents_dir.glob("*.md"))
+    mutating_count = 0
+    project_mem_count = 0
+    for agent_file in agent_files:
+        item_findings, is_mutating, has_proj_mem = _check_agent_file(agent_file, root)
+        findings.extend(item_findings)
+        mutating_count += int(is_mutating)
+        project_mem_count += int(has_proj_mem)
+    if (len(agent_files) >= 2 or mutating_count > 0) and project_mem_count == 0:
+        findings.append(HarnessFinding(
+            "missing_agent_project_memory", SEV_LOW, "agents",
+            "Ningún subagente declara 'memory: project'; considere habilitarlo para memoria persistente de proyecto.",
+        ))
+    return findings, len(agent_files), mutating_count
+
+
+def _parse_positive_int(raw: Any) -> Optional[int]:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw >= 1 else None
+    if isinstance(raw, str) and raw.strip().isdigit():
+        val = int(raw.strip())
+        return val if val >= 1 else None
+    return None
+
+
+def _check_depth_value(raw: Any, rel: str, label: str) -> List[HarnessFinding]:
+    val = _parse_positive_int(raw)
+    if val is None:
+        return [HarnessFinding(
+            _CHECK_INVALID_DEPTH, SEV_MEDIUM, rel,
+            f"Valor inválido para {label}: {raw!r} (se espera entero >= 1).",
+        )]
+    if val > MAX_RECOMMENDED_SUBAGENT_DEPTH:
+        return [HarnessFinding(
+            _CHECK_EXCESSIVE_DEPTH, SEV_MEDIUM, rel,
+            f"Límite de profundidad elevado ({label}={val} > {MAX_RECOMMENDED_SUBAGENT_DEPTH}); se recomienda 1..3.",
+        )]
+    return []
+
+
+def _audit_subagent_depth(root: Path, agent_count: int, mutating_count: int) -> List[HarnessFinding]:
+    findings: List[HarnessFinding] = []
+    declared = False
+    for rel in _SETTINGS_RELS:
+        data = _load_json_dict(root / rel)
+        env = data.get("env") if data else None
+        if isinstance(env, dict) and _ENV_MAX_DEPTH in env:
+            declared = True
+            findings.extend(_check_depth_value(env[_ENV_MAX_DEPTH], rel, _ENV_MAX_DEPTH))
+    gov = _load_json_dict(root / _GOV_AECB_REL)
+    if gov is not None:
+        if _KEY_MAX_DEPTH in gov:
+            declared = True
+            findings.extend(_check_depth_value(gov[_KEY_MAX_DEPTH], _GOV_AECB_REL, _KEY_MAX_DEPTH))
+        subagents = gov.get("subagents")
+        if isinstance(subagents, dict) and _KEY_MAX_DEPTH in subagents:
+            declared = True
+            findings.extend(_check_depth_value(subagents[_KEY_MAX_DEPTH], _GOV_AECB_REL, "subagents.max_depth"))
+    if not declared and (agent_count >= 2 or mutating_count > 0):
+        findings.append(HarnessFinding(
+            "missing_subagent_depth_limit", SEV_LOW, "agents",
+            f"Falta límite de profundidad de subagentes ({_ENV_MAX_DEPTH} / {_KEY_MAX_DEPTH}); se recomienda 1..3.",
+        ))
     return findings
 
 
-def _audit_agents(root: Path) -> List[HarnessFinding]:
-    agents_dir = root / "agents"
-    if not agents_dir.is_dir():
+def _is_safe_sparse_path(entry: Any) -> bool:
+    if not isinstance(entry, str):
+        return False
+    cleaned = entry.strip()
+    if not cleaned or "\x00" in cleaned:
+        return False
+    if cleaned.startswith(("/", "\\")) or _DRIVE_PREFIX_RE.match(cleaned):
+        return False
+    return ".." not in _PATH_SEP_RE.split(cleaned)
+
+
+def _validate_sparse_paths(raw: Any, rel: str) -> List[HarnessFinding]:
+    if not isinstance(raw, list) or not raw:
+        return [HarnessFinding(
+            _CHECK_INVALID_SPARSE, SEV_MEDIUM, rel,
+            "sparsePaths debe ser una lista no vacía de rutas relativas seguras.",
+        )]
+    bad = [item for item in raw if not _is_safe_sparse_path(item)]
+    if not bad:
         return []
+    return [HarnessFinding(
+        _CHECK_INVALID_SPARSE, SEV_MEDIUM, rel,
+        f"Entradas inseguras o vacías en sparsePaths: {bad!r}.",
+    )]
+
+
+def _audit_worktree_settings_entry(wt: Dict[str, Any], rel: str) -> List[HarnessFinding]:
     findings: List[HarnessFinding] = []
-    for agent_file in sorted(agents_dir.glob("*.md")):
-        findings.extend(_check_agent_file(agent_file, root))
+    if _KEY_SPARSE_PATHS in wt:
+        findings.extend(_validate_sparse_paths(wt[_KEY_SPARSE_PATHS], rel))
+    else:
+        findings.append(HarnessFinding(
+            _CHECK_SPARSE_ADVISORY, SEV_LOW, rel,
+            "Configuración worktree sin sparsePaths; considere declararlo en monorepos grandes.",
+        ))
+    if _KEY_BASE_REF in wt:
+        base_ref = str(wt[_KEY_BASE_REF]).strip().lower()
+        if base_ref not in VALID_WORKTREE_BASE_REFS:
+            findings.append(HarnessFinding(
+                _CHECK_INVALID_BASE_REF, SEV_MEDIUM, rel,
+                f"Valor 'worktree.baseRef' inválido '{base_ref}' (válidos: fresh, head).",
+            ))
+    return findings
+
+
+def _audit_worktree_config(root: Path) -> List[HarnessFinding]:
+    findings: List[HarnessFinding] = []
+    for rel in _SETTINGS_RELS:
+        data = _load_json_dict(root / rel)
+        wt = data.get(_KEY_WORKTREE) if data else None
+        if isinstance(wt, dict):
+            findings.extend(_audit_worktree_settings_entry(wt, rel))
+    gov_wt = _load_json_dict(root / _GOV_WORKTREES_REL)
+    if gov_wt is not None:
+        key = _KEY_SPARSE_PATHS if _KEY_SPARSE_PATHS in gov_wt else _KEY_SPARSE_SNAKE if _KEY_SPARSE_SNAKE in gov_wt else ""
+        if key:
+            findings.extend(_validate_sparse_paths(gov_wt[key], _GOV_WORKTREES_REL))
+        else:
+            findings.append(HarnessFinding(
+                _CHECK_SPARSE_ADVISORY, SEV_LOW, _GOV_WORKTREES_REL,
+                "Configuración de worktrees sin sparsePaths; considere declararlo cuando proceda.",
+            ))
     return findings
 
 
@@ -251,16 +461,23 @@ def audit_harness(repo_root: Path) -> Dict[str, Any]:
     findings.extend(_audit_budgets(root))
     findings.extend(_audit_autonomous_loop(root))
     findings.extend(_audit_skills(root))
-    findings.extend(_audit_agents(root))
+    agent_findings, agent_count, mutating_count = _audit_agents(root)
+    findings.extend(agent_findings)
+    findings.extend(_audit_subagent_depth(root, agent_count, mutating_count))
+    findings.extend(_audit_worktree_config(root))
     env_findings, recurring_env = _audit_env_issues(root)
     findings.extend(env_findings)
     for mod_item in mods_check.audit_mods(root):
         findings.append(HarnessFinding(mod_item.check, mod_item.severity, mod_item.path, mod_item.message))
 
     high_count = sum(1 for item in findings if item.severity == SEV_HIGH)
+    medium_count = sum(1 for item in findings if item.severity == SEV_MEDIUM)
+    low_count = sum(1 for item in findings if item.severity == SEV_LOW)
     return {
         "total": len(findings),
         "high": high_count,
+        "medium": medium_count,
+        "low": low_count,
         "recurring_env_issues": recurring_env,
         "findings": [asdict(item) for item in findings],
     }
@@ -277,7 +494,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        print(f"[harness-audit] Hallazgos: {report['total']} (HIGH={report['high']})")
+        print(
+            f"[harness-audit] Hallazgos: {report['total']} "
+            f"(HIGH={report['high']}, MEDIUM={report['medium']}, LOW={report['low']})"
+        )
         for item in report["findings"]:
             print(f"- [{item['severity']}] ({item['check']}) {item['path']} - {item['message']}")
     if args.check and report["high"] > 0:

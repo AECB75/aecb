@@ -128,3 +128,114 @@ def test_accepts_xhigh_and_max_effort_values(tmp_path: Path) -> None:
     assert report["high"] == 0
     assert not any(f["check"] == "invalid_agent_effort" for f in report["findings"])
     assert {"low", "medium", "high", "xhigh", "max"} == ha.VALID_EFFORT_VALUES
+
+
+def test_warns_missing_subagent_depth_isolation_and_memory_without_blocking(tmp_path: Path) -> None:
+    repo = _write_clean_fixture(tmp_path)
+    (repo / "agents" / "builder.md").write_text(
+        "---\nname: builder\ntools: Read, Write, Edit, Bash\neffort: medium\n---\n",
+        encoding="utf-8",
+    )
+    report = ha.audit_harness(repo)
+    by_check = {f["check"]: f["severity"] for f in report["findings"]}
+    assert report["high"] == 0
+    assert report["low"] >= 3
+    assert by_check["missing_subagent_depth_limit"] == "LOW"
+    assert by_check["mutating_agent_without_worktree_isolation"] == "LOW"
+    assert by_check["missing_agent_project_memory"] == "LOW"
+    assert ha.main(["--repo", str(repo), "--check"]) == 0
+
+
+def test_accepts_valid_depth_isolation_memory_and_sparse_paths(tmp_path: Path) -> None:
+    repo = _write_clean_fixture(tmp_path)
+    (repo / ".claude").mkdir(parents=True)
+    (repo / ".claude" / "settings.json").write_text(
+        json.dumps({
+            "env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2"},
+            "worktree": {"sparsePaths": ["scripts/py", "doc"], "baseRef": "fresh"},
+        }),
+        encoding="utf-8",
+    )
+    (repo / "agents" / "builder.md").write_text(
+        "---\nname: builder\ntools: Read, Write, Edit\nisolation: worktree\nmemory: project\n---\n",
+        encoding="utf-8",
+    )
+    report = ha.audit_harness(repo)
+    assert report["total"] == 0
+    assert report["high"] == 0
+    assert report["medium"] == 0
+    assert report["low"] == 0
+
+
+def test_accepts_max_depth_in_aecb_json_and_governance_sparse_paths(tmp_path: Path) -> None:
+    repo = _write_clean_fixture(tmp_path)
+    (repo / ".governance").mkdir(parents=True)
+    (repo / ".governance" / "aecb.json").write_text(
+        json.dumps({"subagents": {"max_depth": 2}}),
+        encoding="utf-8",
+    )
+    (repo / ".governance" / "agent-worktrees.json").write_text(
+        json.dumps({"sparsePaths": ["src"]}),
+        encoding="utf-8",
+    )
+    (repo / "agents" / "builder.md").write_text(
+        "---\nname: builder\ntools: Write\nisolation: worktree\nmemory: project\n---\n",
+        encoding="utf-8",
+    )
+    report = ha.audit_harness(repo)
+    assert report["total"] == 0
+
+
+def test_warns_invalid_depth_isolation_memory_and_worktree_config(tmp_path: Path) -> None:
+    repo = _write_clean_fixture(tmp_path)
+    (repo / ".claude").mkdir(parents=True)
+    (repo / ".claude" / "settings.json").write_text(
+        json.dumps({
+            "env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "0"},
+            "worktree": {"sparsePaths": ["../escape", "/abs/path", ""], "baseRef": "develop"},
+        }),
+        encoding="utf-8",
+    )
+    (repo / "agents" / "weird.md").write_text(
+        "---\nname: weird\ntools: Read, Write\nisolation: container\nmemory: global\n---\n",
+        encoding="utf-8",
+    )
+    report = ha.audit_harness(repo)
+    checks = {f["check"]: f["severity"] for f in report["findings"]}
+    assert report["high"] == 0
+    assert report["medium"] >= 4
+    assert checks["invalid_subagent_depth"] == "MEDIUM"
+    assert checks["invalid_worktree_sparse_paths"] == "MEDIUM"
+    assert checks["invalid_worktree_base_ref"] == "MEDIUM"
+    assert checks["invalid_agent_isolation"] == "MEDIUM"
+    assert checks["invalid_agent_memory"] == "MEDIUM"
+    assert ha.main(["--repo", str(repo), "--check"]) == 0
+
+
+def test_warns_excessive_subagent_depth_and_missing_sparse_paths(tmp_path: Path) -> None:
+    repo = _write_clean_fixture(tmp_path)
+    (repo / ".claude").mkdir(parents=True)
+    (repo / ".claude" / "settings.json").write_text(
+        json.dumps({
+            "env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "9"},
+            "worktree": {},
+        }),
+        encoding="utf-8",
+    )
+    report = ha.audit_harness(repo)
+    checks = {f["check"]: f["severity"] for f in report["findings"]}
+    assert report["high"] == 0
+    assert checks["excessive_subagent_depth"] == "MEDIUM"
+    assert checks["worktree_sparse_paths_advisory"] == "LOW"
+
+
+def test_read_only_agent_with_disallowed_write_skips_isolation_warning(tmp_path: Path) -> None:
+    repo = _write_clean_fixture(tmp_path)
+    (repo / "agents" / "reader.md").write_text(
+        "---\nname: reader\ntools: Read, Grep, Glob\ndisallowedTools: Write, Edit\n---\n",
+        encoding="utf-8",
+    )
+    report = ha.audit_harness(repo)
+    assert not any(f["check"] == "mutating_agent_without_worktree_isolation" for f in report["findings"])
+    assert report["high"] == 0
+

@@ -98,3 +98,50 @@ worktree original hasta que alguien haga commit.
 | `HEAD desacoplado con commits ...` | Commits hechos sin rama | Crea una rama y empújala |
 | El principal no se actualiza | Tienes cambios o estás en otra rama | `git pull` cuando quieras |
 | `DOC-15 WARN` | Falta un worktree o quedan `<repo>.wt/` | `agent-worktree init` / `backlog.py done` |
+
+## 8. `.worktreeinclude` (lista explícita segura)
+
+Si el checkout principal contiene `.worktreeinclude` en la raíz, [`agent_worktree_provision.py`](../../../scripts/py/agent_worktree_provision.py) lo trata como lista explícita autoritativa (*allowlist*) para copiar ficheros ignorados por git (por ejemplo `.env.local`) y **no aplica** el `copy` por defecto (`.env`, `.env.*`), evitando copiar secretos no declarados:
+
+```text
+# Comentarios y líneas vacías se ignoran
+.env.local
+config/*.local
+!.env.prod
+private/dev.cfg
+```
+
+Política de validación estricta:
+
+- **Rutas relativas únicamente**: rechaza rutas absolutas (`/`, `\`, `C:\...`), bytes nulos y segmentos `..` (*path traversal*).
+- **Symlinks contenidos en el repo**: omite y avisa ante enlaces simbólicos (en `.worktreeinclude`, en origen o en destino) que resuelvan fuera de la raíz del repositorio/worktree.
+- **Exclusiones y literales en carpetas ignoradas**: soporta `!patrón` (validado con las mismas reglas) y comprueba literales explícitos bajo carpetas ignoradas completas con `git check-ignore -q`.
+- **Avisos explícitos**: emite `AVISO:` si `.worktreeinclude` queda vacío, si un patrón es rechazado o si no coincide con ningún fichero ignorado. Las carpetas generadas de `copy_exclude` (`node_modules`, `.venv`, `venv`) siguen excluidas.
+- Sin `.worktreeinclude`, se mantiene el comportamiento heredado basado en `copy` de `.governance/agent-worktrees.json`.
+
+## 9. `sparsePaths`, `baseRef` y aislamiento de subagentes (`Claude Code`)
+
+En repositorios grandes o monorepos, Claude Code permite acotar la creación de sus propios worktrees en `.claude/settings.json`:
+
+```json
+{
+  "env": {
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2"
+  },
+  "worktree": {
+    "sparsePaths": ["scripts/py", "doc"],
+    "baseRef": "fresh"
+  }
+}
+```
+
+- **`worktree.sparsePaths`**: lista de directorios relativos seguros a materializar mediante *sparse checkout* (también puede auditarse desde `sparsePaths` en `.governance/agent-worktrees.json`). Úsalo en monorepos extensos; ten en cuenta que un worktree con *sparse checkout* no puede subirse directamente en flujos cloud de Claude Code (parte del checkout principal).
+- **`worktree.baseRef`**: acepta `"fresh"` (por defecto, rama remota principal limpia) o `"head"` (`HEAD` local actual para subagentes que necesiten operar sobre commits locales no subidos). No admite nombres arbitrarios de rama.
+- **`isolation: worktree`** (frontmatter de `agents/*.md`): aísla subagentes mutadores (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`) en su propio worktree para evitar colisiones en paralelo.
+- **`memory: project`** (frontmatter de `agents/*.md`): habilita memoria persistente de ámbito de proyecto (frente a `user` o `local`).
+- **`CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`**: tope de capas de subagentes bajo la conversación principal (valor por defecto de Claude Code: `3`; `1` impide subagentes anidados; recomendado `1..3`). En `.governance/aecb.json` también puede documentarse `subagents.max_depth` o `max_depth`.
+
+[`scripts/py/harness_audit.py`](../../../scripts/py/harness_audit.py) audita de forma **no bloqueante** (`LOW`/`MEDIUM`, manteniendo `HIGH=0`) la presencia y validez de `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`/`max_depth`, `isolation: worktree` en agentes mutadores, `memory: project`, `sparsePaths` y `baseRef`.
+
+> **Asimetría `aecb-agy ↔ aecb-cc`**: `worktree.sparsePaths`, `worktree.baseRef`, `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, `isolation: worktree` y `memory: project` son directivas nativas de Claude Code (declaradas en [`harnesses.json`](../../../harnesses.json)). En cambio, `.worktreeinclude` y las validaciones de `harness_audit.py` aplican de forma compartida a ambos harnesses.
+
