@@ -25,6 +25,16 @@ FAM_DELEGATION = "mandatory_delegation"
 FAM_REF = "broken_reference"
 FAM_CONTRA = "contradiction"
 FAM_CACHE_HYGIENE = "prompt_cache_hygiene"
+FAM_SUBAGENT_MODEL = "subagent_model_tier"
+LIGHTWEIGHT_MODELS = frozenset({
+    "flash", "flash_lite", "flash-lite", "haiku", "mini", "nano", "lite", "small", "fast",
+})
+_BULK_SEARCH_AGENT_RE = re.compile(
+    r"\b(?:search|bulk[\s-]?read|mass[\s-]?read|grep|glob|explore(?:r)?|lookup|"
+    r"crawl(?:er)?|scan(?:ner)?|index(?:er)?|scout|triage|b[uú]squeda|lectura\s+masiva|"
+    r"explorador|rastreador)\b",
+    re.IGNORECASE,
+)
 
 TARGET_ROOT_FILES = ("AGENTS.md", "CLAUDE.md")
 TARGET_PY_FILES = ("aecb-cc/scripts/hooks/session_start_rules.py",)
@@ -308,6 +318,55 @@ def _audit_markdown(text: str, rel: str, repo_root: Path, check_prefix: bool) ->
     return findings
 
 
+def _parse_frontmatter(text: str) -> Tuple[Dict[str, str], Dict[str, int]]:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}, {}
+    fields: Dict[str, str] = {}
+    line_nos: Dict[str, int] = {}
+    for idx, raw in enumerate(lines[1:], start=2):
+        if raw.strip() == "---":
+            return fields, line_nos
+        if ":" not in raw:
+            continue
+        key, value = raw.split(":", 1)
+        norm_key = key.strip().lower()
+        fields[norm_key] = value.strip().strip('"').strip("'")
+        line_nos[norm_key] = idx
+    return {}, {}
+
+
+def _scan_agent_model(text: str, rel: str, path: Path) -> List[PromptFinding]:
+    parts = Path(rel).parts
+    is_agent = (
+        path.suffix == ".md"
+        and path.name.lower() != "readme.md"
+        and (parts[:1] == ("agents",) or (len(parts) >= 2 and parts[-2] == "agents"))
+    )
+    if not is_agent:
+        return []
+    fields, line_nos = _parse_frontmatter(text)
+    if not fields:
+        return []
+    haystack = f"{fields.get('name', '')} {fields.get('description', '')}"
+    if not _BULK_SEARCH_AGENT_RE.search(haystack):
+        return []
+    model_val = fields.get("model", "").strip().lower()
+    if model_val in LIGHTWEIGHT_MODELS:
+        return []
+    label = model_val or "omitido"
+    lineno = line_nos.get("model", 1)
+    excerpt = f"model: {model_val}" if model_val else fields.get("description", path.stem)[:120]
+    return [PromptFinding(
+        FAM_SUBAGENT_MODEL,
+        SEV_MEDIUM,
+        rel,
+        lineno,
+        excerpt[:120],
+        f"Subagente de búsqueda/lectura masiva usa model='{label}' en lugar de un modelo ligero (p. ej. flash/haiku/flash_lite).",
+    )]
+
+
 def audit_file(path: Path, repo_root: Path) -> List[PromptFinding]:
     try:
         text = path.read_text(encoding=_UTF8, errors="replace")
@@ -320,7 +379,9 @@ def audit_file(path: Path, repo_root: Path) -> List[PromptFinding]:
     if path.suffix == ".py":
         is_target = rel in TARGET_PY_FILES or path.name == _SESSION_RULES_NAME
         return _audit_python_prefix(text, rel) if is_target else []
-    return _audit_markdown(text, rel, repo_root, path.name in TARGET_ROOT_FILES)
+    findings = _audit_markdown(text, rel, repo_root, path.name in TARGET_ROOT_FILES)
+    findings.extend(_scan_agent_model(text, rel, path))
+    return findings
 
 
 def audit_repo(repo_root: Path, path_arg: Optional[Path] = None) -> List[PromptFinding]:

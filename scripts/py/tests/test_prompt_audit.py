@@ -200,3 +200,79 @@ def test_session_start_rules_wraps_dynamic_extra_in_system_reminder(tmp_path: Pa
     assert ssr.wrap_system_reminder("") == ""
     wrapped = "<system-reminder>\nya envuelto\n</system-reminder>"
     assert ssr.wrap_system_reminder(wrapped) == wrapped
+
+
+def test_warns_when_bulk_search_agent_uses_non_lightweight_model(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    (repo / "agents" / "repo-explorer.md").write_text(
+        "---\n"
+        "name: repo-explorer\n"
+        'description: "Fast repository search and bulk-read helper."\n'
+        "model: inherit\n"
+        "tools: Read, Grep, Glob\n"
+        "effort: low\n"
+        "---\n\n"
+        "Searches files quickly.\n",
+        encoding="utf-8",
+    )
+    (repo / "agents" / "doc-scout.md").write_text(
+        "---\n"
+        "name: doc-scout\n"
+        'description: "Subagente de lectura masiva y búsqueda en documentación."\n'
+        "tools: Read, Grep, Glob\n"
+        "---\n\n"
+        "Reads docs.\n",
+        encoding="utf-8",
+    )
+    (repo / "agents" / "heavy-lookup.md").write_text(
+        "---\n"
+        "name: heavy-lookup\n"
+        'description: "API lookup helper."\n'
+        'model: "opus"\n'
+        "---\n",
+        encoding="utf-8",
+    )
+    findings = [f for f in pa.audit_repo(repo) if f.family == pa.FAM_SUBAGENT_MODEL]
+    assert len(findings) == 3
+    assert all(f.severity == pa.SEV_MEDIUM for f in findings)
+    assert {f.path for f in findings} == {
+        "agents/repo-explorer.md",
+        "agents/doc-scout.md",
+        "agents/heavy-lookup.md",
+    }
+    assert any("inherit" in f.message for f in findings)
+    assert any("omitido" in f.message for f in findings)
+    assert any("opus" in f.message for f in findings)
+    # Non-blocking warning: --check must still pass with 0 HIGH findings
+    assert pa.main(["--repo", str(repo), "--check"]) == 0
+
+
+def test_subagent_model_rule_exempts_lightweight_and_non_search_agents(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    (repo / "agents" / "code-explorer.md").write_text(
+        "---\n"
+        "name: code-explorer\n"
+        'description: "Explores codebase paths."\n'
+        "model: flash\n"
+        "---\n",
+        encoding="utf-8",
+    )
+    (repo / "agents" / "docs-lookup.md").write_text(
+        "---\n"
+        "name: docs-lookup\n"
+        'description: "Looks up docs."\n'
+        "model: haiku\n"
+        "---\n",
+        encoding="utf-8",
+    )
+    (repo / "agents" / "architect.md").write_text(
+        "---\n"
+        "name: architect\n"
+        'description: "Read-only software architect for system design and ADRs."\n'
+        "model: inherit\n"
+        "---\n",
+        encoding="utf-8",
+    )
+    (repo / "agents" / "README.md").write_text("# Agents\n", encoding="utf-8")
+    findings = [f for f in pa.audit_repo(repo) if f.family == pa.FAM_SUBAGENT_MODEL]
+    assert findings == []

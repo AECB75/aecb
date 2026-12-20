@@ -134,6 +134,23 @@ messages = [
 ]
 ```
 
+### 5. Effort-First Routing & Lifecycle Cycle
+
+Raise reasoning `effort` (`low` -> `medium` -> `high` -> `xhigh`/`max`) before upgrading to a more expensive model tier. Reserve `high` effort for verification, edge cases, and security checks.
+
+- Cycle: `interview -> implementation (low/medium) -> review -> verification (high)`
+- Escalate model tier only after the highest suitable effort on the current tier fails to solve the task.
+- Route search and bulk-read subagents to lightweight models (`flash`, `flash_lite`, `haiku`); `prompt_audit.py` flags heavy or omitted models on those agents as `MEDIUM` (`subagent_model_tier`).
+- Note: `/effort` and `/model-route` are Claude Code commands; Antigravity uses subagent frontmatter (`model:` and `effort:`).
+
+### 6. Advisor Pattern (Local Executor + Strong Advisor)
+
+Pair a fast, low-cost or local executor (for example `gemma4:12b` via `aecb-llm`) with targeted escalation to the main model:
+
+1. Run bounded declarative tasks (`classify`, `summarize`, `extract`, `translate`, `complete`, draft `code_*`) on the local executor.
+2. Escalate to the main model only on blockage, error, or insufficient `output_truncated=true`.
+3. Keep architecture, multi-file planning, security review, and lifecycle decisions on the main model, and treat local executor output as untrusted data.
+
 ## Composition
 
 Combine all four techniques in a single pipeline function:
