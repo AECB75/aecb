@@ -113,8 +113,9 @@ def test_ci_workflow_references_valid_script_paths():
     import ci_local  # noqa: PLC0415
 
     pytest_step = next(s for s in ci_local.default_steps(repo_root) if s.name == "pytest")
-    for folder in ("scripts/py/tests", "scripts/ps1/tests", "scripts/sh/tests"):
-        assert folder in pytest_step.argv
+    assert "scripts/py/tests" in pytest_step.argv
+    assert "scripts/ps1/tests" not in pytest_step.argv
+    assert "scripts/sh/tests" not in pytest_step.argv
     assert any("workspace_audit.py" in arg for step in ci_local.default_steps(repo_root) for arg in step.argv)
     assert any("sonar_audit.py" in arg for step in ci_local.default_steps(repo_root) for arg in step.argv)
     assert any("security_audit.py" in arg for step in ci_local.default_steps(repo_root) for arg in step.argv)

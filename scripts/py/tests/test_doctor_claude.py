@@ -55,7 +55,7 @@ def _make_plugin(root: Path, version: str = "1.0.0") -> Path:
     _write(root / "scripts" / "py" / "session_init.py", "print()\n")
     _write(root / "scripts" / "py" / "session_gate.py", "print()\n")
     _write(root / "scripts" / "py" / "feature_list.py", "print()\n")
-    for engine in ("hook_pretool.py", "hook_safety.py", "hook_post_write.py", "validate_branch.py"):
+    for engine in ("hook_pretool.py", "hook_safety.py", "hook_post_write.py", "markdown_lint.py", "validate_branch.py"):
         shutil.copy2(_ECC / "scripts" / "py" / engine, root / "scripts" / "py" / engine)
     return root
 

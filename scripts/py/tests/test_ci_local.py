@@ -206,16 +206,10 @@ def test_default_steps_includes_skill_comply_tests(tmp_path: Path) -> None:
     assert "skills/skill-comply/tests" in steps["pytest"].argv
 
 
-def test_markdownlint_uses_npx_fallback(monkeypatch) -> None:
-    monkeypatch.setattr(ci_local.shutil, "which", lambda name: "/usr/bin/npx" if name == "npx" else None)
-    assert ci_local._markdownlint() == (
-        "/usr/bin/npx", "--yes", "markdownlint-cli", "--config", ci_local.MD_CONFIG, *ci_local.MD_TARGETS
-    )
-    monkeypatch.setattr(ci_local.shutil, "which", lambda _name: None)
-    assert ci_local._markdownlint() == ()
-    monkeypatch.setattr(
-        ci_local.shutil, "which",
-        lambda name: f"/usr/bin/{name}" if name in ("markdownlint", "npx") else None,
-    )
-    assert ci_local._markdownlint() == ("/usr/bin/markdownlint", "--config", ci_local.MD_CONFIG, *ci_local.MD_TARGETS)
+def test_markdownlint_uses_native_python_module(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    cmd = ci_local._markdownlint(root)
+    assert Path(cmd[1]) == ci_local._HERE / "markdown_lint.py"
+    assert "--check" in cmd and ci_local.MD_CONFIG in cmd and "--root" in cmd
+    assert "npx" not in " ".join(cmd)
 

@@ -143,10 +143,7 @@ def _load_claude_manifest(claude_dir: Path, discrepancies: List[str]) -> Dict[st
     claude_data = _load_json_file(claude_dir / DIR_CLAUDE_PLUGIN / FILE_PLUGIN_JSON)
     if claude_data:
         return claude_data
-    pkg_data = _load_json_file(claude_dir / FILE_PACKAGE_JSON)
-    if pkg_data:
-        return pkg_data
-    discrepancies.append(f"No se encontró manifiesto válido de plugin en '{claude_dir.name}/{DIR_CLAUDE_PLUGIN}/' ni '{FILE_PACKAGE_JSON}'.")
+    discrepancies.append(f"No se encontró manifiesto válido de plugin en '{claude_dir.name}/{DIR_CLAUDE_PLUGIN}/{FILE_PLUGIN_JSON}'.")
     return {}
 
 

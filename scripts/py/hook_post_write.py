@@ -3,13 +3,13 @@
 Linter Markdown tras escribir (hook_post_write.py), PostToolUse de los dos plugins.
 
 Si el fichero escrito es Markdown, busca el ``.markdownlint.json`` más cercano y
-ejecuta ``markdownlint --fix`` cuando el CLI está instalado. Si falta el CLI o la
-configuración, no hace nada. Nunca bloquea.
+aplica ``markdown_lint.lint_file(..., fix=True)`` *in-process* (stdlib pura, sin
+``npx`` ni subprocesos). Si falta la configuración, no hace nada. Nunca bloquea.
 
 - ``--format claude``: ``tool_input.file_path``.
 - ``--format agy``: ``toolCall.args`` (``TargetFile``, ``AbsolutePath``, ``Path``, ``FilePath``); responde ``{}``.
 
-Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
+Solo stdlib. Se espeja en aecb-cc/scripts/py/ mediante sync_harness.py.
 """
 
 from __future__ import annotations
@@ -17,35 +17,24 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import shutil
-import subprocess
 import sys
-from typing import Any, List, Optional, Sequence
+from typing import Any, Optional, Sequence
+
+_HERE = Path(__file__).resolve().parent
+if str(_HERE) not in sys.path:
+    sys.path.insert(0, str(_HERE))
+
+import markdown_lint  # noqa: E402
 
 FMT_CLAUDE = "claude"
 FMT_AGY = "agy"
-CONFIG_NAME = ".markdownlint.json"
-LINT_BIN = "markdownlint"
-LINT_TIMEOUT_SEC = 20
+CONFIG_NAME = markdown_lint.CONFIG_NAME
 AGY_PATH_KEYS = ("TargetFile", "AbsolutePath", "Path", "FilePath")
 
 
 def find_config(start: Path) -> Optional[Path]:
     """Busca .markdownlint.json desde la carpeta del fichero hacia arriba."""
-    return next((d / CONFIG_NAME for d in (start, *start.parents) if (d / CONFIG_NAME).is_file()), None)
-
-
-def resolve_linter_cmd(start: Path) -> Optional[List[str]]:
-    """Resuelve el comando base de markdownlint: global, local en node_modules o npx."""
-    global_bin = shutil.which(LINT_BIN)
-    if global_bin:
-        return [global_bin]
-    for parent in (start, *start.parents):
-        local_bin = shutil.which(LINT_BIN, path=str(parent / "node_modules" / ".bin"))
-        if local_bin:
-            return [local_bin]
-    npx = shutil.which("npx")
-    return [npx, "--yes", "markdownlint-cli"] if npx else None
+    return markdown_lint.find_config(start)
 
 
 def extract_path(payload: Any, fmt: str) -> Optional[Path]:
@@ -66,18 +55,16 @@ def extract_path(payload: Any, fmt: str) -> Optional[Path]:
 
 
 def lint_markdown(path: Path) -> bool:
-    """Formatea el fichero con markdownlint si procede. True si se ejecutó."""
+    """Formatea el fichero con markdown_lint in-process si procede. True si se ejecutó."""
     if path.suffix.lower() != ".md" or not path.is_file():
         return False
-    start = path.resolve().parent
-    config = find_config(start)
-    cmd = resolve_linter_cmd(start) if config is not None else None
-    if config is None or cmd is None:
+    config_path = find_config(path.resolve().parent)
+    if config_path is None:
         return False
     try:
-        subprocess.run([*cmd, "--config", str(config), "--fix", str(path)],  # noqa: S603
-                       capture_output=True, timeout=LINT_TIMEOUT_SEC, check=False)
-    except (OSError, subprocess.SubprocessError):
+        config = markdown_lint.load_config(config_path)
+        markdown_lint.lint_file(path, config, fix=True)
+    except (OSError, ValueError):
         return False
     return True
 

@@ -63,4 +63,4 @@ El fallo afectaba al wrapper PowerShell de instalación de perfiles (`scripts/ps
 
 - Commit `7fb820f` (`#171`)
 - `scripts/ps1/aecb-sync.ps1`
-- [`scripts/ps1/tests/test_scripts_ps1.py`](../../scripts/ps1/tests/test_scripts_ps1.py)
+- `scripts/ps1/tests/test_scripts_ps1.py` (retirado en Bloque 2, `#269`)

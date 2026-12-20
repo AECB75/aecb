@@ -1,34 +1,52 @@
-#!/bin/sh
-# Git hook: pre-push
-# CI local de aecb (presupuesto 0 $): las mismas comprobaciones que la plantilla opcional
-# de GitHub Actions, ejecutadas en el equipo antes de publicar.
-# Saltar una vez: GIT_HOOKS_BYPASS=1 git push   (o AECB_CI_SKIP=1)
+#!/usr/bin/env python3
+"""Git hook: pre-push (Python 3 puro).
 
-if [ "$GIT_HOOKS_BYPASS" = "1" ]; then
-    exit 0
-fi
+Ejecuta la CI local de aecb (``scripts/py/ci_local.py run``) antes de publicar.
+Bypass solo en emergencias: ``GIT_HOOKS_BYPASS=1 git push`` (o ``AECB_CI_SKIP=1``).
+"""
 
-REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)"
-if [ -z "$REPO_ROOT" ]; then
-    REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-fi
+from __future__ import annotations
 
-SCRIPT="$REPO_ROOT/scripts/py/ci_local.py"
-if [ ! -f "$SCRIPT" ]; then
-    exit 0
-fi
+import os
+from pathlib import Path
+import subprocess
+import sys
 
-PY="$(command -v python3 || command -v python)"
-if [ -z "$PY" ]; then
-    echo "[PRE-PUSH] Python no encontrado; CI local omitida."
-    exit 0
-fi
+ENCODING = "utf-8"
 
-echo "[PRE-PUSH] CI local (scripts/py/ci_local.py run)..."
-"$PY" "$SCRIPT" run
-STATUS=$?
-if [ $STATUS -ne 0 ]; then
-    echo "[PRE-PUSH] La CI local falla: push cancelado. Corrige los fallos (bypass solo en emergencias)."
-    exit 1
-fi
-exit 0
+
+def _repo_root() -> Path:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            encoding=ENCODING,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return Path(proc.stdout.strip()).resolve()
+    except OSError:
+        pass
+    return Path(__file__).resolve().parents[2]
+
+
+def main() -> int:
+    if os.environ.get("GIT_HOOKS_BYPASS") == "1":
+        return 0
+
+    repo_root = _repo_root()
+    ci_script = repo_root / "scripts" / "py" / "ci_local.py"
+    if not ci_script.is_file():
+        return 0
+
+    print("[PRE-PUSH] CI local (scripts/py/ci_local.py run)...")
+    proc = subprocess.run([sys.executable, str(ci_script), "run"], check=False)
+    if proc.returncode != 0:
+        print("[PRE-PUSH] La CI local falla: push cancelado. Corrige los fallos (bypass solo en emergencias).")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -128,6 +128,9 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "stack_profiles.py",
     "aecb_sync.py",
     "aecb.py",
+    "markdown_lint.py",
+    "install_git_hooks.py",
+    "git_flow_helper.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.

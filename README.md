@@ -258,14 +258,13 @@ Toda la automatización del ecosistema reside en tres motores multi-runtime con 
     - *Bloque B (Behaviour & Architecture Fitness)*: [`mutation_gate.py`](scripts/py/mutation_gate.py), [`arch_fitness.py`](scripts/py/arch_fitness.py), pasos `arch`/`e2e`/`mutation` en `ci_local.py` y guarda de *approved fixtures*.
     - *Bloque C (Guides, Runtime & GC)*: [`codemod_gate.py`](scripts/py/codemod_gate.py), [`runtime_probe.py`](scripts/py/runtime_probe.py) (`ENV_ONLY_KEYS` `runtime.*`, redacción y tope `<= 4 KB`) y [`drift_gc.py`](scripts/py/drift_gc.py) (`.agents/gc-report.json` vía `execute_sweep.py --gc`).
     - *Bloque D (Loops autónomos y DAG)*: [`autonomous_loop.py`](scripts/py/autonomous_loop.py) (runner acotado con *circuit breaker*) y [`task_graph.py`](scripts/py/task_graph.py) (DAG multi-agente con *fan-out* en worktrees y *fan-in* verificado).
-- **[`scripts/ps1/`](scripts/ps1/)**: Wrappers nativos para Windows PowerShell 7 (`aecb complete-task-pr`, `aecb new-lifecycle-task`, `aecb workspace-audit`, `aecb self-improve`, `aecb-sync.ps1`, `lint-markdown.ps1`, `aecb map-docs`, etc.) y pruebas en `scripts/ps1/tests/`.
-- **[`scripts/sh/`](scripts/sh/)**: Wrappers POSIX con finales de línea `LF (\n)` estrictos para Linux/WSL y pruebas en `scripts/sh/tests/`.
+- **Wrappers retirados (Bloque 2, `#269`)**: `scripts/ps1/`, `scripts/sh/`, `package.json` y `aecb-cc/package.json` fueron sustituidos por `scripts/py/markdown_lint.py`, `scripts/py/install_git_hooks.py`, `scripts/py/hooks/*` (Python 3) y `scripts/py/git_flow_helper.py`.
 
 ### Comandos Frecuentes de Verificación y Ciclo de Vida
 
 ```bash
-# Ejecutar suite completa de tests multi-runtime (Python, addons aecb-llm/aecb-secdev, skill-comply y Shell)
-python -m pytest scripts/py/tests aecb-llm/scripts/py/tests aecb-secdev/scripts/py/tests skills/skill-comply/tests scripts/sh/tests -q
+# Ejecutar suite completa de tests (Python, addons aecb-llm/aecb-secdev y skill-comply)
+python3 -m pytest scripts/py/tests aecb-llm/scripts/py/tests aecb-secdev/scripts/py/tests skills/skill-comply/tests -q
 
 # Verificación local integral (lint, pytest, arquitectura, E2E, mutación, SonarQube A, paridad)
 python3 scripts/py/ci_local.py run
