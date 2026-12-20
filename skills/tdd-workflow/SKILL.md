@@ -427,6 +427,46 @@ test('user can create a new market', async ({ page }) => {
 })
 ```
 
+### Differential Tests (Migrations & Refactors)
+
+Use differential testing when replacing legacy modules, migrating schemas/parsers, or performing large refactors where behavior must remain equivalent.
+
+- Execute the baseline oracle (legacy implementation) and the candidate implementation against the exact same deterministic corpus: happy paths, boundaries, empty inputs, malformed payloads, and anonymized production snapshots.
+- Normalize strictly volatile fields (timestamps, UUIDs, transient ordering) before structural comparison; never ignore semantic fields.
+- Fail on the first unexplained diff and minimize the failing input before adjusting either side.
+- Delete temporary oracle adapters from production paths once parity holds across critical journeys; keep golden/approved fixtures human-owned (`AECB_APPROVE_FIXTURES=1` required to update).
+
+Checklist:
+
+- [ ] Fixed, versioned input corpus covers boundaries and malformed cases
+- [ ] Only documented volatile fields are normalized prior to diffing
+- [ ] Zero unexplained semantic diffs between baseline and candidate
+- [ ] Candidate passes the same error codes and redaction rules as baseline
+- [ ] Temporary oracle shim removed before final merge
+
+### Property-Based Testing (Optional Consumer Tools)
+
+Property-based tests validate universal invariants across generated inputs instead of isolated examples. Tool references below are **documentary options for consumer projects only** — do not add them as required dependencies of `aecb` (`$0`, zero new deps).
+
+- **Python consumers**: `Hypothesis` (`@given(...)` with bounded strategies and `settings(max_examples=...)`).
+- **TypeScript/JavaScript consumers**: `fast-check` (`fc.assert(fc.property(...), { numRuns, seed })`).
+
+High-value invariants:
+
+- **Round-trip**: `decode(encode(x)) == x` for parsers, serializers, and formatters.
+- **Idempotence**: `normalize(normalize(x)) == normalize(x)`.
+- **Bounds & monotonicity**: output limits hold (e.g., payload caps, pagination, retry backoff).
+- **Security & redaction**: generated secrets never survive log formatting or error messages.
+- **Crash freedom**: arbitrary malformed inputs return structured errors instead of uncaught panics.
+
+Checklist:
+
+- [ ] At least one algebraic or security invariant defined per critical pure module
+- [ ] Run budget bounded (`max_examples` / `numRuns`) to keep CI fast and deterministic
+- [ ] Failing seed recorded in the verification report for exact replay
+- [ ] Shrunk minimal counterexample saved as a permanent unit regression test
+- [ ] No property-testing package added as a mandatory dependency in `aecb`
+
 ## Test File Organization
 
 ```
@@ -620,6 +660,12 @@ test('updates user', () => {
 ---
 
 **Remember**: Tests are not optional. They are the safety net that enables confident refactoring, rapid development, and production reliability.
+
+## Gotchas
+
+- Volatile fields (timestamps, UUIDs, transient order) in differential tests trigger false diffs; normalize only documented fields.
+- Unbounded property generators without fixed seeds cause flaky CI; always bound runs and record the failing seed.
+- Temporary baseline-oracle imports must be removed before merge; approved/golden fixtures stay human-owned (`AECB_APPROVE_FIXTURES=1`).
 
 ## Paridad
 

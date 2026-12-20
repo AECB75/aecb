@@ -52,6 +52,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aecb_config  # noqa: E402
 import agent_runner as ar  # noqa: E402
+import chaos_loop as cl  # noqa: E402
 import skill_router  # noqa: E402
 
 DEFAULT_MAX_ITERS = 5
@@ -59,6 +60,7 @@ DEFAULT_MAX_MINUTES = 30.0
 DEFAULT_MAX_CONSECUTIVE_FAILURES = 2
 DEFAULT_TIMEOUT_S = 120.0
 DEFAULT_RUNNER = ar.MODE_CLI
+DEFAULT_MODE = cl.MODE_STANDARD
 
 _ENV_ELAPSED = "AECB_LOOP_ELAPSED_S"
 _ENV_REMAINING = "AECB_LOOP_REMAINING_S"
@@ -119,6 +121,8 @@ class LoopConfig:
     runner: str = DEFAULT_RUNNER
     cli_backend: str = ar.BACKEND_AGY_CLI
     sdk: Any = None
+    mode: str = DEFAULT_MODE
+    chaos: Optional[cl.ChaosOptions] = None
 
 
 @dataclass(frozen=True)
@@ -147,6 +151,7 @@ class LoopResult:
     runner_used: str = DEFAULT_RUNNER
     last_turn_usage: Optional[Dict[str, Any]] = None
     total_usage: Optional[Dict[str, Any]] = None
+    chaos_report: Optional[Dict[str, Any]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         data = asdict(self)
@@ -162,17 +167,16 @@ def _counts(loaded: Optional[fl.FeatureList]) -> Tuple[int, int]:
     return total - pending, total
 
 
-def _expand_agent_cmd(
-    template: Sequence[str],
-    item: fl.FeatureItem,
+def _build_mapping(
+    item: Optional[fl.FeatureItem],
     root: Path,
     timing: Optional[Mapping[str, str]] = None,
-) -> List[str]:
+) -> Dict[str, str]:
     ctx = dict(timing) if timing is not None else _timing_context(0.0, DEFAULT_MAX_MINUTES * 60.0, 1, DEFAULT_MAX_ITERS)
-    mapping = {
-        "{feature_id}": item.id,
-        "{title}": item.description,
-        "{description}": item.description,
+    return {
+        "{feature_id}": item.id if item is not None else "",
+        "{title}": item.description if item is not None else "",
+        "{description}": item.description if item is not None else "",
         "{repo}": str(root),
         "{elapsed_s}": ctx.get(_K_ELAPSED, "0.0"),
         "{remaining_s}": ctx.get(_K_REMAINING, "0.0"),
@@ -180,14 +184,15 @@ def _expand_agent_cmd(
         "{iter}": ctx.get("iter", "1"),
         "{max_iters}": ctx.get(_K_MAX_ITERS, str(DEFAULT_MAX_ITERS)),
     }
-    expanded: List[str] = []
-    for token in template:
-        out = token
-        for placeholder, value in mapping.items():
-            out = out.replace(placeholder, value)
-        if out:
-            expanded.append(out)
-    return expanded
+
+
+def _expand_agent_cmd(
+    template: Sequence[str],
+    item: fl.FeatureItem,
+    root: Path,
+    timing: Optional[Mapping[str, str]] = None,
+) -> List[str]:
+    return cl.expand_tokens(template, _build_mapping(item, root, timing))
 
 
 def _build_subprocess_env(timing: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
@@ -243,27 +248,47 @@ class _RunState:
     runner_obj: Any = None
     last_usage: Optional[Dict[str, Any]] = None
     total_usage: Optional[Dict[str, Any]] = None
+    chaos_state: Optional[cl.ChaosState] = None
+    chaos_opts: Optional[cl.ChaosOptions] = None
+    timeout_s: float = DEFAULT_TIMEOUT_S
+    environ: Optional[Mapping[str, str]] = None
+    last_mapping: Optional[Mapping[str, str]] = None
+
+
+def _finalize_chaos(stop_reason: str, root: Path, state: _RunState) -> Tuple[str, Optional[Dict[str, Any]]]:
+    if state.chaos_state is None:
+        return "", None
+    mapping = dict(state.last_mapping or _build_mapping(None, root))
+    opts = state.chaos_opts or cl.ChaosOptions()
+    env = cl.build_chaos_env(_build_subprocess_env(), state.chaos_state)
+    state.chaos_state.rollback = cl.evaluate_rollback(stop_reason, opts, root, mapping, state.timeout_s, env)
+    return cl.format_chaos_note(state.chaos_state), cl.build_report(state.chaos_state)
 
 
 def _finish(stop_reason: str, root: Path, loaded: Optional[fl.FeatureList],
             history: Sequence[IterationLog], detail: str, check_error: str = "",
             state: Optional[_RunState] = None) -> LoopResult:
     st = state or _RunState()
-    note = _format_usage_note(detail, st.last_usage, st.total_usage)
+    chaos_note, chaos_report = _finalize_chaos(stop_reason, root, st)
+    merged = " | ".join(part for part in (detail, chaos_note) if part)
+    note = _format_usage_note(merged, st.last_usage, st.total_usage)
     prog = sg.write_progress(root, loaded, check_error=check_error, extra_note=note)
     passed, total = _counts(loaded)
     return LoopResult(
         stop_reason, len(history), passed, total, str(prog), tuple(history),
-        detail, st.runner_used, st.last_usage, st.total_usage,
+        detail, st.runner_used, st.last_usage, st.total_usage, chaos_report,
     )
 
 
-def _feature_prompt(item: fl.FeatureItem, timing: Mapping[str, str]) -> str:
-    return (
+def _feature_prompt(item: fl.FeatureItem, timing: Mapping[str, str], state: Optional[_RunState] = None) -> str:
+    base = (
         f"Feature {item.id}: {item.description}. "
         f"iter={timing.get('iter', '1')}/{timing.get(_K_MAX_ITERS, str(DEFAULT_MAX_ITERS))} "
         f"elapsed_s={timing.get(_K_ELAPSED, '0.0')} remaining_s={timing.get(_K_REMAINING, '0.0')}."
     )
+    if state is not None and state.chaos_state is not None and state.chaos_state.last_probe_compact:
+        return f"{base}\n{state.chaos_state.last_probe_compact}"
+    return base
 
 
 def _record_usage(state: _RunState, usage: Mapping[str, Any]) -> None:
@@ -284,7 +309,7 @@ def _run_agent_step(
     timing: Mapping[str, str], state: _RunState,
 ) -> Tuple[Optional[int], str]:
     if state.runner_obj is not None and state.runner_obj.backend == ar.BACKEND_AGY_SDK:
-        res = state.runner_obj.run_turn(_feature_prompt(item, timing))
+        res = state.runner_obj.run_turn(_feature_prompt(item, timing, state))
         if isinstance(res.usage, Mapping):
             _record_usage(state, res.usage)
         return res.returncode, res.error
@@ -298,15 +323,50 @@ def _safe_route(task_text: str, root: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _run_chaos_prelude(
+    item: fl.FeatureItem, cfg: LoopConfig, root: Path,
+    timing: Mapping[str, str], state: _RunState,
+) -> Optional[str]:
+    if state.chaos_state is None:
+        return None
+    mapping = _build_mapping(item, root, timing)
+    state.last_mapping = mapping
+    opts = state.chaos_opts or cl.ChaosOptions()
+    env = cl.build_chaos_env(_build_subprocess_env(timing), state.chaos_state)
+    blocked = cl.run_stress_step(opts, root, mapping, cfg.step_timeout_s, env, state.chaos_state)
+    if blocked is not None:
+        return blocked
+    cl.collect_probe(opts, root, state.environ, state.chaos_state)
+    return None
+
+
+def _chaos_breach_after_agent(
+    cfg: LoopConfig, root: Path, state: _RunState,
+) -> Optional[str]:
+    if state.chaos_state is None:
+        return None
+    agent_ran = bool(cfg.agent_cmd) or (state.runner_obj is not None and state.runner_obj.backend == ar.BACKEND_AGY_SDK)
+    if agent_ran and state.chaos_state.last_probe_status == cl.rp.STATUS_BREACHED:
+        cl.collect_probe(state.chaos_opts or cl.ChaosOptions(), root, state.environ, state.chaos_state)
+    return cl.probe_breach_evidence(state.chaos_state)
+
+
 def _execute_step(fl_path: Path, loaded: fl.FeatureList, item: fl.FeatureItem,
                   cfg: LoopConfig, root: Path, timing: Mapping[str, str],
                   state: _RunState) -> Tuple[fl.FeatureList, IterationLog, Optional[str]]:
     iteration = int(timing.get("iter", "1"))
     routing = _safe_route(f"{item.id} {item.description}", root)
+    chaos_blocked = _run_chaos_prelude(item, cfg, root, timing, state)
+    if chaos_blocked is not None:
+        log = IterationLog(iteration, item.id, 126, False, 126, chaos_blocked, routing)
+        return loaded, log, STOP_SECURITY
     agent_rc, sec_msg = _run_agent_step(item, cfg, root, timing, state)
     if agent_rc is None:
         log = IterationLog(iteration, item.id, 126, False, 126, sec_msg, routing)
         return loaded, log, STOP_SECURITY
+    breach = _chaos_breach_after_agent(cfg, root, state)
+    if breach is not None:
+        return loaded, IterationLog(iteration, item.id, agent_rc, False, 1, breach, routing), None
     try:
         vr = fl.verify_feature(fl_path, item.id, root, timeout_s=cfg.step_timeout_s)
     except fl.FeatureListError as exc:
@@ -323,15 +383,23 @@ MSG_ALL_PASSED = "Todos los criterios superados."
 
 
 def _init_runner_state(cfg: LoopConfig, root: Path, environ: Optional[Mapping[str, str]]) -> _RunState:
+    chaos_state = cl.ChaosState() if cfg.mode == cl.MODE_CHAOS else None
+    chaos_opts = cfg.chaos if cfg.mode == cl.MODE_CHAOS else None
     if cfg.runner == ar.MODE_CLI:
-        return _RunState(runner_used=ar.MODE_CLI)
+        return _RunState(
+            runner_used=ar.MODE_CLI, chaos_state=chaos_state,
+            chaos_opts=chaos_opts, timeout_s=cfg.step_timeout_s, environ=environ,
+        )
     opts = ar.RunnerOptions(
         repo_root=root, cli_backend=cfg.cli_backend,
         timeout_s=cfg.step_timeout_s, sdk=cfg.sdk, environ=environ,
     )
     selected = ar.select_runner(cfg.runner, opts)
     used = ar.BACKEND_AGY_SDK if selected.backend == ar.BACKEND_AGY_SDK else ar.MODE_CLI
-    return _RunState(runner_used=used, runner_obj=selected)
+    return _RunState(
+        runner_used=used, runner_obj=selected, chaos_state=chaos_state,
+        chaos_opts=chaos_opts, timeout_s=cfg.step_timeout_s, environ=environ,
+    )
 
 
 def _run_iterations(fl_path: Path, loaded: fl.FeatureList, cfg: LoopConfig,
@@ -390,7 +458,11 @@ def run_loop(root: Path, config: Optional[LoopConfig] = None,
             runner=def_runner if config.runner == DEFAULT_RUNNER else config.runner,
             cli_backend=config.cli_backend,
             sdk=config.sdk,
+            mode=config.mode,
+            chaos=config.chaos,
         )
+    if cfg.mode not in cl.VALID_MODES:
+        raise ValueError(f"Modo inválido '{cfg.mode}'; esperados: {', '.join(cl.VALID_MODES)}.")
     state = _init_runner_state(cfg, repo_root, environ)
     try:
         fl_path = fl.resolve_path(repo_root, cfg.feature_list_override, environ)
@@ -409,6 +481,10 @@ def run_loop(root: Path, config: Optional[LoopConfig] = None,
     return _run_iterations(fl_path, loaded, cfg, repo_root, clock, state)
 
 
+def _split_cmd(raw: str) -> Tuple[str, ...]:
+    return tuple(shlex.split(raw, posix=(sys.platform != "win32"))) if raw.strip() else ()
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Runner de loop autónomo acotado (RF-12).")
     sub = parser.add_subparsers(dest="subcommand", required=True)
@@ -420,6 +496,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_run.add_argument("--max-failures", type=int, default=DEFAULT_MAX_CONSECUTIVE_FAILURES)
     p_run.add_argument("--agent-cmd", default="")
     p_run.add_argument("--runner", choices=ar.VALID_MODES, default=None)
+    p_run.add_argument("--mode", choices=cl.VALID_MODES, default=DEFAULT_MODE)
+    p_run.add_argument("--chaos-cmd", default="")
+    p_run.add_argument("--probe-url", action="append", default=[])
+    p_run.add_argument("--probe-log", action="append", type=Path, default=[])
+    p_run.add_argument("--rollback-cmd", default="")
     p_run.add_argument("--no-init", action="store_true")
     p_run.add_argument("--timeout", type=float, default=None)
     p_run.add_argument("--json", action="store_true")
@@ -427,16 +508,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     repo_root = Path(args.repo).resolve()
     def_iters, def_timeout, def_runner = _resolve_loop_defaults(repo_root)
-    agent_tokens = tuple(shlex.split(args.agent_cmd, posix=(sys.platform != "win32"))) if args.agent_cmd.strip() else ()
+    chaos = (
+        cl.ChaosOptions(
+            chaos_cmd=_split_cmd(args.chaos_cmd),
+            probe_urls=tuple(args.probe_url),
+            probe_logs=tuple(args.probe_log),
+            rollback_cmd=_split_cmd(args.rollback_cmd),
+        )
+        if args.mode == cl.MODE_CHAOS
+        else None
+    )
     cfg = LoopConfig(
         max_iters=args.max_iters if args.max_iters is not None else def_iters,
         max_minutes=args.max_minutes,
         max_consecutive_failures=args.max_failures,
-        agent_cmd=agent_tokens,
+        agent_cmd=_split_cmd(args.agent_cmd),
         step_timeout_s=args.timeout if args.timeout is not None else def_timeout,
         run_init_first=not args.no_init,
         feature_list_override=Path(args.feature_list) if args.feature_list else None,
         runner=args.runner if args.runner is not None else def_runner,
+        mode=args.mode,
+        chaos=chaos,
     )
     res = run_loop(repo_root, config=cfg)
     if args.json:

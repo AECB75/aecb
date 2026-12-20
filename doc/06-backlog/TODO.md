@@ -19,10 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb,claude]: Tests diferenciales, property-based testing y modo chaos loop en autonomous_loop.py** (`P2 (Medio / M)`)
-  <!-- aecb-task: id=feat-iss-11-tests-diferenciales-property-based-testing-y-mod issue=257 -->
-  - Issue: [#257](https://github.com/AECB75/aecb/issues/257)
-  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:2`
 - [ ] **[feat]-[aecb,claude]: 6 patrones de Dynamic Workflows, presupuesto de tokens y respaldo SQLite opcional para backlog.py** (`P2 (Medio / M-L)`)
   <!-- aecb-task: id=feat-iss-12-6-patrones-de-dynamic-workflows-presupuesto-de-t issue=258 -->
   - Issue: [#258](https://github.com/AECB75/aecb/issues/258)

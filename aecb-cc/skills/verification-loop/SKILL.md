@@ -108,6 +108,12 @@ Report:
 - Failed: X
 - Coverage: X%
 
+### Phase 4b: Differential, Property-Based & Chaos Checks (When Applicable)
+
+- **Differential check (migrations/refactors)**: run baseline and candidate on the same deterministic corpus, normalize only volatile fields (timestamps/IDs), confirm zero unexplained semantic diffs, and keep approved fixtures unchanged unless `AECB_APPROVE_FIXTURES=1`.
+- **Property-based check (consumer projects only — no new deps in `aecb`)**: verify invariants (round-trip, idempotence, bounds, secret redaction) with optional `Hypothesis` (Python) or `fast-check` (TS). Record bounded run count and failing seed, and turn shrunk counterexamples into permanent regression tests.
+- **Chaos loop check (bounded stress/resilience)**: invoke `python3 scripts/py/autonomous_loop.py run --mode chaos` with explicit `--max-iters`, `--max-minutes`, and `--max-failures`. Confirm redacted `runtime_probe` output, SLO breach handling, and safe stop/rollback (`rollback_recommended` / `rollback_cmd` validated by `hook_safety.deny_reason`).
+
 ### Phase 5: Security Scan
 
 ```bash
@@ -178,6 +184,12 @@ Run: /verify
 
 This skill complements PostToolUse hooks but provides deeper verification.
 Hooks catch issues immediately; this skill provides comprehensive review.
+
+## Gotchas
+
+- Differential tests that normalize whole payloads hide real regressions; normalize only documented volatile fields.
+- Property-based checks without fixed seeds or bounded runs introduce CI flakiness; log the seed and shrink counterexamples into unit tests.
+- Running `--mode chaos` without `--rollback-cmd` only recommends a safe hint (`git diff --stat`); destructive rollback commands are blocked by `hook_safety`.
 
 ## Paridad
 
