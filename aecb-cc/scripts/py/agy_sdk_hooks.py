@@ -40,6 +40,7 @@ import live_status  # noqa: E402
 import self_improve  # noqa: E402
 import session_gate  # noqa: E402
 import session_init  # noqa: E402
+import skill_router  # noqa: E402
 
 DEFAULT_AGENT = "agy"
 DEFAULT_STOP_CONTINUATION_CAP = 8
@@ -89,6 +90,7 @@ class TurnContext:
     elapsed_s: float = 0.0
     remaining_s: Optional[float] = None
     private_blocked: bool = False
+    routing: Optional[Dict[str, Any]] = None
 
 
 @dataclass
@@ -257,9 +259,16 @@ def _build_turn_hooks(ctx: HookContext) -> Tuple[Callable[..., Any], Callable[..
         globs = aecb_private.merged_globs(aecb_config.load(ctx.session.repo_root))
         blocked = [p for p in paths if aecb_private.is_private(p, globs, ctx.session.repo_root)]
         turn.private_blocked = bool(blocked)
+        if turn.private_blocked:
+            turn.routing = {"skills": [], "agents": [], "hooks": ["safety", "private"], "delegate_local": False, "delegate_reason": "blocked_by_private_guard"}
+        elif turn.prompt:
+            try:
+                turn.routing = skill_router.route_task(turn.prompt, paths, repo_root=ctx.session.repo_root).to_dict()
+            except Exception as exc:  # noqa: BLE001 - routing fail-open
+                logger.debug("skill_router omitido en pre_turn: %s", exc)
         return {
             "turn_index": turn.turn_index, K_ELAPSED_S: turn.elapsed_s, K_REMAINING_S: turn.remaining_s,
-            "private_blocked": turn.private_blocked, "blocked_paths": blocked,
+            "private_blocked": turn.private_blocked, "blocked_paths": blocked, "routing": turn.routing,
         }
 
     def post_turn(args: Any = None) -> Dict[str, Any]:

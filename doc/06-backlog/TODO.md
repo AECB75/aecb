@@ -15,11 +15,6 @@
 
 > REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
 
-- [ ] **[feat]-[aecb,aecb-agy,aecb-cc,aecb-llm]: Auto-routing de skills/agentes/hooks por tarea y delegación segura de skills al LLM local (gemma4:12b)** (`P1 (Alto / M)`)
-  <!-- aecb-task: id=feat-skill-router-local-llm-delegation issue=275 deps=273 -->
-  - Issue: [#275](https://github.com/AECB75/aecb/issues/275)
-  - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `priority:1`, `agent:agy`
-
 ## Épica: Mejoras derivadas de `claude.dev`, `claude.dev/mods/`, `claude.dev/terminal/` y `code.claude.com/docs/en/`
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.

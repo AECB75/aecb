@@ -313,6 +313,62 @@ def run_headless(
     return record
 
 
+K_REDACTIONS = "redactions"
+K_VALIDATOR_RESPONSE = "validator_response"
+K_EXIT_CODE = "exit_code"
+K_STATUS = "status"
+K_RESPONSE = "response"
+K_LOG_PATH = "log_path"
+K_TRIPLE_CHECK = "triple_check_required"
+K_VALIDATE_PASS = "validate_pass"
+K_ENVIRON = "environ"
+
+
+def run_skill_headless(
+    skill_name: str,
+    prompt: str,
+    *,
+    repo_root: Optional[Path] = None,
+    backend: str = BACKEND_OPENAI,
+    sdk: Any = None,
+    options: Optional[Mapping[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Ejecuta una skill elegible en el LLM local con guardas ``aecb_private``, redacción y validador."""
+    import aecb_llm_skill as skill_helper  # noqa: PLC0415 - carga perezosa modular
+
+    opts = dict(options or {})
+    root = (repo_root or Path.cwd()).resolve()
+    env_in = dict(os.environ if opts.get(K_ENVIRON) is None else opts[K_ENVIRON])
+    cfg_settings = opts.get("settings") or core.load_settings(root, env_in)
+    validate_pass = bool(opts.get(K_VALIDATE_PASS, False))
+    files: Sequence[str] = tuple(opts.get("files") or ())
+    call_id = f"skill-{uuid.uuid4().hex[:12]}"
+    delegate = resolve_delegate_script(start=root, environ=env_in)
+    redacted_prompt, red_count = redact_text(prompt)
+    _, skill_body = skill_helper.load_skill_content(skill_name, root)
+    allowed, reason = skill_helper.check_skill_delegation(skill_name, prompt, root, _lazy_import_shared, files=files)
+    if not allowed:
+        blocked: Dict[str, Any] = {
+            "call_id": call_id, "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "backend": backend, "model": cfg_settings.only_model or DEFAULT_ONLY_MODEL, "skill": skill_name,
+            "prompt": redacted_prompt, K_RESPONSE: "", "error": reason, "usage": {}, K_REDACTIONS: red_count,
+            "delegate_script": delegate, K_TRIPLE_CHECK: True, K_VALIDATE_PASS: validate_pass,
+            K_VALIDATOR_RESPONSE: "", K_STATUS: "blocked", K_EXIT_CODE: 2,
+        }
+        blocked[K_LOG_PATH] = str(_write_call_log(root, blocked))
+        return blocked
+    full_prompt = skill_helper.build_skill_prompt(skill_name, skill_body, prompt, files=files)
+    record = run_headless(full_prompt, backend=backend, settings=cfg_settings, repo_root=root, sdk=sdk, environ=env_in)
+    record.update({"skill": skill_name, "prompt": redacted_prompt, K_VALIDATE_PASS: validate_pass, K_VALIDATOR_RESPONSE: "", K_EXIT_CODE: 0 if record[K_STATUS] == "ok" else 1})
+    if validate_pass and record[K_STATUS] == "ok":
+        val_prompt = skill_helper.build_validator_prompt(skill_name, prompt, record[K_RESPONSE])
+        val_rec = run_headless(val_prompt, backend=backend, settings=cfg_settings, repo_root=root, sdk=sdk, environ=env_in)
+        record[K_VALIDATOR_RESPONSE] = val_rec.get(K_RESPONSE, "")
+        record[K_REDACTIONS] = int(record.get(K_REDACTIONS, 0)) + int(val_rec.get(K_REDACTIONS, 0))
+    record[K_LOG_PATH] = str(_write_call_log(root, record))
+    return record
+
+
 async def _agy_loop(sdk: object, settings: core.Settings) -> None:  # pragma: no cover - interactivo
     async with getattr(sdk, "Agent")(agy_config(sdk, settings)) as agent:
         while True:
@@ -346,6 +402,9 @@ def run_agy(settings: core.Settings) -> int:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Modo only e invocación headless de aecb-llm.")
     parser.add_argument("--prompt", default="", help="Consulta puntual en modo headless/one-shot.")
+    parser.add_argument("--skill", default="", help="Nombre de la skill a delegar al LLM local.")
+    parser.add_argument("--validate-pass", action="store_true", help="Ejecuta segunda pasada validadora.")
+    parser.add_argument("--file", action="append", default=[], help="Fichero de contexto (validado con aecb_private).")
     parser.add_argument("--backend", choices=VALID_BACKENDS, default=BACKEND_OPENAI)
     parser.add_argument("--model", default="", help=f"Modelo (por defecto llm.only o {DEFAULT_ONLY_MODEL}).")
     parser.add_argument("--model-path", default="", help="Ruta del modelo para backend litert.")
@@ -357,6 +416,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.model:
         env["AECB_LLM_ONLY"] = args.model
     settings = core.load_settings(root, env)
+    if args.skill:
+        try:
+            opts = {"settings": settings, "environ": env, "validate_pass": args.validate_pass, "files": args.file}
+            result = run_skill_headless(args.skill, args.prompt, repo_root=root, backend=args.backend, options=opts)
+        except ValueError as exc:
+            err = {K_STATUS: "error", "error": str(exc), K_EXIT_CODE: 2}
+            print(json.dumps(err, ensure_ascii=False) if args.json else f"{TAG} {exc}", file=sys.stderr if not args.json else sys.stdout)
+            return 2
+        print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else (result[K_RESPONSE] if result[K_STATUS] == "ok" else f"{TAG} {result['error']}"))
+        return int(result.get(K_EXIT_CODE, 0 if result[K_STATUS] == "ok" else 1))
     if not args.prompt:
         return run_agy(settings)
     result = run_headless(
@@ -366,8 +435,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
-        print(result["response"] if result["status"] == "ok" else f"{TAG} {result['error']}")
-    return 0 if result["status"] == "ok" else 1
+        print(result[K_RESPONSE] if result[K_STATUS] == "ok" else f"{TAG} {result['error']}")
+    return 0 if result[K_STATUS] == "ok" else 1
 
 
 if __name__ == "__main__":
