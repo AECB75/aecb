@@ -225,3 +225,53 @@ def test_plugin_validate_skips_when_clis_missing(tmp_path: Path, monkeypatch, ca
     res = {n: s for n, s, _ in ci_local.run_steps([steps["plugin_validate"]], root, required=frozenset())}
     assert res["plugin_validate"].startswith(ci_local.STATUS_SKIP)
 
+
+def test_plugin_eval_skips_when_claude_missing_or_unsupported(tmp_path: Path, monkeypatch, capsys) -> None:
+    from types import SimpleNamespace
+
+    root = _repo(tmp_path)
+    monkeypatch.setattr(ci_local.shutil, "which", lambda _name: None)
+    assert ci_local._plugin_eval_cmd(root) == ()
+    assert ci_local.main(["--repo", str(root), "plugin-eval"]) == 0
+    assert "SKIP" in capsys.readouterr().out
+    steps = {s.name: s for s in ci_local.default_steps(root)}
+    assert "plugin_eval" in steps
+    res = {n: s for n, s, _ in ci_local.run_steps([steps["plugin_eval"]], root, required=frozenset())}
+    assert res["plugin_eval"].startswith(ci_local.STATUS_SKIP)
+
+    # Manifiesto presente pero claude no soporta 'plugin eval' -> SKIP exit 0
+    manifest = root / "aecb-cc" / ".claude-plugin" / "plugin.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"name": "aecb-cc"}\n', encoding="utf-8")
+    monkeypatch.setattr(ci_local.shutil, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
+
+    def fake_unsupported(argv, **_kw):
+        assert argv[1:4] == ["plugin", "eval", "--help"]
+        return SimpleNamespace(returncode=1, stdout="", stderr="error: unknown command 'eval'")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_unsupported)
+    assert ci_local.main(["--repo", str(root), "plugin-eval"]) == 0
+    assert "SKIP" in capsys.readouterr().out
+
+    # claude soporta 'plugin eval --threshold' -> OK en 0, FAIL en != 0
+    seen_calls: List[List[str]] = []
+
+    def fake_ok(argv, **_kw):
+        seen_calls.append(list(argv))
+        if "--help" in argv:
+            return SimpleNamespace(returncode=0, stdout="Usage: claude plugin eval [path] --threshold <num>", stderr="")
+        return SimpleNamespace(returncode=0, stdout="eval passed\n", stderr="")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_ok)
+    assert ci_local.main(["--repo", str(root), "plugin-eval", "--threshold", "0.85"]) == 0
+    assert seen_calls[-1][-2:] == ["--threshold", "0.85"]
+
+    def fake_fail(argv, **_kw):
+        if "--help" in argv:
+            return SimpleNamespace(returncode=0, stdout="Usage: claude plugin eval --threshold <num>", stderr="")
+        return SimpleNamespace(returncode=1, stdout="", stderr="below threshold\n")
+
+    monkeypatch.setattr(ci_local.subprocess, "run", fake_fail)
+    assert ci_local.main(["--repo", str(root), "plugin-eval", "--threshold", "0.95"]) == 1
+
+

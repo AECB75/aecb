@@ -24,6 +24,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import eval_split  # noqa: E402
 import file_lock  # noqa: E402
 import harness_audit  # noqa: E402
 import hook_pretool  # noqa: E402
@@ -38,6 +39,9 @@ _K_DETECTED_NOISE = "detected_noise"
 _K_REPO_CLEAN = "repo_clean"
 _CONTRACT_LOOP = "autonomous_loop_clock"
 _K_AGY_SDK_EVAL = "agy_sdk_eval"
+_K_SPLITS = "splits"
+_K_OVERFIT = "overfit_warning"
+_K_GRADER = "grader_consistency"
 
 EVAL_BANK_REL = Path(".governance") / "eval-bank.json"
 _KIND_INCIDENT = "incident"
@@ -430,6 +434,7 @@ def evaluate_regression_bank(repo_root: Path, bank_path: Optional[Path] = None) 
         results.append({
             "id": cid,
             _K_KIND: case.get(_K_KIND, _KIND_INCIDENT),
+            "split": str(case.get("split", "")).strip(),
             _K_STATUS: _CHECK_PASS if not failures else _CHECK_FAIL,
             "failures": failures,
         })
@@ -507,6 +512,8 @@ def run_eval(
     bank_path: Optional[Path] = None,
     with_agy_sdk: bool = False,
     sdk: Any = None,
+    held_out_ratio: float = eval_split.DEFAULT_HELD_OUT_RATIO,
+    baseline: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     root = Path(repo_root).resolve()
     tokens = _measure_instruction_tokens(root)
@@ -518,6 +525,7 @@ def run_eval(
         _check_hook_pretool_contract(),
     ]
     regression = evaluate_regression_bank(root, bank_path)
+    splits = eval_split.build_split_report(regression[_K_CASES], held_out_ratio=held_out_ratio, baseline=baseline)
     sdk_eval = run_agy_sdk_eval(root, sdk=sdk) if with_agy_sdk else None
     all_ok = (
         prompt_eval[_K_DETECTED_NOISE]
@@ -535,6 +543,8 @@ def run_eval(
         "harness_audit": harness_eval,
         "contracts": [asdict(c) for c in contracts],
         "regression_bank": regression,
+        _K_SPLITS: splits,
+        _K_OVERFIT: splits[_K_OVERFIT],
     }
     if sdk_eval is not None:
         report[_K_AGY_SDK_EVAL] = sdk_eval
@@ -573,6 +583,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--file", action="append", default=[], help="Fichero cuya existencia debe mantenerse.")
     parser.add_argument("--pattern-present", action="append", default=[], help="Aserción 'ruta::patrón' esperado.")
     parser.add_argument("--pattern-absent", action="append", default=[], help="Aserción 'ruta::patrón' prohibido.")
+    parser.add_argument("--held-out-ratio", type=float, default=eval_split.DEFAULT_HELD_OUT_RATIO, help="Proporción held-out (0..1).")
+    parser.add_argument("--baseline", type=Path, default=None, help="Reporte JSON previo para detectar sobreajuste.")
+    parser.add_argument("--check-grader", action="store_true", help="Ejecuta el evaluador dos veces y reporta flip rate.")
+    parser.add_argument("--grader-sample", action="append", default=[], help="Salida a comprobar en --check-grader.")
+    parser.add_argument("--grader-file", type=Path, default=None, help="Fichero texto/JSONL para --check-grader.")
+    parser.add_argument("--max-flip-rate", type=float, default=0.0, help="Tasa máxima tolerada de discrepancia.")
     return parser
 
 
@@ -618,11 +634,30 @@ def _render_case_list(bank: Mapping[str, Any], as_json: bool) -> None:
         print(f"- {case['id']} [{case.get(_K_KIND, _KIND_INCIDENT)}] ({case.get(_K_SOURCE, '')}): {case.get(_K_SUMMARY, '')}")
 
 
-def _render_regressions(reg: Mapping[str, Any], as_json: bool) -> None:
+def _render_regressions(reg: Mapping[str, Any], as_json: bool, splits: Optional[Mapping[str, Any]] = None) -> None:
     if as_json:
-        print(json.dumps(reg, ensure_ascii=False, indent=2))
+        payload = dict(reg) if splits is None else {**reg, _K_SPLITS: splits, _K_OVERFIT: splits[_K_OVERFIT]}
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
         return
     print(f"[audit-eval] regresiones={reg['passed']}/{reg['total']} ({_CHECK_PASS if reg['ok'] else _CHECK_FAIL})")
+    if splits is not None:
+        _render_splits(splits)
+
+
+def _render_splits(splits: Mapping[str, Any]) -> None:
+    tr = splits[eval_split.SPLIT_TRAIN]
+    ho = splits[eval_split.SPLIT_HELD_OUT]
+    print(f"- splits: train={tr['passed']}/{tr['total']} (score={tr['score']}) | held-out={ho['passed']}/{ho['total']} (score={ho['score']})")
+    if splits.get(_K_OVERFIT):
+        print(f"- [WARN] {_K_OVERFIT}: train_delta={splits.get('train_delta')} held_out_delta={splits.get('held_out_delta')}")
+
+
+def _render_grader(res: Mapping[str, Any], as_json: bool) -> None:
+    if as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return
+    status = _CHECK_PASS if res["ok"] else _CHECK_FAIL
+    print(f"[audit-eval] {_K_GRADER} {status} | flip_rate={res['flip_rate']} ({res['flips']}/{res['total']}, runs={res['runs']})")
 
 
 def _render_eval_report(report: Mapping[str, Any], as_json: bool) -> None:
@@ -645,6 +680,8 @@ def _render_eval_report(report: Mapping[str, Any], as_json: bool) -> None:
     for item in reg[_K_CASES]:
         if item[_K_STATUS] != _CHECK_PASS:
             print(f"- [FAIL] eval:{item['id']}: {'; '.join(item['failures'])}")
+    if _K_SPLITS in report:
+        _render_splits(report[_K_SPLITS])
     if _K_AGY_SDK_EVAL in report:
         se = report[_K_AGY_SDK_EVAL]
         detail = se.get("reason") or f"cases={se.get('cases', 0)}"
@@ -656,6 +693,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     root = Path(args.repo).resolve()
     try:
         registered = _handle_register(args, root)
+        baseline = eval_split.load_baseline_report(args.baseline)
+        if args.check_grader:
+            samples = eval_split.load_grader_samples(args.grader_sample, args.grader_file)
+            res = eval_split.check_grader_consistency(eval_split.default_eval_grader, samples, max_flip_rate=args.max_flip_rate)
+            _render_grader(res, args.json)
+            return 1 if (args.check and not res["ok"]) else 0
     except (OSError, ValueError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
@@ -668,10 +711,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
     if args.regressions_only:
         reg = evaluate_regression_bank(root, args.bank)
-        _render_regressions(reg, args.json)
+        splits = eval_split.build_split_report(reg[_K_CASES], held_out_ratio=args.held_out_ratio, baseline=baseline)
+        _render_regressions(reg, args.json, splits=splits)
         return 1 if (args.check and not reg["ok"]) else 0
 
-    report = run_eval(root, args.bank, with_agy_sdk=args.with_agy_sdk)
+    report = run_eval(root, args.bank, with_agy_sdk=args.with_agy_sdk, held_out_ratio=args.held_out_ratio, baseline=baseline)
     _render_eval_report(report, args.json)
     return 1 if (args.check and not report["ok"]) else 0
 

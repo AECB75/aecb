@@ -174,3 +174,91 @@ def test_audit_eval_with_agy_sdk_skips_cleanly_or_runs_fake(monkeypatch, capsys)
     res = audit_eval.run_agy_sdk_eval(REPO_ROOT, sdk=fake_sdk)
     assert res["status"] == "PASS" and res["ok"] is True and res["cases"] == 3
 
+
+def test_split_assignment_deterministic_and_overfit_warning(tmp_path: Path, capsys):
+    import json
+    import eval_split
+
+    explicit_train = {"id": "c1", "split": "train"}
+    explicit_held = {"id": "c2", "split": "held-out"}
+    assert eval_split.assign_split(explicit_train, held_out_ratio=1.0) == "train"
+    assert eval_split.assign_split(explicit_held, held_out_ratio=0.0) == "held-out"
+
+    # Hash estable sin campo split
+    unlabeled = [{"id": f"case-{i}"} for i in range(20)]
+    p1 = eval_split.partition_cases(unlabeled, held_out_ratio=0.3)
+    p2 = eval_split.partition_cases(unlabeled, held_out_ratio=0.3)
+    assert [c["id"] for c in p1["train"]] == [c["id"] for c in p2["train"]]
+    assert [c["id"] for c in p1["held-out"]] == [c["id"] for c in p2["held-out"]]
+    assert len(p1["train"]) > 0 and len(p1["held-out"]) > 0
+
+    # Detección de sobreajuste: train mejora y held-out empeora
+    overfit = eval_split.detect_overfit(1.0, 0.5, baseline_train=0.5, baseline_held_out=1.0)
+    assert overfit["overfit_warning"] is True
+    assert overfit["train_delta"] == 0.5
+    assert overfit["held_out_delta"] == -0.5
+
+    no_overfit = eval_split.detect_overfit(1.0, 1.0, baseline_train=0.5, baseline_held_out=0.5)
+    assert no_overfit["overfit_warning"] is False
+
+    # CLI --regressions-only --baseline --json
+    ok_file = tmp_path / "ok.txt"
+    ok_file.write_text("present\n", encoding="utf-8")
+    audit_eval.register_regression_case(tmp_path, {
+        "id": "tr-1", "kind": "incident", "source": "s1", "split": "train",
+        "assertions": [{"type": "file_exists", "path": "ok.txt"}],
+    })
+    audit_eval.register_regression_case(tmp_path, {
+        "id": "ho-1", "kind": "incident", "source": "s2", "split": "held-out",
+        "assertions": [{"type": "file_exists", "path": "missing.txt"}],
+    })
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({"splits": {"train": {"score": 0.5}, "held-out": {"score": 1.0}}}), encoding="utf-8")
+    rc = audit_eval.main([
+        "--repo", str(tmp_path), "--regressions-only", "--held-out-ratio", "0.4",
+        "--baseline", str(baseline), "--json",
+    ])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["splits"]["train"]["score"] == 1.0
+    assert payload["splits"]["held-out"]["score"] == 0.0
+    assert payload["overfit_warning"] is True
+
+
+def test_check_grader_consistency_and_cli(tmp_path: Path, capsys):
+    import json
+    import eval_split
+
+    stable = eval_split.check_grader_consistency(eval_split.default_eval_grader, ["Passed exit code 0."])
+    assert stable["ok"] is True and stable["flip_rate"] == 0.0 and stable["flips"] == 0
+
+    calls = {"n": 0}
+
+    def flaky(_text: str):
+        calls["n"] += 1
+        return {"verdict": "PASS" if calls["n"] % 2 == 1 else "FAIL"}
+
+    unstable = eval_split.check_grader_consistency(flaky, ["sample-a", "sample-b"], runs=2, max_flip_rate=0.0)
+    assert unstable["ok"] is False and unstable["flips"] == 2 and unstable["flip_rate"] == 1.0
+
+    # CLI --check-grader --json con fichero JSONL
+    samples = tmp_path / "samples.jsonl"
+    samples.write_text(json.dumps({"output": "All passed (exit code 0). Verified."}) + "\n", encoding="utf-8")
+    rc = audit_eval.main(["--repo", str(REPO_ROOT), "--check-grader", "--grader-file", str(samples), "--check", "--json"])
+    assert rc == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["flip_rate"] == 0.0 and out["total"] == 1
+
+
+def test_eval_split_validation_errors():
+    import pytest
+    import eval_split
+
+    with pytest.raises(ValueError):
+        eval_split.assign_split({"id": "x"}, held_out_ratio=1.5)
+    with pytest.raises(ValueError):
+        eval_split.check_grader_consistency(lambda s: s, ["a"], runs=1)
+    with pytest.raises(ValueError):
+        eval_split.check_grader_consistency(lambda s: s, ["a"], max_flip_rate=-0.1)
+
+
