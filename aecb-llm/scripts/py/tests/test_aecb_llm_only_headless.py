@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -100,3 +101,44 @@ def test_llm_delegate_script_is_env_only_and_not_secret_flagged(tmp_path: Path) 
     assert "llm.delegate_script" in removed
     assert "delegate_script" not in clean["llm"]
     assert aecb_config.secret_like_values({"llm": {"delegate_script": "/opt/delegate.py"}}) == []
+
+
+def test_resolve_delegate_script_precedence_and_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bench_dir = tmp_path / "bench"
+    expected_fallback = str(bench_dir / "gemma4" / "gemma_delegate.py")
+    monkeypatch.setenv("AECB_BENCH_DIR", str(tmp_path / "ignored-env-bench"))
+
+    # (a) llm.delegate_script por variable tiene precedencia sobre AECB_BENCH_DIR.
+    assert only.resolve_delegate_script(
+        start=tmp_path,
+        environ={"AECB_LLM_DELEGATE_SCRIPT": "/opt/override/delegate.py", "AECB_BENCH_DIR": str(bench_dir)},
+    ) == "/opt/override/delegate.py"
+
+    # (a2) llm.delegate_script en <AECB_ENV_DIR>/aecb/env.json también tiene precedencia sobre AECB_BENCH_DIR.
+    env_dir = tmp_path / "env"
+    env_file = env_dir / "aecb" / "env.json"
+    env_file.parent.mkdir(parents=True, exist_ok=True)
+    env_file.write_text(json.dumps({"llm": {"delegate_script": "/opt/env/delegate.py"}}), encoding="utf-8")
+    assert only.resolve_delegate_script(
+        start=tmp_path,
+        environ={"AECB_ENV_DIR": str(env_dir), "AECB_BENCH_DIR": str(bench_dir)},
+    ) == "/opt/env/delegate.py"
+
+    # (b) Fallback a AECB_BENCH_DIR/gemma4/gemma_delegate.py cuando llm.delegate_script no está o está vacío.
+    assert only.resolve_delegate_script(start=tmp_path, environ={"AECB_BENCH_DIR": str(bench_dir)}) == expected_fallback
+    assert only.resolve_delegate_script(
+        start=tmp_path,
+        environ={"AECB_LLM_DELEGATE_SCRIPT": "   ", "AECB_BENCH_DIR": str(bench_dir)},
+    ) == expected_fallback
+
+    # (c) Cadena vacía cuando ninguno está definido (environ={} aísla os.environ).
+    assert only.resolve_delegate_script(start=tmp_path, environ={}) == ""
+
+
+def test_agents_md_has_no_drive_letter_workspace_paths() -> None:
+    agents_md = Path(__file__).resolve().parents[4] / "AGENTS.md"
+    text = agents_md.read_text(encoding="utf-8")
+    assert re.search(r"[A-Za-z]:[\\/]+Workspace", text, re.IGNORECASE) is None
+    assert "AECB_LLM_DELEGATE_SCRIPT" in text
+    assert "llm.delegate_script" in text
+    assert "AECB_BENCH_DIR" in text

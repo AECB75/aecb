@@ -57,6 +57,7 @@ El addon no trae nombres de modelo ni URLs. Se leen con `aecb_config` en 3 capas
 | `llm.ca_bundle` | solo entorno | CA propia para un gateway con TLS interno. |
 | `llm.allow_private_remote` | solo entorno | Permite enviar `private_globs` a un destino remoto. `false` por defecto. |
 | `llm.anthropic_url` | solo entorno | API de Anthropic para el modo `only` en Claude Code. |
+| `llm.delegate_script` | solo entorno | Script local de delegación y verificación triple (`AECB_LLM_DELEGATE_SCRIPT`). Si está vacío, hace fallback a `$AECB_BENCH_DIR/gemma4/gemma_delegate.py`. |
 | `llm.tool` / `code` / `only` / `fim` | cualquiera | Modelos por rol. |
 | `llm.mode`, `llm.tasks`, `llm.private_globs`, `llm.private_policy` | proyecto | Ver sección 5 y gobernanza. |
 | `llm.reasoning_effort`, `llm.timeout_s`, `llm.max_output_chars` | cualquiera | `none`, `120`, `8000` por defecto. |
@@ -72,6 +73,36 @@ python aecb-llm/scripts/py/aecb_llm.py setup --env-dir <carpeta privada> ...   #
 ```
 
 Los modelos se descargan en el servidor de modelos (por ejemplo `ollama pull <modelo>`); DOC-16 lo sugiere si falta uno.
+
+> **`AECB_ENV_DIR` es opcional**: cuando la variable no está definida, `DOC-17` omite los pasos de entorno sin fallar
+> (`SKIP` si tampoco existe `.governance/aecb.json`, o `PASS` si el proyecto es válido) y, en modo `auto` sin endpoint
+> activo, `DOC-16` devuelve `SKIP` (no `FAIL`). Si tras mover el workspace `AECB_ENV_DIR` sigue apuntando a una carpeta
+> inexistente, `DOC-17` emite `WARN` hasta actualizarla o eliminarla.
+
+Para redefinir las rutas portables tras mover el workspace (sin fijar unidades ni usuarios en el repo):
+
+- **Windows (PowerShell)**:
+
+  ```powershell
+  [Environment]::SetEnvironmentVariable("AECB_ENV_DIR", "<ENV_DIR>", "User")
+  [Environment]::SetEnvironmentVariable("AECB_BENCH_DIR", "<WORKSPACE_ROOT>/_bench", "User")
+  # Opcional: fijar directamente la ruta del script delegado
+  [Environment]::SetEnvironmentVariable("AECB_LLM_DELEGATE_SCRIPT", "<WORKSPACE_ROOT>/_bench/gemma4/gemma_delegate.py", "User")
+  ```
+
+- **POSIX (bash/zsh)**:
+
+  ```bash
+  export AECB_ENV_DIR="<ENV_DIR>"
+  export AECB_BENCH_DIR="<WORKSPACE_ROOT>/_bench"
+  # Opcional: fijar directamente la ruta del script delegado
+  export AECB_LLM_DELEGATE_SCRIPT="<WORKSPACE_ROOT>/_bench/gemma4/gemma_delegate.py"
+  ```
+
+Para dejar `DOC-16` en `PASS` con `gemma4:12b`: abre una sesión nueva tras actualizar las variables, asegúrate de que el
+endpoint sirve `gemma4:12b`, ejecuta `python3 aecb-llm/scripts/py/aecb_llm.py setup --url http://localhost:11434/v1 --tool gemma4:12b --code gemma4:12b --only gemma4:12b`,
+lanza `python3 aecb-llm/scripts/py/aecb_llm.py bench` si `DOC-16` avisa de que el modelo no está medido y verifica con
+`python3 aecb-llm/scripts/py/aecb_llm.py doctor`.
 
 ## 4. Contrato del endpoint `/v1`
 

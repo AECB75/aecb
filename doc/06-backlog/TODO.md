@@ -11,14 +11,9 @@
 
 ## 1. Backlog Activo
 
-## Épica: `SECURITY.md` en todos los proyectos (`DOC-21`)
+## Épica: `SECURITY.md` en todos los proyectos (`DOC-21`) (cerrada 2026-12-20)
 
 > Fases 1–2 completadas (`aecb #239/#240`, `AECB75/fractal#57`, `AECB75/home-lab#488`) y *Private vulnerability reporting* activado en `AECB75/aecb`. Manifiesto y `SECURITY.md` de `aecb` refrescados el `2026-12-20` al motor 100 % Python `3.12+`.
-
-- [ ] **[feat]-[aecb,scripts]: Épica: `SECURITY.md` en todos los proyectos (manifiesto + generador + `DOC-21`) — resta Fase 3 externa `AECB75/home-lab#489`** (`P2 (Medio / S)`)
-  <!-- aecb-task: id=feat-epic-security-md-all-projects issue=237 -->
-  - Issue: [#237](https://github.com/AECB75/aecb/issues/237)
-  - Etiquetas: `type:feat`, `area:scripts`, `agent:claude`
 
 ## Épica: Motor 100 % Python, alineación Dic-2026 (Antigravity v2.42 / Claude v2.1.353) e integración opcional Antigravity SDK (cerrada 2026-12-20 por agy)
 

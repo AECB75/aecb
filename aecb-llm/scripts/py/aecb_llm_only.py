@@ -44,6 +44,7 @@ BACKEND_LITERT = "litert"
 VALID_BACKENDS: Tuple[str, ...] = (BACKEND_OPENAI, BACKEND_LITERT)
 LLM_CALLS_REL = Path(".agents") / "llm-calls"
 DELEGATE_SCRIPT_KEY = "llm.delegate_script"
+BENCH_DIR_ENV = "AECB_BENCH_DIR"
 ENCODING = "utf-8"
 ONLY_BANNER = f"{TAG} MODO SOLO ENDPOINT: no hay modelo en la nube de Anthropic ni de Google en esta sesión."
 REDUCED_RULES = (
@@ -104,9 +105,15 @@ def redact_text(text: str) -> Tuple[str, int]:
 
 
 def resolve_delegate_script(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> str:
-    """Lee ``llm.delegate_script`` desde ``aecb_config`` (nunca hardcodea rutas locales, DOC-17)."""
-    val = aecb_config.get(DELEGATE_SCRIPT_KEY, "", start=start, environ=environ)
-    return str(val or "").strip()
+    """Resuelve el script delegado: ``llm.delegate_script`` > ``$AECB_BENCH_DIR/gemma4/gemma_delegate.py`` > ``""``."""
+    val = str(aecb_config.get(DELEGATE_SCRIPT_KEY, "", start=start, environ=environ) or "").strip()
+    if val:
+        return val
+    env = environ if environ is not None else os.environ
+    bench_dir = str(env.get(BENCH_DIR_ENV) or "").strip()
+    if bench_dir:
+        return str(Path(bench_dir) / "gemma4" / "gemma_delegate.py")
+    return ""
 
 
 def anthropic_url(settings: core.Settings) -> str:
