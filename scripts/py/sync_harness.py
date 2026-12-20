@@ -120,6 +120,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "runtime_probe.py",
     "drift_gc.py",
     "autonomous_loop.py",
+    "chaos_loop.py",
     "task_graph.py",
     "prompt_audit.py",
     "harness_audit.py",
