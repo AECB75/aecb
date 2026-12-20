@@ -15,10 +15,6 @@
 
 > REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
 
-- [ ] **[refactor]-[aecb,scripts]: Motor 100 % Python (Bloque 1) — stack_profiles.py, aecb_sync.py, install.py, aecb.py y pyproject.toml** (`P1 (Alto / M)`)
-  <!-- aecb-task: id=refactor-pure-python-b1 issue=268 -->
-  - Issue: [#268](https://github.com/AECB75/aecb/issues/268)
-  - Etiquetas: `type:refactor`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
 - [ ] **[refactor]-[aecb,scripts]: Motor 100 % Python (Bloque 2) — markdown_lint.py stdlib, Git hooks Python y git_flow_helper.py** (`P1 (Alto / M)`)
   <!-- aecb-task: id=refactor-pure-python-b2 issue=269 deps=268 -->
   - Issue: [#269](https://github.com/AECB75/aecb/issues/269)

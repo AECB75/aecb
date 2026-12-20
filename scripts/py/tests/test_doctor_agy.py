@@ -35,7 +35,10 @@ def _write(path: Path, text: str) -> None:
 
 
 @pytest.fixture
-def repo(tmp_path: Path) -> Path:
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    import stack_profiles as sp  # noqa: PLC0415
+
+    monkeypatch.setattr(sp, "PROFILES", {"generic": sp.ProfileSpec(skills=("s1", "missing"), agents=("a1.md",))})
     root = tmp_path / "repo"
     _write(root / "harnesses.json", (Path(__file__).resolve().parents[3] / "harnesses.json").read_text(encoding="utf-8"))
     _write(root / "aecb-agy" / "plugin.json", '{"name": "aecb-agy", "version": "1.0.0"}')
@@ -46,7 +49,6 @@ def repo(tmp_path: Path) -> Path:
     _write(root / "agents" / "a1.md", AGENT.format(name="a1"))
     _write(root / "rules" / "AGENTS.md", "# Reglas Tier 1\n")
     _write(root / "aecb-agy" / "hooks.json", json.dumps(HOOKS))
-    _write(root / "scripts" / "sh" / "aecb-sync.sh", "case x in\n  generic)\n    SKILLS=(s1 missing)\n    AGENTS=(a1.md)\n    ;;\nesac\n")
     return root
 
 
@@ -255,13 +257,16 @@ def test_repo_root_from_manifest(tmp_path: Path, repo: Path, plugin: Path):
     assert ctx.phase == "generic"
 
 
-def test_sync_fix_prefers_pwsh(tmp_path: Path, repo: Path, plugin: Path, monkeypatch):
-    monkeypatch.setattr(core, "which", lambda name: "/usr/bin/pwsh" if name == "pwsh" else None)
+def test_sync_fix_uses_python_aecb_sync(tmp_path: Path, repo: Path, plugin: Path, monkeypatch):
+    monkeypatch.setattr(core, "which", lambda name: "/usr/bin/python3" if name == "python3" else None)
     fix = doc.sync_fix(_ctx(tmp_path, plugin, repo))
-    assert fix.argv[0] == "/usr/bin/pwsh" and "-Phase" in fix.argv and "generic" in fix.argv
+    assert fix.argv[0] == "/usr/bin/python3"
+    assert fix.argv[1].endswith("aecb_sync.py")
+    assert "--phase" in fix.argv and "generic" in fix.argv
+    assert "--dest" in fix.argv and str(plugin) in fix.argv
     monkeypatch.setattr(core, "which", lambda name: None)
-    fix = doc.sync_fix(_ctx(tmp_path, plugin, repo))
-    assert fix.argv[0] == "bash" and fix.argv[-1] == str(plugin)
+    fix_fallback = doc.sync_fix(_ctx(tmp_path, plugin, repo))
+    assert fix_fallback.argv[0] == sys.executable
 
 
 def test_cli_json_and_list_checks(tmp_path: Path, repo: Path, plugin: Path, capsys):
@@ -281,15 +286,13 @@ def test_read_only_without_fix(tmp_path: Path, repo: Path, plugin: Path, capsys)
     assert before == {p: p.stat().st_mtime_ns for p in plugin.rglob("*")}
 
 
-_BASH = core.posix_shell("bash")
-
-
-@pytest.mark.skipif(_BASH is None, reason="necesita bash POSIX")
 def test_real_generic_install_from_this_repo(tmp_path: Path):
-    """Integración: aecb-sync.sh instala la fase generic del repo real y el doctor la valida."""
+    """Integración: aecb_sync.py instala la fase generic del repo real y el doctor la valida."""
     dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb"
-    subprocess.run([_BASH, str(_REPO_ROOT / "scripts" / "sh" / "aecb-sync.sh"), "generic", str(dest)],
-                   check=True, capture_output=True, timeout=120)
+    subprocess.run(
+        [sys.executable, str(_REPO_ROOT / "scripts" / "py" / "aecb_sync.py"), "--phase", "generic", "--dest", str(dest)],
+        check=True, capture_output=True, timeout=120,
+    )
     manifest = im.read_manifest(dest)
     assert manifest is not None and manifest.profile == "generic"
     assert Path(manifest.source_repo).resolve() == _REPO_ROOT.resolve()
@@ -309,7 +312,6 @@ def test_doc14_skips_outside_aecb_repo(tmp_path: Path, plugin: Path):
 
 def test_doc07_detects_scripts_and_templates_drift(tmp_path: Path, repo: Path, plugin: Path):
     _write(repo / "scripts" / "py" / "demo.py", "print('v1')\n")
-    _write(repo / "scripts" / "ps1" / "aecb.ps1", "Write-Host ok\n")
     _write(repo / "doc" / "00-governance" / "templates" / "TEMPLATE_BASE.md", "# Base\n")
     ctx = _ctx(tmp_path, plugin, repo)
     missing = _run(ctx, "DOC-07")
@@ -317,7 +319,6 @@ def test_doc07_detects_scripts_and_templates_drift(tmp_path: Path, repo: Path, p
     assert any("scripts/py/demo.py" in e for e in missing.evidence)
     assert any("templates/lifecycle/TEMPLATE_BASE.md" in e for e in missing.evidence)
     _write(plugin / "scripts" / "py" / "demo.py", "print('v1')\n")
-    _write(plugin / "scripts" / "ps1" / "aecb.ps1", "Write-Host ok\n")
     _write(plugin / "templates" / "lifecycle" / "TEMPLATE_BASE.md", "# Base\n")
     assert _run(ctx, "DOC-07").status == core.STATUS_PASS
     _write(plugin / "templates" / "lifecycle" / "TEMPLATE_BASE.md", "# Viejo\n")

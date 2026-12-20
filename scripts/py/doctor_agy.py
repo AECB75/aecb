@@ -22,7 +22,6 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
-import re
 import shlex
 import sys
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -34,6 +33,7 @@ if _SCRIPT_DIR not in sys.path:
 import doctor_checks as checks  # noqa: E402
 import doctor_core as core  # noqa: E402
 from install_manifest import InstallManifest, drift_problems, read_manifest  # noqa: E402
+import stack_profiles  # noqa: E402
 
 TARGET_NAME = "aecb-agy (Antigravity)"
 PLUGIN_NAME = "aecb-agy"
@@ -45,7 +45,6 @@ DIR_RULES = "rules"
 FILE_PLUGIN_JSON = "plugin.json"
 KEY_VERSION = "version"
 DIR_SCRIPTS = "scripts"
-PWSH_NO_PROFILE = "-NoProfile"
 FILE_HOOKS_JSON = "hooks.json"
 PLUGIN_ROOT_PLACEHOLDER = "${AECB_PLUGIN_ROOT}"
 FILE_RULES = "AGENTS.md"
@@ -57,6 +56,9 @@ DEFAULT_PHASE = "generic"
 PHASE_ALL = "all"
 MIN_PYTHON = (3, 10, 0)
 MIN_PWSH = (7, 0, 0)
+BIN_PYTHON = "python"
+BIN_PYTHON3 = "python3"
+PYTHON_BINS: Tuple[str, ...] = (BIN_PYTHON, BIN_PYTHON3)
 SAFETY_PROBE_DENY = "rm -rf / "
 SAFETY_PROBE_ALLOW = "ls"
 SCRIPT_EXTENSIONS = (".ps1", ".py", ".sh")
@@ -116,13 +118,9 @@ def sync_fix(ctx: AgyContext) -> Optional[core.FixAction]:
     """Re-sincroniza el plugin global desde el repo con la fase instalada."""
     if ctx.repo_root is None:
         return None
-    pwsh = core.which("pwsh")
-    if pwsh:
-        script = ctx.repo_root / DIR_SCRIPTS / "ps1" / "aecb-sync.ps1"
-        argv: Tuple[str, ...] = (pwsh, PWSH_NO_PROFILE, "-File", str(script), "-Phase", ctx.phase, "-Clean")
-    else:
-        script = ctx.repo_root / DIR_SCRIPTS / "sh" / "aecb-sync.sh"
-        argv = (core.which("bash") or "bash", str(script), ctx.phase, str(ctx.plugin_dir))
+    py = next((found for name in PYTHON_BINS if (found := core.which(name))), sys.executable)
+    script = ctx.repo_root / DIR_SCRIPTS / "py" / "aecb_sync.py"
+    argv: Tuple[str, ...] = (py, str(script), "--phase", ctx.phase, "--dest", str(ctx.plugin_dir), "--clean")
     return core.FixAction(f"Re-sincronizar aecb (fase '{ctx.phase}') desde el repo", argv)
 
 
@@ -174,7 +172,7 @@ def check_version(ctx: AgyContext) -> core.CheckResult:
     if ctx.manifest is None:
         problems.append(f"Falta {core.MANIFEST_FILE}: no se sabe qué fase se instaló (se asume '{DEFAULT_PHASE}').")
     elif ctx.plugin_dir is not None:
-        problems.extend(drift_problems(ctx.plugin_dir, ctx.manifest, "Reinstala con aecb-sync --hard (usa --force para pisar los editados)."))
+        problems.extend(drift_problems(ctx.plugin_dir, ctx.manifest, "Reinstala con aecb_sync.py --hard (usa --force para pisar los editados)."))
     current = installed_version(ctx)
     repo_version = _repo_version(ctx.repo_root)
     if repo_version and current != repo_version:
@@ -205,9 +203,6 @@ def check_rules(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-05", core.STATUS_PASS, f"rules/AGENTS.md ({size_kb:.1f} KB) dentro del presupuesto.")
 
 
-_PHASE_BLOCK = r"^\s*{phase}\)\s*\n\s*SKILLS=\(([^)]*)\)\s*\n\s*AGENTS=\(([^)]*)\)"
-
-
 def _skill_dirs(repo_root: Path) -> Dict[str, Path]:
     """{skill: carpeta}: catálogo genérico de la raíz más las skills del adaptador (antigravity/skills)."""
     found: Dict[str, Path] = {}
@@ -217,28 +212,9 @@ def _skill_dirs(repo_root: Path) -> Dict[str, Path]:
     return found
 
 
-def _adapter_skills(repo_root: Path) -> Tuple[str, ...]:
-    base = repo_root / DIR_HARNESS / DIR_SKILLS
-    return tuple(sorted(p.name for p in base.iterdir() if p.is_dir())) if base.is_dir() else ()
-
-
 def expected_catalog(repo_root: Optional[Path], phase: str) -> Optional[Tuple[Tuple[str, ...], Tuple[str, ...]]]:
-    """(skills, agentes) que la fase instala (scripts/sh/aecb-sync.sh + skills del adaptador); None si no se sabe."""
-    if repo_root is None:
-        return None
-    if phase == PHASE_ALL:
-        skills = tuple(sorted(_skill_dirs(repo_root)))
-        agents = tuple(sorted(p.name for p in (repo_root / DIR_AGENTS).glob("*.md")))
-        return skills, agents
-    text = core.read_text(repo_root / DIR_SCRIPTS / "sh" / "aecb-sync.sh")
-    match = re.search(_PHASE_BLOCK.format(phase=re.escape(phase)), text, re.MULTILINE)
-    if not match:
-        return None
-    available_skills = {p.name for p in (repo_root / DIR_SKILLS).iterdir() if p.is_dir()} if (repo_root / DIR_SKILLS).is_dir() else set()
-    available_agents = {p.name for p in (repo_root / DIR_AGENTS).glob("*.md")}
-    skills = tuple(s for s in match.group(1).split() if s in available_skills) + _adapter_skills(repo_root)
-    agents = tuple(a for a in match.group(2).split() if a in available_agents)
-    return skills, agents
+    """(skills, agentes) que la fase instala (scripts/py/stack_profiles.py + skills del adaptador); None si no se sabe."""
+    return stack_profiles.expected_catalog(repo_root, phase, adapter_dir=DIR_HARNESS)
 
 
 def _installed_names(ctx: AgyContext) -> Tuple[set, set]:
@@ -265,16 +241,11 @@ def check_catalog(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-06", core.STATUS_PASS, summary)
 
 
-_INSTALLED_SCRIPTS: Tuple[str, ...] = (
-    f"{DIR_SCRIPTS}/ps1/aecb.ps1",
-    f"{DIR_SCRIPTS}/ps1/lint-markdown.ps1",
-    f"{DIR_SCRIPTS}/sh/aecb.sh",
-    f"{DIR_SCRIPTS}/sh/lint-markdown.sh",
-)
+_INSTALLED_SCRIPTS: Tuple[str, ...] = ()
 
 
 def _expected_scripts_and_templates(repo_root: Path) -> Dict[str, Path]:
-    """Scripts y plantillas del lifecycle que aecb-sync instala en el plugin."""
+    """Scripts y plantillas del lifecycle que aecb_sync.py instala en el plugin."""
     expected: Dict[str, Path] = {}
     for rel in _INSTALLED_SCRIPTS:
         src = repo_root / rel
@@ -412,7 +383,7 @@ def check_hook_targets(ctx: AgyContext) -> core.CheckResult:
 
 
 def check_interpreters(ctx: AgyContext) -> core.CheckResult:
-    py_ok, py_msg = core.required_interpreter(("python", "python3"), MIN_PYTHON, "Python")
+    py_ok, py_msg = core.required_interpreter(PYTHON_BINS, MIN_PYTHON, "Python")
     pwsh_ok, pwsh_msg = core.required_interpreter(("pwsh",), MIN_PWSH, "PowerShell")
     lint = core.which("markdownlint")
     notes = [py_msg, pwsh_msg, f"markdownlint {'disponible' if lint else 'no instalado (opcional)'}"]
@@ -431,7 +402,7 @@ def _safety_script(ctx: AgyContext) -> Optional[Path]:
 
 
 def check_hook_smoke(ctx: AgyContext) -> core.CheckResult:
-    python = core.which("python") or core.which("python3")
+    python = core.which(BIN_PYTHON) or core.which(BIN_PYTHON3)
     script = _safety_script(ctx)
     if not python or script is None:
         return core.result("DOC-11", core.STATUS_SKIP, "Sin Python o sin hook_safety.py accesible para la prueba.")

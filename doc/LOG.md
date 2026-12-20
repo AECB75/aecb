@@ -23,7 +23,7 @@
 
 ## 2026-12-14: `REVIEW.md` por Módulo, Clasificador de Riesgo de PR y Bucle Incident -> Eval (#247)
 
-1. **Contrato `REVIEW.md` por módulo (`CA-01`)**: creada la plantilla genérica [`aecb-cc/project-template/REVIEW.md`](../aecb-cc/project-template/REVIEW.md) con secciones `Bloqueantes`, `Nits ignorables` (tope `5`) y `Evidencia exigida`, copia no destructiva en [`install.ps1`](../install.ps1) / [`install.sh`](../install.sh), y validación en [`doc_templates.py`](../scripts/py/doc_templates.py) y [`workspace_audit.py`](../scripts/py/workspace_audit.py).
+1. **Contrato `REVIEW.md` por módulo (`CA-01`)**: creada la plantilla genérica [`aecb-cc/project-template/REVIEW.md`](../aecb-cc/project-template/REVIEW.md) con secciones `Bloqueantes`, `Nits ignorables` (tope `5`) y `Evidencia exigida`, copia no destructiva en `install.ps1` / `install.sh`, y validación en [`doc_templates.py`](../scripts/py/doc_templates.py) y [`workspace_audit.py`](../scripts/py/workspace_audit.py).
 2. **Clasificador determinista de riesgo de PR (`CA-02`)**: [`complete_task_pr.py`](../scripts/py/complete_task_pr.py) clasifica el diff en `bajo|medio|alto` según rutas sensibles (`seguridad`, `auth`, `migraciones`, `infra`, `hooks/`), localiza los `REVIEW.md` aplicables por módulo e inserta `## Riesgo de revisión` en el cuerpo de la PR y en `--review-only`.
 3. **Bucle `Incident -> Eval` (`CA-03`)**: [`generate_postmortem.py`](../scripts/py/generate_postmortem.py) (`--register-eval`) y [`audit_eval.py`](../scripts/py/audit_eval.py) (`--register-incident`, `--register-postmortem`, `--register-revert`, `--regressions-only`) registran y validan incidentes y *reverts* en [`.governance/eval-bank.json`](../.governance/eval-bank.json) a coste `0 $`. Espejo `aecb-cc/` actualizado con [`sync_harness.py`](../scripts/py/sync_harness.py) y capacidades declaradas en [`harnesses.json`](../harnesses.json). Rollback (<2 min): `git revert` del PR.
 
@@ -345,7 +345,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 1. **Consolidación Final de `scripts/{py,ps1,sh}/tests/` y Purga de Raíz**:
    - Eliminados los directorios proxy heredados `scripts/bin/` y `scripts/aecb/`, junto con los scripts `scripts/*.js` y `scripts/lib/` del antiguo instalador Node.js.
    - Purgados en raíz `manifests/`, `schemas/`, `templates/` (reubicando la plantilla opcional Gemini MCP en [`skills/gemini-deep-ops/templates/gemini-mcp/`](../skills/gemini-deep-ops/templates/gemini-mcp/README.md)), `.gemini/GEMINI.md`, `plugin.json`, `VERSION`, `package-lock.json` y `.vscode/aecb.code-workspace`.
-   - Trasladados `aecb-sync.ps1` y `aecb-sync.sh` a [`scripts/ps1/aecb-sync.ps1`](../scripts/ps1/aecb-sync.ps1) y [`scripts/sh/aecb-sync.sh`](../scripts/sh/aecb-sync.sh), manteniendo en raíz [`install.ps1`](../install.ps1) e [`install.sh`](../install.sh).
+   - Trasladados `aecb-sync.ps1` y `aecb-sync.sh` a `scripts/ps1/aecb-sync.ps1` y `scripts/sh/aecb-sync.sh`, manteniendo en raíz `install.ps1` e `install.sh`.
 2. **Compactación de `rules/AGENTS.md` (< 12 KB), `AGENTS.md` Raíz y Retiro de Copia Duplicada `aecb`**:
    - Fusionada `rules/pr-automerge-lifecycle.md` dentro de [`rules/AGENTS.md`](../rules/AGENTS.md) y compactado el archivo único a `< 12 KB` (~7.8 KB / ~2.050 tokens) delegando tutoriales a skills *lazy-loaded*.
    - Reducido [`AGENTS.md`](../AGENTS.md) de raíz a 14 líneas (~1 KB) preservando el marcador de Prompt Caching y retirada la copia duplicada `~/.gemini/config/plugins/antigravity` dejando únicamente `~/.gemini/config/plugins/antigravity`.

@@ -3,10 +3,10 @@
 Detección determinista del stack de un repositorio (stack_detect.py, #173).
 
 Mira solo nombres de fichero, sin leer su contenido ni escribir nada, y devuelve los
-perfiles de ``scripts/sh/aecb-sync.sh`` que encajan (``pom.xml`` → ``java-spring``,
+perfiles de ``scripts/py/stack_profiles.py`` que encajan (``pom.xml`` → ``java-spring``,
 ``go.mod`` → ``go``...). Lo usan:
 
-- ``repo_profiles.py install --auto`` (``aecb-sync --repo <ruta> --auto``): instala los
+- ``repo_profiles.py install --auto`` (``aecb_sync.py --repo <ruta> --auto``): instala los
   perfiles detectados si el repo no declara ``.governance/aecb-profiles.json``.
 - Los hooks ``SessionStart`` de los dos harnesses: si hay stack sin perfiles declarados ni
   instalados, avisan con una línea. Nunca instalan nada por su cuenta.
@@ -38,7 +38,7 @@ FORMAT_CLAUDE = "claude"
 FORMAT_AGY = "agy"
 IGNORED_DIRS = frozenset({"node_modules", "vendor", "target", "build", "dist", "venv", "__pycache__", "packs"})
 
-# Orden estable: el mismo que los perfiles de aecb-sync.sh.
+# Orden estable: el mismo que los perfiles de stack_profiles.py.
 MARKERS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("network-infra", ("Dockerfile", "Containerfile", "docker-compose.y*ml", "compose.y*ml", "Chart.yaml",
                        "kustomization.y*ml", "*.tf")),
@@ -104,7 +104,7 @@ def session_hint(repo: Path) -> str:
     if not found or set(found) == set(installed(repo)):
         return ""
     return (f"[aecb] Stack detectado sin perfiles declarados: {', '.join(found)}. Para sus skills y agentes: "
-            f"`aecb-sync --repo <ruta> --auto` (o `-Repo <ruta> -Auto`), o decláralos en `{PROFILES_FILE}`.")
+            f"`python3 scripts/py/aecb_sync.py --repo <ruta> --auto`, o decláralos en `{PROFILES_FILE}`.")
 
 
 def _hook_repo(payload: Dict[str, Any]) -> Path:

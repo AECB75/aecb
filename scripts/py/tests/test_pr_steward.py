@@ -369,12 +369,11 @@ def test_ca04_cli_json_inspect_and_launchers(tmp_path: Path, capsys) -> None:
     rc_help = ps.main(["--help"]) if False else 0  # sanity covered via launchers
     assert rc_help == 0
 
-    if shutil.which("pwsh"):
-        res_ps = subprocess.run(
-            ["pwsh", "-NoProfile", "-File", str(_REPO_ROOT / "scripts/ps1/aecb.ps1"), "pr-steward", "--help"],
-            capture_output=True, text=True, cwd=_REPO_ROOT, check=False,
-        )
-        assert res_ps.returncode == 0, res_ps.stderr
+    res_py = subprocess.run(
+        [sys.executable, str(_REPO_ROOT / "scripts/py/aecb.py"), "pr-steward", "--help"],
+        capture_output=True, text=True, cwd=_REPO_ROOT, check=False,
+    )
+    assert res_py.returncode == 0, res_py.stderr
 
     assert (_REPO_ROOT / "aecb-cc" / "scripts" / "py" / "pr_steward.py").is_file()
     assert (_REPO_ROOT / "aecb-cc" / "scripts" / "py" / "pr_steward_ops.py").is_file()

@@ -226,10 +226,8 @@ def test_complete_task_pr_runners_errors_and_worktree_merge(tmp_path, capsys):
 
 
 def test_launchers_are_thin_and_generic():
-    for rel in ("scripts/ps1/aecb.ps1", "scripts/sh/aecb.sh"):
-        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-        assert "complete_task_pr" not in text and "gh pr" not in text and len(text.splitlines()) < 60
-    assert b"\r\n" not in (REPO_ROOT / "scripts/sh/aecb.sh").read_bytes()
+    text = (REPO_ROOT / "scripts/py/aecb.py").read_text(encoding="utf-8")
+    assert "complete_task_pr" not in text and "gh pr" not in text and len(text.splitlines()) < 100
 
 
 def test_engine_is_mirrored_in_aecb_claude():
@@ -307,15 +305,12 @@ def test_complete_task_pr_steward_never_merges_when_checks_fail(tmp_path, monkey
     assert not run.ran("gh", "pr", "merge")
 
 
-def test_sh_wrapper_review_only_runs_engine():
-    bash = doctor_core.posix_shell("bash")
-    if bash is None:
-        pytest.skip("necesita bash POSIX (en Windows, Git Bash)")
+def test_py_launcher_review_only_runs_engine():
     branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip()
-    sh_launcher = (REPO_ROOT / "scripts/sh/aecb.sh").as_posix()
-    res = subprocess.run([bash, sh_launcher, "complete-task-pr", "--review-only", "--title", TITLE],
-                         capture_output=True, text=True, cwd=REPO_ROOT)
-    assert res.returncode != 127, f"bash/python falló con 127: {res.stderr}"
+    py_launcher = REPO_ROOT / "scripts/py/aecb.py"
+    res = subprocess.run([sys.executable, str(py_launcher), "complete-task-pr", "--review-only", "--title", TITLE],
+                         capture_output=True, text=True, cwd=REPO_ROOT, check=False)
+    assert res.returncode != 127, f"python falló con 127: {res.stderr}"
     if ctp.validate_branch_name(branch)[0]:
         assert res.returncode == 0 and "AVISO DE" in res.stdout
     else:
@@ -323,25 +318,12 @@ def test_sh_wrapper_review_only_runs_engine():
         assert res.returncode != 0 and ("Gobernanza" in combined or "desacoplado" in combined)
 
 
-def test_launchers_resolve_doctor_claude_and_python_order():
-    ps1_text = (REPO_ROOT / "scripts/ps1/aecb.ps1").read_text(encoding="utf-8")
-    sh_text = (REPO_ROOT / "scripts/sh/aecb.sh").read_text(encoding="utf-8")
-    assert "aecb-cc/scripts/py/" in ps1_text and "claude/scripts/py/" not in ps1_text
-    assert "aecb-cc/scripts/py/" in sh_text and "claude/scripts/py/" not in sh_text
-    assert ps1_text.index("Get-Command python ") < ps1_text.index("Get-Command python3 ")
-    assert sh_text.index("command -v python ") < sh_text.index("command -v python3")
-
-    if shutil.which("pwsh"):
-        res_ps = subprocess.run(
-            ["pwsh", "-NoProfile", "-File", str(REPO_ROOT / "scripts/ps1/aecb.ps1"), "doctor-claude", "--help"],
-            capture_output=True, text=True, cwd=REPO_ROOT, check=False,
-        )
-        assert res_ps.returncode == 0, f"aecb.ps1 doctor-claude falló: {res_ps.stderr}"
-
-    bash = doctor_core.posix_shell("bash")
-    if bash:
-        res_sh = subprocess.run(
-            [bash, (REPO_ROOT / "scripts/sh/aecb.sh").as_posix(), "doctor-claude", "--help"],
-            capture_output=True, text=True, cwd=REPO_ROOT, check=False,
-        )
-        assert res_sh.returncode == 0, f"aecb.sh doctor-claude falló: {res_sh.stderr}"
+def test_launcher_resolves_doctor_claude():
+    py_launcher = REPO_ROOT / "scripts/py/aecb.py"
+    py_text = py_launcher.read_text(encoding="utf-8")
+    assert '"aecb-cc" / "scripts" / "py"' in py_text and "claude/scripts/py/" not in py_text
+    res = subprocess.run(
+        [sys.executable, str(py_launcher), "doctor-claude", "--help"],
+        capture_output=True, text=True, cwd=REPO_ROOT, check=False,
+    )
+    assert res.returncode == 0, f"aecb.py doctor-claude falló: {res.stderr}"

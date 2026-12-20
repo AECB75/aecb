@@ -14,7 +14,7 @@
   - [`scripts/py/workflow_mode.py`](../../../scripts/py/workflow_mode.py): `resolve()` e `is_auto()` (el proyecto solo puede endurecer a `manual`).
   - [`scripts/py/aecb_config.py`](../../../scripts/py/aecb_config.py): resolución en tres capas (`AECB_*`, `.governance/aecb.json`, `<AECB_ENV_DIR>/aecb/env.json`).
   - [`scripts/py/hook_safety.py`](../../../scripts/py/hook_safety.py), [`scripts/py/file_lock.py`](../../../scripts/py/file_lock.py), [`scripts/py/instinct_manager.py`](../../../scripts/py/instinct_manager.py), [`scripts/py/ci_local.py`](../../../scripts/py/ci_local.py) y [`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py).
-  - [`scripts/ps1/aecb.ps1`](../../../scripts/ps1/aecb.ps1) y [`scripts/sh/aecb.sh`](../../../scripts/sh/aecb.sh): despacho automático `aecb pr-steward` -> `scripts/py/pr_steward.py`.
+  - `scripts/ps1/aecb.ps1` y `scripts/sh/aecb.sh`: despacho automático `aecb pr-steward` -> `scripts/py/pr_steward.py`.
 - **Falta**:
   - Clave `pr_steward` en `aecb_config.py`.
   - Motores `scripts/py/pr_steward_ops.py` y `scripts/py/pr_steward.py` (y su inclusión en `MIRRORED_PY_MODULES` de `sync_harness.py`).

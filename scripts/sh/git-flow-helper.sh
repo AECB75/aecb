@@ -129,7 +129,8 @@ elif [ "$ACTION" = "status" ]; then
     git status
 else
     # Redirigir a complete-task si aplica
-    if [ -f "$SCRIPT_DIR/aecb.sh" ]; then
-        exec "$SCRIPT_DIR/aecb.sh" complete-task-pr "$@"
+    if [ -f "$SCRIPT_DIR/../py/aecb.py" ]; then
+        PY="$(command -v python3 || command -v python)"
+        exec "$PY" "$SCRIPT_DIR/../py/aecb.py" complete-task-pr "$@"
     fi
 fi
