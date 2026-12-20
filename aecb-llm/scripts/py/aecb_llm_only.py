@@ -44,6 +44,7 @@ BACKEND_LITERT = "litert"
 VALID_BACKENDS: Tuple[str, ...] = (BACKEND_OPENAI, BACKEND_LITERT)
 LLM_CALLS_REL = Path(".agents") / "llm-calls"
 DELEGATE_SCRIPT_KEY = "llm.delegate_script"
+DELEGATE_CMD = "gemma-delegate"
 BENCH_DIR_ENV = "AECB_BENCH_DIR"
 ENCODING = "utf-8"
 ONLY_BANNER = f"{TAG} MODO SOLO ENDPOINT: no hay modelo en la nube de Anthropic ni de Google en esta sesión."
@@ -105,11 +106,16 @@ def redact_text(text: str) -> Tuple[str, int]:
 
 
 def resolve_delegate_script(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> str:
-    """Resuelve el script delegado: ``llm.delegate_script`` > ``$AECB_BENCH_DIR/gemma4/gemma_delegate.py`` > ``""``."""
+    """Resuelve el delegador: ``llm.delegate_script`` > ``gemma-delegate`` en ``PATH`` > ``$AECB_BENCH_DIR/gemma4/gemma_delegate.py`` > ``""``."""
     val = str(aecb_config.get(DELEGATE_SCRIPT_KEY, "", start=start, environ=environ) or "").strip()
     if val:
         return val
     env = environ if environ is not None else os.environ
+    search_path = env.get("PATH") if environ is not None else None
+    if search_path or environ is None:
+        found = shutil.which(DELEGATE_CMD, path=search_path)
+        if found:
+            return found
     bench_dir = str(env.get(BENCH_DIR_ENV) or "").strip()
     if bench_dir:
         return str(Path(bench_dir) / "gemma4" / "gemma_delegate.py")

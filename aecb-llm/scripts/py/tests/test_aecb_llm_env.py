@@ -82,6 +82,18 @@ def test_registry_path_default_file_next_to_env_json(tmp_path: Path) -> None:
     assert env.registry_path(environ) == default
 
 
+def test_env_file_and_registry_path_from_xdg_without_env_dir(tmp_path: Path) -> None:
+    xdg = tmp_path / "xdg"
+    env_path = xdg / "aecb" / "env.json"
+    env_path.parent.mkdir(parents=True)
+    env_path.write_text("{}", encoding="utf-8")
+    reg = xdg / "aecb" / env.REGISTRY_FILE
+    reg.write_text("{}", encoding="utf-8")
+    environ = {"XDG_CONFIG_HOME": str(xdg)}
+    assert env.env_file(environ) == env_path
+    assert env.registry_path(environ) == reg
+
+
 def test_git_common_dir_plain_repo(tmp_path: Path) -> None:
     (tmp_path / ".git").mkdir()
     nested = tmp_path / "a" / "b"

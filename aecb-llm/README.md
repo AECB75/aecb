@@ -14,7 +14,7 @@ python3 ../install.py aecb-llm
 /plugin install aecb-llm --marketplace ACB75/aecb
 ```
 
-Configuración en `<AECB_ENV_DIR>/aecb/env.json` mediante `aecb_llm.py setup --url <url /v1> --tool <modelo>`.
+Configuración en `~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json` (override opcional `AECB_ENV_DIR`) mediante `aecb_llm.py setup --url <url /v1> --tool <modelo>`.
 
 ## Patrón Advisor
 

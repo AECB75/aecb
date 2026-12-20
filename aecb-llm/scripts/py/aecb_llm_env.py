@@ -3,10 +3,12 @@
 Capa de entorno y directorio de estado de llm (aecb_llm_env.py, RF-17).
 
 El plugin no depende de los módulos de los plugins de harness: lee aquí solo lo
-que necesita de ``<AECB_ENV_DIR>/aecb/env.json`` (repo privado, sin secretos).
+que necesita de ``aecb/env.json`` en el directorio estándar del SO
+(``~/.config/aecb/`` o ``%APPDATA%\\aecb\\``; override opcional ``AECB_ENV_DIR``).
 
 - ``registry_path``: el proxy MCP opcional se activa solo si la capa de entorno
-  declara ``mcp_proxy.registry`` o existe ``<AECB_ENV_DIR>/aecb/mcp-registry.json``.
+  declara ``mcp_proxy.registry`` o existe ``mcp-registry.json`` junto a ``env.json``
+  (en el directorio estándar del SO o bajo ``AECB_ENV_DIR``).
   La capa de proyecto (``.governance/aecb.json``) nunca lo activa.
 - ``state_dir``: ``.git/aecb-llm/`` del repo (común a los worktrees). Fuera de
   git usa una carpeta temporal: nunca escribe en el proyecto.
@@ -55,7 +57,7 @@ def _resolve_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
 
 
 def env_file(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
-    """Ruta de ``env.json`` según ``AECB_ENV_DIR``, o ``None`` si la variable no está."""
+    """Ruta de ``env.json`` (directorio estándar del SO o override ``AECB_ENV_DIR``), o ``None``."""
     raw = _resolve_env_dir(environ)
     return Path(raw).expanduser() / ENV_FILE if raw else None
 

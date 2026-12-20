@@ -332,9 +332,16 @@ def _cmd_register(args: argparse.Namespace, _settings: core.Settings) -> int:
 
 
 def _cmd_setup(args: argparse.Namespace, _settings: core.Settings) -> int:
-    env_path = Path(args.env_dir).expanduser() / aecb_config.ENV_FILE if args.env_dir else aecb_config.env_file()
+    env_path = (
+        Path(args.env_dir).expanduser() / aecb_config.ENV_FILE
+        if args.env_dir
+        else aecb_config.env_file() or aecb_config.default_env_file()
+    )
     if env_path is None:
-        raise core.LLMError(f"Falta {aecb_config.ENV_DIR_VAR}: define la carpeta privada de la máquina o pasa --env-dir.")
+        raise core.LLMError(
+            f"No se pudo determinar la ruta de {aecb_config.ENV_FILE.as_posix()}: "
+            "define HOME/XDG_CONFIG_HOME/APPDATA o pasa --env-dir."
+        )
     changed = write_env_settings(env_path, {k: getattr(args, k) for k in SETUP_KEYS})
     print(f"{TAG} {'actualizado' if changed else 'sin cambios'}: {env_path}")
     settings = core.load_settings(environ={**os.environ, aecb_config.ENV_DIR_VAR: str(env_path.parent.parent)})
@@ -370,8 +377,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     reg = sub.add_parser("register-agy")
     reg.add_argument("--config", type=Path, default=None)
     reg.add_argument("--python", default=sys.executable or "python")
-    setup = sub.add_parser("setup", help="Guarda endpoint y modelos en env.json y registra Antigravity.")
-    setup.add_argument("--env-dir", default="")
+    setup = sub.add_parser("setup", help="Guarda endpoint y modelos en env.json estándar (o --env-dir) y registra Antigravity.")
+    setup.add_argument("--env-dir", default="", help="Override opcional de la carpeta base para aecb/env.json.")
     for key in SETUP_KEYS:
         setup.add_argument(f"--{key.replace('_', '-')}", dest=key, default="")
     setup.add_argument("--no-agy", action="store_true")

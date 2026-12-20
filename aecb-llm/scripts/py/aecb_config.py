@@ -10,10 +10,12 @@ clave):
 2. Capa de proyecto: ``.governance/aecb.json`` en el repo consumidor (se busca
    desde el directorio actual hacia arriba). Lo propio del proyecto: lista de
    proyectos de commit, SDK compartido, puertas de calidad, sufijo de ingress.
-3. Capa de entorno: ``<AECB_ENV_DIR>/aecb/env.json``, en un repo privado de la
-   máquina fuera de cualquier proyecto. Hosts, IPs, dominios, rutas y modelos
-   locales. Sin secretos: los tokens se quedan en variables de entorno y el
-   fichero solo guarda el nombre de la variable.
+3. Capa de entorno: ``aecb/env.json`` en el directorio estándar del SO
+   (``$XDG_CONFIG_HOME/aecb/env.json`` o ``~/.config/aecb/env.json`` en POSIX,
+   ``%APPDATA%\\aecb\\env.json`` en Windows), con ``AECB_ENV_DIR`` como override
+   opcional. Hosts, IPs, dominios, rutas y modelos locales. Sin secretos: los
+   tokens se quedan en variables de entorno y el fichero solo guarda el nombre
+   de la variable.
    Las claves de ``ENV_ONLY_KEYS`` (URL del modelo local, sink de sesiones,
    redacción) no se aceptan en la capa de proyecto: el repo consumidor puede
    no ser de confianza y no debe poder redirigir datos ni relajar controles.
@@ -31,8 +33,8 @@ Uso desde PowerShell o bash::
     python aecb_config.py show
     python aecb_config.py check
 
-Python 3 stdlib pura. Se espeja en claude/scripts/py/ mediante
-sync_harness.py; se edita aquí, nunca en el espejo.
+Python 3 stdlib pura. Se espeja en aecb-cc/scripts/py/ y aecb-llm/scripts/py/
+mediante sync_harness.py; se edita aquí, nunca en el espejo.
 """
 
 from __future__ import annotations
@@ -49,6 +51,11 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 ENCODING = "utf-8"
 ENV_DIR_VAR = "AECB_ENV_DIR"
 ENV_PREFIX = "AECB_"
+XDG_CONFIG_VAR = "XDG_CONFIG_HOME"
+APPDATA_VAR = "APPDATA"
+HOME_VAR = "HOME"
+USERPROFILE_VAR = "USERPROFILE"
+DEFAULT_POSIX_SUBDIR = ".config"
 PROJECT_FILE = Path(".governance") / "aecb.json"
 ENV_FILE = Path("aecb") / "env.json"
 
@@ -242,21 +249,71 @@ def _user_env_dir() -> str:
         return ""
 
 
+def _first_env_path(env: Mapping[str, str], keys: Sequence[str], suffix: str = "") -> Optional[Path]:
+    for key in keys:
+        raw = (env.get(key) or "").strip()
+        if raw:
+            base = Path(raw).expanduser()
+            return base / suffix if suffix else base
+    return None
+
+
+def default_env_dir(
+    environ: Optional[Mapping[str, str]] = None,
+    *,
+    platform: Optional[str] = None,
+) -> Optional[Path]:
+    """Directorio base estándar del SO (``XDG_CONFIG_HOME``/``~/.config`` o ``%APPDATA%``)."""
+    env = os.environ if environ is None else environ
+    plat = sys.platform if platform is None else platform
+    direct_keys = (APPDATA_VAR, XDG_CONFIG_VAR) if plat == "win32" else (XDG_CONFIG_VAR,)
+    home_keys = (USERPROFILE_VAR, HOME_VAR) if plat == "win32" else (HOME_VAR,)
+    found = _first_env_path(env, direct_keys) or _first_env_path(env, home_keys, DEFAULT_POSIX_SUBDIR)
+    if found is not None or environ is not None:
+        return found
+    try:
+        return Path.home() / DEFAULT_POSIX_SUBDIR
+    except RuntimeError:
+        return None
+
+
+def default_env_file(
+    environ: Optional[Mapping[str, str]] = None,
+    *,
+    platform: Optional[str] = None,
+) -> Optional[Path]:
+    """Ruta estándar de ``aecb/env.json`` en el SO, o ``None`` si no se puede determinar."""
+    base = default_env_dir(environ, platform=platform)
+    return base / ENV_FILE if base is not None else None
+
+
+def _default_env_hint(platform: Optional[str] = None) -> str:
+    plat = sys.platform if platform is None else platform
+    return r"%APPDATA%\aecb\env.json" if plat == "win32" else "~/.config/aecb/env.json"
+
+
+def _default_existing_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
+    if environ is None and "PYTEST_CURRENT_TEST" in os.environ:
+        return ""
+    base = default_env_dir(environ)
+    return str(base) if base is not None and (base / ENV_FILE).is_file() else ""
+
+
 def _resolve_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
-    """Resuelve AECB_ENV_DIR: entorno del proceso, o HKCU si falta o apunta a un directorio inexistente."""
+    """Resuelve capa de entorno: AECB_ENV_DIR, HKCU (Windows) o directorio estándar si existe env.json."""
     env = os.environ if environ is None else environ
     raw = (env.get(ENV_DIR_VAR) or "").strip()
     if environ is None and (not raw or not Path(raw).expanduser().is_dir()):
         user_dir = _user_env_dir()
         if user_dir and Path(user_dir).expanduser().is_dir():
             return user_dir
-        if not raw:
+        if not raw and user_dir:
             return user_dir
-    return raw
+    return raw or _default_existing_env_dir(environ)
 
 
 def env_file(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
-    """Ruta de env.json según AECB_ENV_DIR, o None si la variable no está."""
+    """Ruta de env.json (AECB_ENV_DIR, HKCU o directorio estándar del SO si existe), o None."""
     raw = _resolve_env_dir(environ)
     if not raw:
         return None
@@ -332,7 +389,7 @@ def _layer_problems(layer: Layer, known: frozenset) -> List[str]:
     if layer.ignored:
         problems.append(
             f"{layer.path} declara claves que solo se aceptan del entorno y se ignoran: {', '.join(layer.ignored)}. "
-            f"Muévelas a <{ENV_DIR_VAR}>/{ENV_FILE.as_posix()} o a variables {ENV_PREFIX}*."
+            f"Muévelas a {_default_env_hint()} (o <{ENV_DIR_VAR}>/{ENV_FILE.as_posix()}) o a variables {ENV_PREFIX}*."
         )
     unknown = _unknown_keys(layer, known)
     if unknown:
@@ -340,15 +397,25 @@ def _layer_problems(layer: Layer, known: frozenset) -> List[str]:
     return problems
 
 
-def _env_problems(cfg: Config) -> List[str]:
-    env_dir = cfg.environ.get(ENV_DIR_VAR, "").strip()
-    if not env_dir:
-        return []
-    root = Path(env_dir).expanduser()
-    if not root.is_dir():
-        return [f"{ENV_DIR_VAR} apunta a {root}, que no existe."]
+def _env_root_problem(cfg: Config, explicit_dir: str) -> Tuple[Optional[Path], Optional[str]]:
+    if explicit_dir:
+        root = Path(explicit_dir).expanduser()
+        if not root.is_dir():
+            return None, f"{ENV_DIR_VAR} apunta a {root}, que no existe."
+        if cfg.env.path is None or not cfg.env.path.is_file():
+            return None, f"Falta {cfg.env.path} (capa de entorno)."
+        return root, None
     if cfg.env.path is None or not cfg.env.path.is_file():
-        return [f"Falta {cfg.env.path} (capa de entorno)."]
+        return None, None
+    return cfg.env.path.parent.parent, None
+
+
+def _env_problems(cfg: Config) -> List[str]:
+    root, problem = _env_root_problem(cfg, cfg.environ.get(ENV_DIR_VAR, "").strip())
+    if problem:
+        return [problem]
+    if root is None:
+        return []
     problems = _layer_problems(cfg.env, ENV_KEYS)
     secrets = secret_like_values(cfg.env.data)
     if secrets:
@@ -374,7 +441,7 @@ def _mode_problems(cfg: Config) -> List[str]:
     found, value = _dig(cfg.project.data, "workflow.mode")
     if found and str(value).strip().lower() == "auto":
         return [f"{cfg.project.path}: workflow.mode=auto se ignora en la capa de proyecto (solo puede endurecer a manual). "
-                f"Actívalo en <{ENV_DIR_VAR}>/{ENV_FILE.as_posix()} o con {ENV_PREFIX}WORKFLOW_MODE."]
+                f"Actívalo en {_default_env_hint()} (o <{ENV_DIR_VAR}>/{ENV_FILE.as_posix()}) o con {ENV_PREFIX}WORKFLOW_MODE."]
     return []
 
 
@@ -383,16 +450,17 @@ def doctor_findings(start: Optional[Path] = None, environ: Optional[Mapping[str,
     cfg = load(start, environ)
     problems = (_layer_problems(cfg.project, PROJECT_KEYS) + _mode_problems(cfg) + _env_problems(cfg)
                 + _actions_problems(cfg))
+    env_hint = _default_env_hint()
     evidence = [
         f"Proyecto: {cfg.project.path or 'sin ' + PROJECT_FILE.as_posix()}",
-        f"Entorno: {cfg.env.path or 'sin ' + ENV_DIR_VAR}",
+        f"Entorno: {cfg.env.path or f'sin {env_hint} ni {ENV_DIR_VAR}'}",
     ]
     if problems:
         return STATUS_WARN, problems[0], problems[1:6] + evidence
     if cfg.project.path is None and cfg.env.path is None:
-        return STATUS_SKIP, f"Sin configuración externa ({PROJECT_FILE.as_posix()} ni {ENV_DIR_VAR}); los pasos que la necesitan se omiten.", evidence
+        return STATUS_SKIP, f"Sin configuración externa ({PROJECT_FILE.as_posix()}, {env_hint} ni {ENV_DIR_VAR}); los pasos que la necesitan se omiten.", evidence
     if cfg.env.path is None:
-        return STATUS_PASS, f"Capa de proyecto válida; sin {ENV_DIR_VAR}, los pasos de entorno se omiten.", evidence
+        return STATUS_PASS, f"Capa de proyecto válida; sin {env_hint} ni {ENV_DIR_VAR}, los pasos de entorno se omiten.", evidence
     return STATUS_PASS, "Capas de configuración válidas.", evidence
 
 
@@ -409,7 +477,7 @@ def _cmd_get(args: argparse.Namespace, cfg: Config) -> int:
         if args.default is not None:
             print(args.default)
             return EXIT_OK
-        print(f"[aecb-config] '{args.key}' no está en ninguna capa ({env_var_name(args.key)}, {PROJECT_FILE.as_posix()}, {ENV_DIR_VAR}).", file=sys.stderr)
+        print(f"[aecb-config] '{args.key}' no está en ninguna capa ({env_var_name(args.key)}, {PROJECT_FILE.as_posix()}, {_default_env_hint()} ni {ENV_DIR_VAR}).", file=sys.stderr)
         return EXIT_MISSING
     _print_json(value)
     return EXIT_OK
