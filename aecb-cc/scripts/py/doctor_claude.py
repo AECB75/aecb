@@ -509,11 +509,20 @@ def _project_settings_warnings(project_settings: Path) -> List[str]:
     return warnings
 
 
+_KEY_PLUGIN_REDIRECTS = "pluginRedirects"
+_KEY_PREPEND_PLUGINS = "prependPlugins"
 ADMIN_RECOMMENDED_KEYS: Tuple[str, ...] = (
+    "allowManagedModsOnly",
     "allowManagedHooksOnly",
+    "disableSideloadFlags",
     "disableCommandPluginSources",
-    "pluginRedirects",
+    _KEY_PLUGIN_REDIRECTS,
+    _KEY_PREPEND_PLUGINS,
 )
+_ADMIN_KEY_TYPES: Dict[str, Tuple[type, str]] = {
+    _KEY_PLUGIN_REDIRECTS: (dict, "dict"),
+    _KEY_PREPEND_PLUGINS: (list, "list"),
+}
 _WIN_SANDBOX_RE = re.compile(r"(?:[A-Za-z]:\\|powershell(?:\.exe)?\b)", re.IGNORECASE)
 
 
@@ -550,11 +559,22 @@ def _windows_sandbox_warnings(data: Dict[str, object], label: str, platform: Opt
     return []
 
 
+def _admin_value_warning(label: str, key: str, val: object) -> Optional[str]:
+    expected_type, expected_name = _ADMIN_KEY_TYPES.get(key, (bool, "bool"))
+    if not isinstance(val, expected_type):
+        return f"settings.json ({label}): '{key}' debería ser {expected_name}."
+    if key == _KEY_PLUGIN_REDIRECTS and not all(isinstance(k, str) and isinstance(v, str) for k, v in val.items()):
+        return f"settings.json ({label}): '{key}' debe mapear cadenas a cadenas."
+    if key == _KEY_PREPEND_PLUGINS and not all(isinstance(i, (str, dict)) for i in val):
+        return f"settings.json ({label}): '{key}' debe contener cadenas o diccionarios."
+    return None
+
+
 def _admin_settings_checks(
     project_data: Optional[Dict[str, object]],
     user_data: Optional[Dict[str, object]],
 ) -> Tuple[List[str], List[str]]:
-    """Devuelve (warnings, recommendations) para las claves admin de Claude Code."""
+    """Devuelve (warnings, recommendations) para las 6 claves admin de Claude Code."""
     warnings: List[str] = []
     present: set[str] = set()
     for label, data in (("proyecto", project_data), ("usuario", user_data)):
@@ -564,11 +584,9 @@ def _admin_settings_checks(
             if key not in data:
                 continue
             present.add(key)
-            val = data[key]
-            expected_dict = key == "pluginRedirects"
-            if (expected_dict and not isinstance(val, dict)) or (not expected_dict and not isinstance(val, bool)):
-                expected_name = "dict" if expected_dict else "bool"
-                warnings.append(f"settings.json ({label}): '{key}' debería ser {expected_name}.")
+            warn = _admin_value_warning(label, key, data[key])
+            if warn:
+                warnings.append(warn)
     missing = [k for k in ADMIN_RECOMMENDED_KEYS if k not in present]
     notes: List[str] = []
     if missing and (project_data is not None or user_data is not None):
@@ -698,9 +716,9 @@ def check_security_policy(ctx) -> core.CheckResult:
     if not warnings and not infos:
         return base
     extras = (*warnings, *infos)
-    if warnings and base.status == core.STATUS_PASS:
+    if warnings and base.status in (core.STATUS_PASS, core.STATUS_SKIP):
         return core.result("DOC-18", core.STATUS_WARN, warnings[0], *warnings[1:], *infos)
-    return core.result(base.id, base.status, base.summary, *base.details, *extras, fix=base.fix)
+    return core.result(base.check_id, base.status, base.message, *base.evidence, *extras, fix=base.fix)
 
 
 def check_security_md(ctx) -> core.CheckResult:

@@ -137,6 +137,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "agy_sdk_hooks.py",
     "agent_runner.py",
     "skill_router.py",
+    "next_steps.py",
 )
 
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.

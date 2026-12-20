@@ -19,10 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb-cc]: Gobernanza admin de plugins/mods (allowManagedModsOnly, allowManagedHooksOnly, disableCommandPluginSources, pluginRedirects) y utilidades CLI Python** (`P2 (Medio / M)`)
-  <!-- aecb-task: id=feat-iss-07-ampliaci-n-aecb-mods-next-steps-diff-store-y-gob issue=253 -->
-  - Issue: [#253](https://github.com/AECB75/aecb/issues/253)
-  - Etiquetas: `type:feat`, `harness:claude`, `area:infra`, `security`, `priority:2`
 - [ ] **[feat]-[aecb,claude]: Hooks avanzados — SessionStart compact, ConfigChange, CwdChanged/$CLAUDE_ENV_FILE y TeammateIdle/TaskCompleted** (`P2 (Medio / M)`)
   <!-- aecb-task: id=feat-iss-08-hooks-avanzados-sessionstart-compact-configchang issue=254 -->
   - Issue: [#254](https://github.com/AECB75/aecb/issues/254)

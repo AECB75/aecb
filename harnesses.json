@@ -127,7 +127,8 @@
       "skill_overrides": "skillOverrides (ship-local: off, steward: off) es exclusivo de .claude/settings.json en Claude Code; Antigravity delega en pr-steward y hook_mode_guard.py.",
       "quarantine_reader": "Subagente compartido agents/quarantine-reader.md en núcleo genérico (distribuido por aecb-sync) y secdev-quarantine-reader en aecb-secdev.",
       "atomic_bookmarks": "Motor compartido en scripts/py/bookmarks.py (invocado vía CLI aecb, drift_gc.py y backlog.py).",
-      "programmatic_sdk_runner": "Adaptador opcional (soft-dependency) en scripts/py/agy_sdk_adapter.py y puente de los 10 hooks in-process en scripts/py/agy_sdk_hooks.py (google-antigravity)."
+      "programmatic_sdk_runner": "Adaptador opcional (soft-dependency) en scripts/py/agy_sdk_adapter.py y puente de los 10 hooks in-process en scripts/py/agy_sdk_hooks.py (google-antigravity).",
+      "admin_plugin_governance": "Las 6 claves admin de settings.json (allowManagedModsOnly, allowManagedHooksOnly, disableSideloadFlags, disableCommandPluginSources, pluginRedirects, prependPlugins) son específicas de Claude Code; la auditoría Python reside en scripts/py/mods_check.py (DOC-18) y aecb-cc/scripts/py/doctor_claude.py (DOC-13/DOC-18)."
     },
     "claude": {
       "programmatic_sdk_runner": "google-antigravity SDK (localharness) es específico del runtime Antigravity; aecb-cc usa hooks declarativos en aecb-cc/hooks/hooks.json y runners CLI stdlib."

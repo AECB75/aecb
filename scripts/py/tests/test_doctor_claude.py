@@ -384,3 +384,57 @@ def test_doc13_dec2026_config_sandbox_and_admin_checks(tmp_path: Path, repo: Pat
 
     # En Windows no debe advertir sobre rutas sandbox de Windows
     assert doc._windows_sandbox_warnings({"sandbox": {"allowedDir": "C:\\work"}}, "s", platform="win32") == []
+
+
+def test_doc13_and_doc18_cover_six_admin_keys(tmp_path: Path, repo: Path, claude_home: Path):
+    expected = (
+        "allowManagedModsOnly",
+        "allowManagedHooksOnly",
+        "disableSideloadFlags",
+        "disableCommandPluginSources",
+        "pluginRedirects",
+        "prependPlugins",
+    )
+    assert doc.ADMIN_RECOMMENDED_KEYS == expected
+    assert len((_ECC / "scripts" / "py" / "doctor_claude.py").read_text(encoding="utf-8").splitlines()) <= 800
+
+    project = tmp_path / "proj-admin6"
+    _write(
+        project / ".claude" / "settings.json",
+        json.dumps({
+            "permissions": {"deny": ["Read(./.env)", "Read(./secrets/**)"]},
+            "allowManagedModsOnly": True,
+            "allowManagedHooksOnly": True,
+            "disableSideloadFlags": True,
+            "disableCommandPluginSources": True,
+            "pluginRedirects": {"a@m": "b@m"},
+            "prependPlugins": ["org/sec"],
+        }),
+    )
+    warns, notes = doc._settings_warnings(project / ".claude" / "settings.json", claude_home / "settings.json")
+    assert warns == [] and notes == []
+
+    _write(
+        project / ".claude" / "settings.json",
+        json.dumps({
+            "permissions": {"deny": ["Read(./.env)", "Read(./secrets/**)"]},
+            "allowManagedModsOnly": "bad",
+            "disableSideloadFlags": 42,
+            "pluginRedirects": {"a@m": 1},
+            "prependPlugins": [99],
+        }),
+    )
+    bad_warns, bad_notes = doc._settings_warnings(project / ".claude" / "settings.json", claude_home / "settings.json")
+    joined = " ".join(bad_warns)
+    for key in ("allowManagedModsOnly", "disableSideloadFlags", "pluginRedirects", "prependPlugins"):
+        assert key in joined
+    assert any("allowManagedHooksOnly" in n and "disableCommandPluginSources" in n for n in bad_notes)
+
+    (claude_home / "settings.json").write_text(json.dumps({"disableSideloadFlags": "bad"}), encoding="utf-8")
+    res18 = _run(_ctx(tmp_path, claude_home, _REPO_ROOT, project), "DOC-18")
+    assert res18.status == core.STATUS_WARN
+    assert "disableSideloadFlags" in " ".join((res18.message, *res18.evidence))
+
+    harnesses = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
+    assert "admin_plugin_governance" in harnesses["asymmetries"]["agy"]
+

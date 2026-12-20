@@ -111,3 +111,73 @@ def test_sync_harness_drops_retired_mods_from_marketplace():
     assert "./packs/python" in sources
     assert "./packs/mods" not in sources
     assert "./packs/old" not in sources
+
+
+def test_admin_policy_schema_has_six_keys():
+    expected = (
+        "allowManagedModsOnly",
+        "allowManagedHooksOnly",
+        "disableSideloadFlags",
+        "disableCommandPluginSources",
+        "pluginRedirects",
+        "prependPlugins",
+    )
+    assert mods_check.ADMIN_POLICY_KEYS == expected
+
+
+def test_validate_admin_settings_types_and_missing(tmp_path: Path, capsys):
+    valid = {
+        "allowManagedModsOnly": True,
+        "allowManagedHooksOnly": True,
+        "disableSideloadFlags": False,
+        "disableCommandPluginSources": True,
+        "pluginRedirects": {"old@m": "new@m"},
+        "prependPlugins": ["org/sec-default", {"name": "audit"}],
+    }
+    warnings, missing = mods_check.validate_admin_settings(valid)
+    assert warnings == [] and missing == []
+
+    bad = {
+        "allowManagedModsOnly": "true",
+        "allowManagedHooksOnly": 1,
+        "disableSideloadFlags": [],
+        "disableCommandPluginSources": {},
+        "pluginRedirects": {"old@m": 123},
+        "prependPlugins": [123],
+    }
+    bad_warnings, bad_missing = mods_check.validate_admin_settings(bad)
+    assert bad_missing == []
+    assert len(bad_warnings) == 6
+    for key in mods_check.ADMIN_POLICY_KEYS:
+        assert any(key in w for w in bad_warnings), key
+
+    settings_file = tmp_path / "settings.json"
+    settings_file.write_text("{}", encoding="utf-8")
+    assert mods_check.main(["--settings", str(settings_file), "--json"]) == 0
+    empty_out = json.loads(capsys.readouterr().out)
+    assert empty_out["status"] == "OK"
+    assert empty_out["warnings"] == []
+    assert set(empty_out["missing_keys"]) == set(mods_check.ADMIN_POLICY_KEYS)
+
+    settings_file.write_text(json.dumps(bad), encoding="utf-8")
+    assert mods_check.main(["--settings", str(settings_file), "--check", "--json"]) == 1
+    bad_out = json.loads(capsys.readouterr().out)
+    assert bad_out["status"] == "FAIL"
+    assert len(bad_out["warnings"]) == 6
+
+    assert mods_check.main(["--settings", str(tmp_path / "missing.json"), "--json"]) == 0
+    skip_out = json.loads(capsys.readouterr().out)
+    assert skip_out["status"] == "SKIP"
+
+
+def test_doctor_mods_notes_checks_project_and_user_settings(tmp_path: Path):
+    user_home = tmp_path / "claude"
+    user_home.mkdir()
+    (user_home / "settings.json").write_text(json.dumps({"prependPlugins": "bad"}), encoding="utf-8")
+    proj_settings = tmp_path / "proj-settings.json"
+    proj_settings.write_text(json.dumps({"disableSideloadFlags": "nope"}), encoding="utf-8")
+    warnings, infos = mods_check.doctor_mods_notes(user_home, project_settings=proj_settings)
+    assert any("prependPlugins" in w for w in warnings)
+    assert any("disableSideloadFlags" in w for w in warnings)
+    assert any("allowManagedHooksOnly" in i for i in infos)
+
