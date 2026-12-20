@@ -3,7 +3,7 @@
   "schema_version": 1,
   "project": "aecb",
   "repo": "AECB75/aecb",
-  "reviewed": "2026-12-13",
+  "reviewed": "2026-12-20",
   "review_days": 90,
   "channel": "pvr",
   "supported": [
@@ -14,7 +14,7 @@
     "in": [
       "Plugins de harness `aecb-cc` (Claude Code) y `aecb-agy` (Antigravity): hooks, reglas, skills, agentes y comandos.",
       "Addons opcionales `aecb-llm` y `aecb-secdev`.",
-      "Scripts de `scripts/` (`ps1`, `sh`, `py`) e instaladores `install.ps1` / `install.sh`.",
+      "Motor 100 % Python 3.12+ en `scripts/py/`, instalador `install.py`, `pyproject.toml` y scripts Python en `skills/*/scripts/`.",
       "Plantillas de gobernanza y de ciclo de vida que se copian a otros repos."
     ],
     "out": [
@@ -28,7 +28,7 @@
       "id": "aecb-cc / aecb-agy",
       "exposure": "No escucha en red: hooks que se ejecutan en la máquina del desarrollador en cada sesión de agente",
       "auth": "No aplica (permisos del usuario local)",
-      "data": "Estado del backlog en `.git/aecb-backlog/state.json` de cada repo; instintos en el directorio de datos del usuario"
+      "data": "Estado del backlog en `.git/aecb-backlog/state.json` (o respaldo SQLite opt-in `state.db`), trazas redactadas en `.agents/` e instintos en el directorio de datos del usuario"
     },
     {
       "id": "aecb-llm",
@@ -45,7 +45,7 @@
     },
     {
       "id": "scripts e instaladores",
-      "exposure": "No escucha en red; descargan dependencias de npm y PyPI al instalar",
+      "exposure": "No escucha en red; Python 3.12+ stdlib pura sin dependencias obligatorias de npm ni PyPI (solo adaptador opcional `google-antigravity`)",
       "auth": "`gh` autenticado del usuario para issues y PR",
       "data": "Ninguno propio",
       "secrets": ["GH_TOKEN", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"]
@@ -60,6 +60,8 @@
     "Prompt injection: las skills leen ficheros, issues y páginas web; la regla Tier 1 los trata como datos, no como instrucciones."
   ],
   "controls": [
-    "`ci_local.py`: pytest, markdownlint, paridad de plugins y espejo de `sync_harness.py`."
+    "`language_purity.py`: pureza 100 % Python 3.12+ sin scripts auxiliares `.ps1`, `.sh`, `.js` ni `.ts`.",
+    "`security_audit.py` (`SEC-HTML-XSS`): escaneo estático anti-XSS en informes `--html` autocontenidos.",
+    "`ci_local.py`: pytest, `markdown_lint.py`, paridad de plugins y espejo de `sync_harness.py`."
   ]
 }

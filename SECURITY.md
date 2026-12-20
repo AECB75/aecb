@@ -1,4 +1,4 @@
-<!-- security-md: v1 · revisado: 2026-12-13 · generado por security_md.py desde .governance/security-surface.json: no editar a mano -->
+<!-- security-md: v1 · revisado: 2026-12-20 · generado por security_md.py desde .governance/security-surface.json: no editar a mano -->
 
 # Política de seguridad de `aecb`
 
@@ -8,7 +8,7 @@ Cubre:
 
 - Plugins de harness `aecb-cc` (Claude Code) y `aecb-agy` (Antigravity): hooks, reglas, skills, agentes y comandos.
 - Addons opcionales `aecb-llm` y `aecb-secdev`.
-- Scripts de `scripts/` (`ps1`, `sh`, `py`) e instaladores `install.ps1` / `install.sh`.
+- Motor 100 % Python 3.12+ en `scripts/py/`, instalador `install.py`, `pyproject.toml` y scripts Python en `skills/*/scripts/`.
 - Plantillas de gobernanza y de ciclo de vida que se copian a otros repos.
 
 No cubre:
@@ -47,10 +47,10 @@ Los plazos son orientativos: el proyecto lo mantiene una sola persona. Cada hall
 
 | Componente | Exposición | Autenticación | Datos |
 | :--- | :--- | :--- | :--- |
-| `aecb-cc / aecb-agy` | No escucha en red: hooks que se ejecutan en la máquina del desarrollador en cada sesión de agente | No aplica (permisos del usuario local) | Estado del backlog en `.git/aecb-backlog/state.json` de cada repo; instintos en el directorio de datos del usuario |
+| `aecb-cc / aecb-agy` | No escucha en red: hooks que se ejecutan en la máquina del desarrollador en cada sesión de agente | No aplica (permisos del usuario local) | Estado del backlog en `.git/aecb-backlog/state.json` (o respaldo SQLite opt-in `state.db`), trazas redactadas en `.agents/` e instintos en el directorio de datos del usuario |
 | `aecb-llm` | Servidor MCP por stdio hacia un endpoint compatible con OpenAI (por defecto Ollama en `127.0.0.1`); proxy MCP opcional apagado por defecto | Token del endpoint si lo exige (variable configurable) | Benchmarks y resultados de delegación en local |
 | `aecb-secdev` | No escucha en red: skills y plantillas de desarrollo seguro | No aplica | Evidencias sanitizadas en el repo que lo usa |
-| `scripts e instaladores` | No escucha en red; descargan dependencias de npm y PyPI al instalar | `gh` autenticado del usuario para issues y PR | Ninguno propio |
+| `scripts e instaladores` | No escucha en red; Python 3.12+ stdlib pura sin dependencias obligatorias de npm ni PyPI (solo adaptador opcional `google-antigravity`) | `gh` autenticado del usuario para issues y PR | Ninguno propio |
 
 ## 6. Secretos
 
@@ -76,4 +76,6 @@ Si un secreto se filtra: rótalo primero, revoca las sesiones o tokens que firma
 - `security_audit.py`, `supply_chain_audit.py` y `sast_adapters.py` (pasos de `ci_local`).
 - `security_governance.py`: política `.governance/aecb-security.json` y `EXCEPTIONS.md` (DOC-18).
 - `security_md.py check`: este fichero existe, coincide con su manifiesto, no filtra datos y está revisado (DOC-21).
-- `ci_local.py`: pytest, markdownlint, paridad de plugins y espejo de `sync_harness.py`.
+- `language_purity.py`: pureza 100 % Python 3.12+ sin scripts auxiliares `.ps1`, `.sh`, `.js` ni `.ts`.
+- `security_audit.py` (`SEC-HTML-XSS`): escaneo estático anti-XSS en informes `--html` autocontenidos.
+- `ci_local.py`: pytest, `markdown_lint.py`, paridad de plugins y espejo de `sync_harness.py`.

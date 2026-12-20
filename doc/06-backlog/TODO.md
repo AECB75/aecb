@@ -11,13 +11,22 @@
 
 ## 1. Backlog Activo
 
-## Épica: Motor 100 % Python, alineación Dic-2026 (Antigravity v2.42 / Claude v2.1.353) e integración opcional Antigravity SDK
+## Épica: `SECURITY.md` en todos los proyectos (`DOC-21`)
 
-> REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
+> Fases 1–2 completadas (`aecb #239/#240`, `AECB75/fractal#57`, `AECB75/home-lab#488`) y *Private vulnerability reporting* activado en `AECB75/aecb`. Manifiesto y `SECURITY.md` de `aecb` refrescados el `2026-12-20` al motor 100 % Python `3.12+`.
 
-## Épica: Mejoras derivadas de `claude.dev`, `claude.dev/mods/`, `claude.dev/terminal/` y `code.claude.com/docs/en/`
+- [ ] **[feat]-[aecb,scripts]: Épica: `SECURITY.md` en todos los proyectos (manifiesto + generador + `DOC-21`) — resta Fase 3 externa `AECB75/home-lab#489`** (`P2 (Medio / S)`)
+  <!-- aecb-task: id=feat-epic-security-md-all-projects issue=237 -->
+  - Issue: [#237](https://github.com/AECB75/aecb/issues/237)
+  - Etiquetas: `type:feat`, `area:scripts`, `agent:claude`
 
-> Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
+## Épica: Motor 100 % Python, alineación Dic-2026 (Antigravity v2.42 / Claude v2.1.353) e integración opcional Antigravity SDK (cerrada 2026-12-20 por agy)
+
+> REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva (`#268`–`#273`, `#275`).
+
+## Épica: Mejoras derivadas de `claude.dev`, `claude.dev/mods/`, `claude.dev/terminal/` y `code.claude.com/docs/en/` (cerrada 2026-12-20 por agy)
+
+> Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`. Completadas `#247`–`#261`.
 
 ## Épica: Auditoría integral 2026-12-06 (integridad, legacy, paridad, docs y rendimiento) (cerrada 2026-12-06 por agy)
 

@@ -27,7 +27,7 @@
     "AECB75/aecb": {
       "areas": [
         {"name": "area:infra", "description": "CI/CD, hooks y GitHub Actions"},
-        {"name": "area:scripts", "description": "Scripts de automatización ps1/sh/py"},
+        {"name": "area:scripts", "description": "Scripts de automatización Python (scripts/py)"},
         {"name": "area:skills", "description": "Skills y agentes"}
       ],
       "extra": [
