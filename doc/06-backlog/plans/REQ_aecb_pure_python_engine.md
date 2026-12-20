@@ -20,7 +20,7 @@ Auditoría en solo lectura de `aecb` `v6.0.0` sobre `main @ c3a3808` (`347` arch
 | Secundario pyenv en VM | **`Python 3.10.22`** | Permite validar compatibilidad en el suelo mínimo |
 | Upstream `python.org` (2026-12-08) | **`Python 3.15.3`** | UTF-8 por defecto multiplataforma (PEP 686), `lazy import` (PEP 810), `frozendict` (PEP 814), `profiling.sampling`, `abi3t` |
 | Upstream `python.org` (2026-12-08) | **`Python 3.14.11`** | `compression.zstd` (PEP 784), anotaciones diferidas (PEP 649/749), t-strings (PEP 750) |
-| **Contrato del motor `aecb`** | **`MIN_PYTHON = (3, 10, 0)`** (`>=3.10..3.15.3`) | `pyproject.toml` `requires-python = ">=3.10"`, `from __future__ import annotations`, `encoding="utf-8"` explícito y `0` módulos stdlib deprecados |
+| **Contrato del motor `aecb`** | **`MIN_PYTHON = (3, 12, 0)`** (default **`Python 3.12`**, compatible `3.12..3.15.3`) | `.python-version = 3.12`, `pyproject.toml` `requires-python = ">=3.12"`, `from __future__ import annotations`, `encoding="utf-8"` explícito y `0` módulos stdlib deprecados |
 
 | Pieza | Dónde | Hoy | Problema |
 | :--- | :--- | :--- | :--- |
@@ -36,7 +36,7 @@ Auditoría en solo lectura de `aecb` `v6.0.0` sobre `main @ c3a3808` (`347` arch
 - **Problema**: Aunque el núcleo de `aecb` ya está construido en Python 3 stdlib pura, el repositorio conserva `3,646` líneas en PowerShell, Bash/POSIX `sh`, JavaScript y TypeScript. Esa fragmentación obliga a duplicar lógica de instalación, sincronización y lint entre sistemas operativos, provoca `DOC-10 FAIL` en Linux/macOS por exigir `pwsh`, ralentiza `PostToolUse`/`ci_local.py` con `npx` y genera fricción antes de integrar el adaptador opcional del SDK de Antigravity.
 - **Objetivo**: Unificar el motor, instaladores, sincronizadores, hooks Git, linter Markdown y utilidades de skills de `aecb` en **100 % Python 3.10+ stdlib pura**, retirando `.ps1`, `.sh`, `.js`, `package.json`/`npx` y resolviendo explícitamente la frontera `.ts` de `aecb-cc/packs/mods/`.
 - **Alcance**:
-  - **Bloque 1**: `scripts/py/stack_profiles.py`, `scripts/py/aecb_sync.py`, `install.py`, `scripts/py/aecb.py` (más `pyproject.toml` opcional sin dependencias de terceros) y retirada de `install.{ps1,sh}`, `scripts/{ps1,sh}/aecb-sync.*` y `scripts/{ps1,sh}/aecb.*`.
+  - **Bloque 1**: `.python-version` (`3.12`), `scripts/py/stack_profiles.py`, `scripts/py/aecb_sync.py`, `install.py`, `scripts/py/aecb.py` (más `pyproject.toml` opcional sin dependencias de terceros) y retirada de `install.{ps1,sh}`, `scripts/{ps1,sh}/aecb-sync.*` y `scripts/{ps1,sh}/aecb.*`.
   - **Bloque 2**: `scripts/py/install_git_hooks.py`, hooks Git en Python puro (`scripts/py/hooks/{pre-commit,commit-msg,pre-push}`), `scripts/py/git_flow_helper.py`, motor nativo `scripts/py/markdown_lint.py` integrado en `hook_post_write.py` y `ci_local.py`, retirada de `install-git-hooks.{ps1,sh}`, `git-flow-helper.{ps1,sh}`, `lint-markdown.{ps1,sh}`, `package.json` y `aecb-cc/package.json`.
   - **Bloque 3**: portado 1-a-1 de los 4 scripts `.js` de `skills/` a Python stdlib, limpieza de `doctor_agy.py` (`DOC-10`) y `aecb_notify.py`, sustitución de `scripts/{ps1,sh}/tests/` por suites Python en `scripts/py/tests/`, resolución sobre `aecb-cc/packs/mods/` (`P-01`), guarda `check_language_purity` y actualización documental integral.
   - Coordinación de orden con [`REQ_aecb_antigravity_sdk_integration.md`](REQ_aecb_antigravity_sdk_integration.md) (este REQ se ejecuta primero).
@@ -73,7 +73,7 @@ Auditoría en solo lectura de `aecb` `v6.0.0` sobre `main @ c3a3808` (`347` arch
   - `skills/terminal-opener/scripts/open-terminal.js` → `open_terminal.py` (`--detect`, `--dry-run`, `--launch`, `--json`, validación estricta de nombre y argumentos tras `--` sin shell).
   - Actualizar los 4 `SKILL.md` correspondientes, eliminar los `.js` originales y regenerar las copias espejo en `aecb-cc/packs/extras/skills/` mediante `sync_harness.py`.
 - **RF-06 — Limpieza de `doctor_agy.py`, `aecb_notify.py` y suites de test**:
-  - Actualizar [`scripts/py/doctor_agy.py`](../../../scripts/py/doctor_agy.py): `DOC-10` valida únicamente `Python >= 3.10` (eliminando `MIN_PWSH` y el fallo ambiental en Linux/macOS); `sync_fix` apunta a `scripts/py/aecb_sync.py`; `_INSTALLED_SCRIPTS` incluye solo `.py` (`SCRIPT_EXTENSIONS = (".py",)`).
+  - Actualizar [`scripts/py/doctor_agy.py`](../../../scripts/py/doctor_agy.py) y `aecb-cc/scripts/py/doctor_claude.py`: `DOC-10` valida únicamente `Python >= 3.12` (`MIN_PYTHON = (3, 12, 0)`, eliminando `MIN_PWSH` y el fallo ambiental en Linux/macOS); `sync_fix` apunta a `scripts/py/aecb_sync.py`; `_INSTALLED_SCRIPTS` incluye solo `.py` (`SCRIPT_EXTENSIONS = (".py",)`).
   - Sustituir el snippet inline de `powershell.exe` en [`scripts/py/aecb_notify.py`](../../../scripts/py/aecb_notify.py) por notificación nativa Windows mediante `ctypes` (Win32 `MessageBoxW` / globo tray o salida stderr/log controlada) con fallback stdlib seguro según `P-03`.
   - Sustituir `scripts/ps1/tests/` y `scripts/sh/tests/` por suites Python puras en `scripts/py/tests/` (`test_aecb_cli.py`, `test_aecb_sync.py`, `test_install.py`, `test_markdown_lint.py`, `test_git_hooks_py.py`, `test_skill_scripts_py.py`) eliminando los skips por ausencia de `pwsh`/`bash`.
 - **RF-07 — Resolución sobre `aecb-cc/packs/mods/` y guarda `check_language_purity`**:
@@ -133,7 +133,7 @@ Auditoría en solo lectura de `aecb` `v6.0.0` sobre `main @ c3a3808` (`347` arch
 | Catálogo y sincronizador de perfiles | `stack_profiles.py` + `aecb_sync.py` | `stack_profiles.py` + `sync_harness.py` | **Paridad 100 %** (misma fuente declarativa Python). |
 | Linter Markdown y hooks Git | `markdown_lint.py` + `hooks/` en Python puro | `markdown_lint.py` + `hooks/` en Python puro (espejado) | **Paridad 100 %** (`< 100 ms`, sin `npx`). |
 | Scripts de skills (`skills/*/scripts/`) | `*.py` en `skills/` | `*.py` espejados en `aecb-cc/packs/extras/skills/` | **Paridad 100 %** (sin `.js`). |
-| Diagnóstico de intérpretes (`DOC-10`) | Solo `Python >= 3.10` (`doctor_agy.py`) | Solo `Python >= 3.10` (`doctor_claude.py`) | **Paridad 100 %** (elimina fallo `pwsh` en Linux/macOS). |
+| Diagnóstico de intérpretes (`DOC-10`) | Solo `Python >= 3.12` (`doctor_agy.py`) | Solo `Python >= 3.12` (`doctor_claude.py`) | **Paridad 100 %** (elimina fallo `pwsh` en Linux/macOS). |
 | Mods TypeScript (`ts_mods_ui`) | No soportado (fallback CLI/statusline) | **Resuelta (`P-01`)**: se retira `aecb-cc/packs/mods/` para pureza 100 % Python (conservando checks admin Python `DOC-18` y alternativas CLI/statusline) | **Paridad 100 %** (sin `.ts` en el repo). |
 
 ## 7. Preguntas abiertas

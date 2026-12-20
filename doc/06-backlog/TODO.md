@@ -13,7 +13,7 @@
 
 ## Épica: Motor 100 % Python, alineación Dic-2026 (Antigravity v2.42 / Claude v2.1.353) e integración opcional Antigravity SDK
 
-> REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python verificado: VM `3.12.16` / sistema `3.12.3` / suelo `3.10.22` (upstream `3.15.3` / `3.14.11`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
+> REQs aprobados: [`REQ_aecb_pure_python_engine.md`](plans/REQ_aecb_pure_python_engine.md) y [`REQ_aecb_antigravity_sdk_integration.md`](plans/REQ_aecb_antigravity_sdk_integration.md). Python por defecto: **`3.12`** (VM `3.12.16` / sistema `3.12.3` / compatible `3.12..3.15.3`). Ejecución secuencial: 1 issue = 1 PR = 1 sesión nueva.
 
 - [ ] **[refactor]-[aecb,scripts]: Motor 100 % Python (Bloque 1) — stack_profiles.py, aecb_sync.py, install.py, aecb.py y pyproject.toml** (`P1 (Alto / M)`)
   <!-- aecb-task: id=refactor-pure-python-b1 issue=268 -->
@@ -39,6 +39,10 @@
   <!-- aecb-task: id=feat-agent-runner-workflows-eval issue=273 deps=272 -->
   - Issue: [#273](https://github.com/AECB75/aecb/issues/273)
   - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`, `agent:agy`
+- [ ] **[feat]-[aecb,aecb-agy,aecb-cc,aecb-llm]: Auto-routing de skills/agentes/hooks por tarea y delegación segura de skills al LLM local (gemma4:12b)** (`P1 (Alto / M)`)
+  <!-- aecb-task: id=feat-skill-router-local-llm-delegation issue=275 deps=273 -->
+  - Issue: [#275](https://github.com/AECB75/aecb/issues/275)
+  - Etiquetas: `type:feat`, `harness:both`, `area:skills`, `priority:1`, `agent:agy`
 
 ## Épica: Mejoras derivadas de `claude.dev`, `claude.dev/mods/`, `claude.dev/terminal/` y `code.claude.com/docs/en/`
 
