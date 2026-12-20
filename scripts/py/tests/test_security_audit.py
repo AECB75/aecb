@@ -52,3 +52,24 @@ def test_evidences_secrets_pii_and_crlf():
     assert rules == sorted([RULE_EVIDENCE_PII, RULE_EVIDENCE_SECRET, RULE_EVIDENCE_CRLF])
     assert scan_evidences("/r/doc/notes.md", raw) == []
     assert scan_evidences("/r/doc/00-governance/security/evidences/README.md", raw) == []
+
+
+def test_scan_html_xss():
+    from security_audit import RULE_HTML_XSS, scan_html_xss
+
+    clean = (
+        "<!DOCTYPE html><html><head>"
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+        "</head><body><p>&lt;script&gt;alert(1)&lt;/script&gt;</p></body></html>"
+    )
+    assert scan_html_xss("report.html", clean) == []
+    assert scan_html_xss("notes.md", "<script>alert(1)</script>") == []
+
+    dirty = (
+        "<html><head><link rel=\"stylesheet\" href=\"https://cdn.example/a.css\"></head>"
+        "<body><script>alert(1)</script><a href=\"javascript:void(0)\" onclick=\"evil()\">x</a></body></html>"
+    )
+    findings = scan_html_xss("report.html", dirty)
+    assert len(findings) >= 4
+    assert all(f.rule_id == RULE_HTML_XSS for f in findings)
+

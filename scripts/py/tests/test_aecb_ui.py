@@ -355,3 +355,93 @@ def test_agy_statusline_cost_and_estimated_context(tmp_path: Path) -> None:
     assert sl.context_usage(data)[0] == 1000
     line = sl.render(data, _ui(segments=("cost", "context")), agent="agy", cwd=tmp_path)
     assert line.startswith("$0.50")
+
+
+# --------------------------------------------------------------------------- OSC 8 y caché por sesión (#260)
+
+def test_osc8_url_validation_and_wrapping() -> None:
+    assert sl.is_safe_osc8_url("https://github.com/AECB75/aecb") is True
+    assert sl.is_safe_osc8_url("http://127.0.0.1:3000/dash") is True
+    assert sl.is_safe_osc8_url("file:///tmp/transcript.jsonl") is True
+    for bad in (
+        "",
+        "javascript:alert(1)",
+        "vbscript:msgbox(1)",
+        "data:text/html,<script>",
+        "https://example.com/\x1b[31m",
+        "https://example.com/\x07bel",
+        "https://example.com/\nline",
+        "https://example.com/\x9cst",
+        "https://example.com/with space",
+        "https://",
+        "https://user:secret@github.com/org/repo",
+    ):
+        assert sl.is_safe_osc8_url(bad) is False, f"Debió rechazarse: {bad!r}"
+        assert sl.osc8_link("lbl", bad, enabled=True) == "lbl"
+    wrapped = sl.osc8_link("main", "https://github.com/AECB75/aecb/tree/main", enabled=True)
+    assert wrapped == "\x1b]8;;https://github.com/AECB75/aecb/tree/main\x1b\\main\x1b]8;;\x1b\\"
+    assert sl.osc8_link("main", "https://github.com/AECB75/aecb/tree/main", enabled=False) == "main"
+
+
+def test_osc8_render_and_plain_never_emits_escapes(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                  capsys: pytest.CaptureFixture[str]) -> None:
+    _claim(repo, agent="agy")
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", "https://github.com/AECB75/aecb.git"], check=True)
+    transcript = tmp_path / "t.jsonl"
+    transcript.write_text(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 5000}}}) + "\n",
+                          encoding="utf-8")
+    data = {"workspace": {"current_dir": str(repo)}, "transcript_path": str(transcript)}
+    line = sl.render(data, _ui(osc8=True), agent="agy")
+    assert "\x1b]8;;https://github.com/AECB75/aecb/tree/feat/aecb/demo\x1b\\feat/aecb/demo\x1b]8;;\x1b\\" in line
+    assert "\x1b]8;;https://github.com/AECB75/aecb/issues/116\x1b\\#116 ui-statusline\x1b]8;;\x1b\\" in line
+    assert f"\x1b]8;;{transcript.resolve().as_uri()}\x1b\\" in line
+
+    # Credenciales embebidas en remote origin -> no deben emitirse en OSC 8
+    subprocess.run(["git", "-C", str(repo), "remote", "set-url", "origin", "https://tok:pass@github.com/AECB75/aecb.git"],
+                   check=True)
+    line_no_cred = sl.render(data, _ui(segments=("branch",), osc8=True), agent="agy")
+    assert line_no_cred == "feat/aecb/demo" and "\x1b]8;;" not in line_no_cred
+
+    # --plain siempre omite OSC 8 y colores, incluso con --osc8 y AECB_UI_OSC8=true
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("AECB_UI_OSC8", "true")
+    monkeypatch.setattr(sl, "agy_context", lambda transcript=None: {})
+    assert sl.main(["--plain", "--osc8", "--agent", "agy"]) == 0
+    out = capsys.readouterr().out.strip()
+    assert "\x1b]8;;" not in out and "\033[" not in out
+    assert out == "feat/aecb/demo | llm:auto | #116 ui-statusline"
+
+
+def test_session_cache_ttl_atomic_and_safe_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = 0
+
+    def fake_render(data: Any, settings: sl.UiSettings, agent: str = "claude", cwd: Any = None) -> str:
+        nonlocal calls
+        calls += 1
+        return f"render-{calls}-{settings.osc8}-{settings.color}"
+
+    monkeypatch.setattr(sl, "render", fake_render)
+    cache_dir = tmp_path / "cache"
+    evil_sid = "../../escape/session-1"
+    p = sl.session_cache_path(evil_sid, cache_dir=cache_dir)
+    assert p.parent == cache_dir and ".." not in p.name
+
+    settings = _ui(refresh_interval=10)
+    data = {"session_id": evil_sid}
+    assert sl.render_with_cache(data, settings, cache_dir=cache_dir, now=100.0) == "render-1-False-False"
+    assert sl.render_with_cache(data, settings, cache_dir=cache_dir, now=105.0) == "render-1-False-False"
+    assert calls == 1
+
+    # Variante con color/osc8 distinto invalida la entrada en caché
+    assert sl.render_with_cache(data, _ui(refresh_interval=10, osc8=True), cache_dir=cache_dir, now=106.0) == "render-2-True-False"
+    assert calls == 2
+
+    # Tras expirar el TTL vuelve a renderizar
+    assert sl.render_with_cache(data, _ui(refresh_interval=10, osc8=True), cache_dir=cache_dir, now=120.0) == "render-3-True-False"
+    assert calls == 3
+
+    # Sin session_id o refresh_interval=0 no cachea
+    assert sl.render_with_cache({}, settings, cache_dir=cache_dir, now=121.0) == "render-4-False-False"
+    assert sl.render_with_cache(data, _ui(refresh_interval=0), cache_dir=cache_dir, now=122.0) == "render-5-False-False"
+    assert calls == 5
+
