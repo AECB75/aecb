@@ -24,11 +24,46 @@ FAM_SCAFFOLD = "reasoning_scaffold"
 FAM_DELEGATION = "mandatory_delegation"
 FAM_REF = "broken_reference"
 FAM_CONTRA = "contradiction"
+FAM_CACHE_HYGIENE = "prompt_cache_hygiene"
 
 TARGET_ROOT_FILES = ("AGENTS.md", "CLAUDE.md")
+TARGET_PY_FILES = ("aecb-cc/scripts/hooks/session_start_rules.py",)
 TARGET_DIRS = ("rules", "skills", "agents", "aecb-cc/commands")
 SKIP_DIRS = frozenset({"__pycache__", ".pytest_cache", "node_modules", ".git", "tests"})
+STATIC_PREFIX_MAX_LINES = 30
 _UTF8 = "utf-8"
+_SESSION_RULES_NAME = "session_start_rules.py"
+_DYNAMIC_FNS = frozenset({"backlog_brief", "worktree_notice"})
+_CACHE_HYGIENE_MSG = (
+    "Dato dinámico en prefijo estático ('{token}'); invalida prompt caching. "
+    "Muévelo al final del contexto o envuélvelo en <system-reminder>."
+)
+
+_REMINDER_OPEN_RE = re.compile(r"<system-reminder\b[^>]*>", re.IGNORECASE)
+_REMINDER_CLOSE_RE = re.compile(r"</system-reminder>", re.IGNORECASE)
+_REMINDER_INLINE_RE = re.compile(r"<system-reminder\b[^>]*>.*?</system-reminder>", re.IGNORECASE)
+_SUFFIX_HEADING_RE = re.compile(
+    r"^\s{0,3}#{1,6}\s+.*\b(?:dynamic|din[aá]mic\w*|contextual\s+suffix|sufijo\s+contextual)\b",
+    re.IGNORECASE,
+)
+_DEF_RE = re.compile(r"^def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_DYNAMIC_COMMON = (
+    r"\b20\d{2}-\d{2}-\d{2}(?:[T\s]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?\b"
+    r"|\{\{\s*(?:date|time|timestamp|now|today|current_date|current_time|"
+    r"branch|git_branch|current_branch|telemetry|tokens?|cost|session_id|uptime|latency)\s*\}\}"
+    r"|\$\{?(?:CURRENT_BRANCH|GIT_BRANCH|TIMESTAMP|DATE|NOW|SESSION_ID|TOKEN_COUNT|TELEMETRY_\w*)\}?"
+    r"|\bgit\s+(?:rev-parse\s+--abbrev-ref\s+HEAD|branch\s+--show-current)\b"
+    r"|\b(?:tokens?_used|cache_hit_rate|latency_ms|session_cost|current_branch|"
+    r"git_branch|rama\s+actual|fecha\s+actual|hora\s+actual)\s*[:=]"
+)
+_DYNAMIC_PREFIX_RE = re.compile(
+    rf"(?:{_DYNAMIC_COMMON}|\$\(\s*(?:date\b|git\s+(?:rev-parse|branch)\b))",
+    re.IGNORECASE,
+)
+_PY_DYNAMIC_PREFIX_RE = re.compile(
+    rf"(?:{_DYNAMIC_COMMON}|\b(?:datetime\.(?:now|utcnow)|date\.today|time\.time|os\.popen)\s*\()",
+    re.IGNORECASE,
+)
 
 _BOOSTER_RE = re.compile(
     r"(?:\b(?:IMPORTANT|MUST|CRITICAL|MANDATORY|REQUIRED|ALWAYS|NEVER)\b|\b(?i:be\s+thorough)\b)"
@@ -96,6 +131,10 @@ def _collect_targets(root: Path, path_arg: Optional[Path]) -> List[Path]:
     files: List[Path] = []
     for name in TARGET_ROOT_FILES:
         candidate = root / name
+        if candidate.is_file():
+            files.append(candidate)
+    for rel_py in TARGET_PY_FILES:
+        candidate = root / rel_py
         if candidate.is_file():
             files.append(candidate)
     for rel_dir in TARGET_DIRS:
@@ -183,6 +222,92 @@ def _scan_prose_line(line: str, lineno: int, rel: str) -> List[PromptFinding]:
     return out
 
 
+def _strip_reminder_text(line: str, in_reminder: bool) -> Tuple[str, bool]:
+    if in_reminder:
+        close_match = _REMINDER_CLOSE_RE.search(line)
+        return ("", False) if close_match else ("", True)
+    cleaned = _REMINDER_INLINE_RE.sub("", line)
+    open_match = _REMINDER_OPEN_RE.search(cleaned)
+    if open_match:
+        return cleaned[:open_match.start()], True
+    return cleaned, False
+
+
+def _scan_cache_hygiene(
+    line: str, lineno: int, rel: str, pattern: re.Pattern[str], raw_line: str
+) -> List[PromptFinding]:
+    match = pattern.search(line)
+    if not match:
+        return []
+    return [PromptFinding(
+        FAM_CACHE_HYGIENE, SEV_HIGH, rel, lineno, raw_line.strip()[:120],
+        _CACHE_HYGIENE_MSG.format(token=match.group(0)),
+    )]
+
+
+def _next_docstring_state(stripped: str, quote: Optional[str]) -> Tuple[bool, Optional[str]]:
+    if quote is not None:
+        return True, None if stripped.count(quote) % 2 == 1 else quote
+    for delim in ('"""', "'''"):
+        count = stripped.count(delim)
+        if count:
+            return True, delim if count % 2 == 1 else None
+    return False, None
+
+
+def _audit_python_prefix(text: str, rel: str) -> List[PromptFinding]:
+    findings: List[PromptFinding] = []
+    in_reminder = False
+    doc_quote: Optional[str] = None
+    in_dynamic_fn = False
+    in_build_tail = False
+    for idx, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.strip()
+        is_doc, doc_quote = _next_docstring_state(stripped, doc_quote)
+        if is_doc or not stripped or stripped.startswith("#"):
+            continue
+        def_match = _DEF_RE.match(raw_line)
+        if def_match:
+            in_dynamic_fn = def_match.group(1) in _DYNAMIC_FNS
+            in_build_tail = False
+            continue
+        if not raw_line[0].isspace():
+            in_dynamic_fn = False
+            in_build_tail = False
+        elif stripped.startswith("if extra:"):
+            in_build_tail = True
+        cleaned, in_reminder = _strip_reminder_text(raw_line, in_reminder)
+        if not in_dynamic_fn and not in_build_tail and cleaned.strip():
+            findings.extend(_scan_cache_hygiene(cleaned, idx, rel, _PY_DYNAMIC_PREFIX_RE, raw_line))
+    return findings
+
+
+def _audit_markdown(text: str, rel: str, repo_root: Path, check_prefix: bool) -> List[PromptFinding]:
+    findings: List[PromptFinding] = []
+    in_fence = False
+    in_reminder = False
+    in_suffix = False
+    for idx, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            findings.extend(_scan_dead_refs(raw_line, idx, rel, repo_root))
+            continue
+        findings.extend(_scan_dead_refs(raw_line, idx, rel, repo_root))
+        if in_fence:
+            continue
+        findings.extend(_scan_prose_line(raw_line, idx, rel))
+        if not check_prefix or in_suffix or idx > STATIC_PREFIX_MAX_LINES:
+            continue
+        if _SUFFIX_HEADING_RE.match(raw_line):
+            in_suffix = True
+            continue
+        cleaned, in_reminder = _strip_reminder_text(raw_line, in_reminder)
+        if cleaned.strip():
+            findings.extend(_scan_cache_hygiene(cleaned, idx, rel, _DYNAMIC_PREFIX_RE, raw_line))
+    return findings
+
+
 def audit_file(path: Path, repo_root: Path) -> List[PromptFinding]:
     try:
         text = path.read_text(encoding=_UTF8, errors="replace")
@@ -192,18 +317,10 @@ def audit_file(path: Path, repo_root: Path) -> List[PromptFinding]:
         rel = path.resolve().relative_to(repo_root.resolve()).as_posix()
     except ValueError:
         rel = path.as_posix()
-    findings: List[PromptFinding] = []
-    in_fence = False
-    for idx, raw_line in enumerate(text.splitlines(), start=1):
-        stripped = raw_line.strip()
-        if stripped.startswith("```") or stripped.startswith("~~~"):
-            in_fence = not in_fence
-            findings.extend(_scan_dead_refs(raw_line, idx, rel, repo_root))
-            continue
-        findings.extend(_scan_dead_refs(raw_line, idx, rel, repo_root))
-        if not in_fence:
-            findings.extend(_scan_prose_line(raw_line, idx, rel))
-    return findings
+    if path.suffix == ".py":
+        is_target = rel in TARGET_PY_FILES or path.name == _SESSION_RULES_NAME
+        return _audit_python_prefix(text, rel) if is_target else []
+    return _audit_markdown(text, rel, repo_root, path.name in TARGET_ROOT_FILES)
 
 
 def audit_repo(repo_root: Path, path_arg: Optional[Path] = None) -> List[PromptFinding]:

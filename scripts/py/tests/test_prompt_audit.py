@@ -105,3 +105,98 @@ def test_cli_path_json_and_fix_yes(tmp_path: Path, capsys: pytest.CaptureFixture
     assert fix_payload["files_fixed"] == 1
     assert fix_payload["total"] == 0
     assert "/pr" in target.read_text(encoding="utf-8")
+
+
+def test_detects_dynamic_data_in_markdown_static_prefix(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    (repo / "AGENTS.md").write_text(
+        "# Rules\n\n"
+        "Current date: 2026-12-20T08:00:00Z\n"
+        "Branch: $(git rev-parse --abbrev-ref HEAD)\n"
+        "Template: {{timestamp}}\n"
+        "tokens_used: 1234\n",
+        encoding="utf-8",
+    )
+    (repo / "CLAUDE.md").write_text(
+        "# CLAUDE\n"
+        "Active branch: ${CURRENT_BRANCH}\n",
+        encoding="utf-8",
+    )
+    findings = [f for f in pa.audit_repo(repo) if f.family == pa.FAM_CACHE_HYGIENE]
+    assert len(findings) == 5
+    assert all(f.severity == pa.SEV_HIGH for f in findings)
+    assert all("<system-reminder>" in f.message for f in findings)
+    assert {f.path for f in findings} == {"AGENTS.md", "CLAUDE.md"}
+
+
+def test_exempts_system_reminder_and_contextual_suffix_and_late_lines(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    padding = "\n".join(f"- rule {i}" for i in range(32))
+    (repo / "AGENTS.md").write_text(
+        "# Rules\n"
+        "<system-reminder>Timestamp: 2026-12-20T08:00:00Z</system-reminder>\n"
+        "<system-reminder>\n"
+        "Branch: $(git branch --show-current)\n"
+        "</system-reminder>\n"
+        "## 2. Dynamic Task Lifecycle (Contextual Suffix)\n"
+        "Updated: 2026-12-20\n"
+        "tokens_used: 99\n",
+        encoding="utf-8",
+    )
+    (repo / "CLAUDE.md").write_text(
+        f"# CLAUDE\n{padding}\n2026-12-20\n",
+        encoding="utf-8",
+    )
+    findings = [f for f in pa.audit_repo(repo) if f.family == pa.FAM_CACHE_HYGIENE]
+    assert findings == []
+
+
+def test_detects_dynamic_data_in_inline_prefix_even_with_trailing_reminder(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    (repo / "AGENTS.md").write_text(
+        "Header {{timestamp}} <system-reminder>ok</system-reminder>\n",
+        encoding="utf-8",
+    )
+    findings = [f for f in pa.audit_repo(repo) if f.family == pa.FAM_CACHE_HYGIENE]
+    assert len(findings) == 1
+    assert "{{timestamp}}" in findings[0].message
+
+
+def test_detects_dynamic_data_in_session_start_rules_static_prefix(tmp_path: Path) -> None:
+    repo = _make_repo(tmp_path)
+    hook = repo / "aecb-cc" / "scripts" / "hooks" / "session_start_rules.py"
+    hook.parent.mkdir(parents=True)
+    hook.write_text(
+        '"""Docstring with 2026-12-20 ignored."""\n'
+        '# Comment with datetime.now() ignored\n'
+        'HEADER = f"Rules {datetime.now()}"\n'
+        'def backlog_brief(cwd):\n'
+        '    return f"2026-12-20"\n'
+        'def build_response(extra=""):\n'
+        '    parts = ["git branch --show-current"]\n'
+        '    if extra:\n'
+        '        parts.append(f"<system-reminder>{extra}</system-reminder>")\n'
+        '    return parts\n',
+        encoding="utf-8",
+    )
+    findings = [f for f in pa.audit_repo(repo) if f.family == pa.FAM_CACHE_HYGIENE]
+    assert [f.line for f in findings] == [3, 7]
+    assert all(f.path == "aecb-cc/scripts/hooks/session_start_rules.py" for f in findings)
+    assert all("<system-reminder>" in f.message for f in findings)
+
+
+def test_session_start_rules_wraps_dynamic_extra_in_system_reminder(tmp_path: Path) -> None:
+    hooks_dir = Path(__file__).resolve().parents[3] / "aecb-cc" / "scripts" / "hooks"
+    if str(hooks_dir) not in sys.path:
+        sys.path.insert(0, str(hooks_dir))
+    import session_start_rules as ssr  # noqa: E402
+
+    rules = tmp_path / "AGENTS.md"
+    rules.write_text("# Static Rules\n- keep cached\n", encoding="utf-8")
+    out = ssr.build_response(rules, extra="Backlog: 1 pendiente")
+    ctx = out["hookSpecificOutput"]["additionalContext"]
+    assert ctx.startswith(f"{ssr.HEADER}:\n\n# Static Rules")
+    assert "<system-reminder>\nBacklog: 1 pendiente\n</system-reminder>" in ctx
+    assert ssr.wrap_system_reminder("") == ""
+    wrapped = "<system-reminder>\nya envuelto\n</system-reminder>"
+    assert ssr.wrap_system_reminder(wrapped) == wrapped

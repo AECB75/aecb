@@ -54,6 +54,7 @@ K_UNTRUSTED = "untrusted"
 T_STRING = "string"
 K_CONTENT = "content"
 K_CONFIRM = "confirm"
+K_DEFER_LOADING = "defer_loading"
 
 
 def _annotations(read_only: bool) -> Dict[str, bool]:
@@ -74,12 +75,12 @@ def _prop(kind: str, description: str) -> Dict[str, Any]:
 
 
 def _tool(name: str, description: str, properties: Dict[str, Any], required: List[str],
-          read_only: bool = True) -> Dict[str, Any]:
+          read_only: bool = True, defer_loading: bool = False) -> Dict[str, Any]:
     schema: Dict[str, Any] = {"type": "object", "properties": properties}
     if required:
         schema["required"] = required
     return {"name": name, "description": description, "inputSchema": schema,
-            "annotations": _annotations(read_only)}
+            "annotations": _annotations(read_only), K_DEFER_LOADING: defer_loading}
 
 
 def definitions() -> List[Dict[str, Any]]:
@@ -189,7 +190,9 @@ class ProxyTools:
         if name == SEARCH_TOOLS:
             return self._search(args, role), ""
         if name == DESCRIBE_TOOL:
-            return self._find(str(args.get(K_SERVER) or ""), str(args.get(K_TOOL) or ""), role).to_describe_dict(), ""
+            described = self._find(str(args.get(K_SERVER) or ""), str(args.get(K_TOOL) or ""), role).to_describe_dict()
+            described[K_DEFER_LOADING] = True
+            return described, ""
         if name == CALL_TOOL:
             return self._call_tool(args, role, elicit)
         raise ValueError(f"Meta-tool desconocida: {name}")

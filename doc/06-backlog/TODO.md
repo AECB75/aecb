@@ -19,10 +19,6 @@
 
 > Tareas generadas a partir del inventario completo (257 documentos canónicos auditados con `gemma4:12b` en doble pasada y triple verificación; `0` alucinaciones residuales). Deduplicadas frente a Bloques A–D (`#235`, `#241`, `#244`, `#245`) y ciclo `#243`.
 
-- [ ] **[feat]-[aecb,claude]: Higiene de prompt caching, <system-reminder>, cache-safe forking y defer_loading MCP** (`P1 (Alto / S-M)`)
-  <!-- aecb-task: id=feat-iss-05-higiene-de-prompt-caching-system-reminder-cache issue=251 -->
-  - Issue: [#251](https://github.com/AECB75/aecb/issues/251)
-  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `priority:1`
 - [ ] **[feat]-[aecb,claude]: Protocolo effort-first (low -> high), patrón Advisor y reglas de parada explícitas** (`P1 (Alto / S)`)
   <!-- aecb-task: id=feat-iss-06-protocolo-effort-first-low-high-patr-n-advisor-y issue=252 -->
   - Issue: [#252](https://github.com/AECB75/aecb/issues/252)
