@@ -1,60 +1,47 @@
 # Manual de Operación: Git Hooks Nativos e Infraestructura de Calidad
 
-> **Referencia de Gobernanza**: Automatización y Aseguramiento de Calidad en Git  
-> **Ámbito**: Repositorio Local `ACB75/aecb`, Monorepo `app` y Arneses de Desarrollo  
-> **Fecha de Publicación**: `2026-11-20`  
+> **Referencia de Gobernanza**: Automatización y Aseguramiento de Calidad en Git ([ADR-0010](../../02-adr/ADR_aecb_0010_branching_strategy_archetypes.md))  
+> **Ámbito**: Repositorio `AECB75/aecb` y repositorios consumidores  
+> **Fecha de Publicación**: `2026-12-25`  
 
 ---
 
 ## 1. Propósito y Arquitectura de Hooks
 
-Para garantizar que ningún desarrollador o agente introduzca commits mal formateados o documentación Markdown que viole las compuertas de calidad, el arnés provee hooks nativos que se ejecutan localmente en la máquina del desarrollador antes de que los cambios salgan hacia el repositorio remoto.
+Para garantizar que ningún desarrollador o agente introduzca commits mal formateados, secretos, ramas fuera de convención o pushes directos sobre ramas protegidas (especialmente en repos privados bajo presupuesto `$0`), el arnés provee hooks nativos en Python 3 puro.
 
 ### 1.1. Hooks Implementados
 
 1. **`pre-commit`**:
-   - Inspecciona los archivos Markdown (`.md`) que se encuentran en el área de preparación (*staging*).
-   - Ejecuta `lint-markdown.ps1 -CheckOnly` o `lint-markdown.sh --check-only` exclusivamente sobre los archivos modificados (`git diff --cached --name-only --diff-filter=ACM`).
-   - Si no hay archivos `.md` en preparación, el hook finaliza en $< 50\text{ ms}$.
-   - Si se detectan violaciones de formato (por ejemplo `MD012` o `MD022`), aborta la confirmación informando el comando exacto para auto-formatear con `-Fix`.
+   - Ejecuta `hook_manifest_guard.py --staged` para bloquear fugas de seguridad.
+   - Inspecciona los archivos Markdown (`.md`) en *staging* y ejecuta `markdown_lint.py` *in-process*.
+   - Si se detectan violaciones de formato, aborta el commit indicando `python scripts/py/markdown_lint.py --fix <archivo>`.
 
 2. **`commit-msg`**:
-   - Intercepta el archivo temporal con el mensaje de confirmación generado por Git.
    - Ejecuta `format_commit.py --validate-file <path> --strict`.
-   - Exige formato estandarizado `[type]-[projects]: <title>` o `type(project): <title>` y un cuerpo explicativo obligatorio de al menos 20 caracteres.
+   - Exige formato `[type]-[projects]: <title>` (incluyendo `infra` y `patch`) y cuerpo explicativo de al menos 20 caracteres.
+
+3. **`pre-push`**:
+   - Bloquea el borrado o push directo a las ramas declaradas en `git.protected_branches` de `.governance/aecb.json` (por defecto `main` y `master`), permitiendo únicamente promociones fast-forward verificadas con `AECB_PROMOTE_FF=1`.
+   - Valida el nombre de las ramas publicadas con `validate_branch.py` (exención para `dependabot/*`).
+   - Ejecuta `scripts/py/ci_local.py run` antes de subir cambios al remoto.
 
 ---
 
 ## 2. Instalación y Desinstalación
 
-Los hooks se distribuyen en `scripts/py/hooks/` y se vinculan a `.git/hooks/` mediante scripts idempotentes.
+Los hooks viven en `scripts/py/hooks/` y se instalan mediante `scripts/py/install_git_hooks.py` (compatible con worktrees y `core.hooksPath`).
 
 ### 2.1. Instalación
 
-En Windows 11 (`pwsh`):
-
-```powershell
-pwsh -File scripts/ps1/install-git-hooks.ps1
-```
-
-En Linux o WSL (`bash` / `sh`):
-
-```sh
-./scripts/sh/install-git-hooks.sh
+```bash
+python scripts/py/install_git_hooks.py --force
 ```
 
 ### 2.2. Desinstalación
 
-En caso de requerir la retirada de los hooks:
-
-```powershell
-pwsh -File scripts/ps1/install-git-hooks.ps1 -Uninstall
-```
-
-O en Linux:
-
-```sh
-./scripts/sh/install-git-hooks.sh --uninstall
+```bash
+python scripts/py/install_git_hooks.py --uninstall
 ```
 
 ---

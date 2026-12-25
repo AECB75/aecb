@@ -1,5 +1,10 @@
 {
   "projects": ["aecb", "aecb-agy", "aecb-cc", "aecb-llm", "aecb-secdev", "scripts", "doc", "docs", "infra", "all"],
+  "git": {
+    "model": "tbd-tags",
+    "protected_branches": ["main", "master"],
+    "allow_patch": false
+  },
   "session": {
     "orchestrated": true,
     "default_model": "pro"

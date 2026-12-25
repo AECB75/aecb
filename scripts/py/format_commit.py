@@ -39,7 +39,7 @@ if hasattr(sys.stderr, "reconfigure"):
         logger.debug("sys.stderr reconfigure skipped: %s", exc)
 
 ALLOWED_TYPES: frozenset[str] = frozenset({
-    "feat", "fix", "refactor", "chore", "docs", "doc", "test", "tests",
+    "feat", "fix", "patch", "infra", "refactor", "chore", "docs", "doc", "test", "tests",
     "perf", "build", "ci", "sec", "security", "style", "revert",
 })
 

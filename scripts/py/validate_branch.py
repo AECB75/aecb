@@ -1,31 +1,84 @@
 #!/usr/bin/env python3
 """
 Módulo de validación de nombres de rama Git en AECB (validate_branch.py).
-Enforza la convención canónica de ramas de tarea e incidencias (fix/*).
+Enforza la convención canónica de ramas de tarea, incidencias (fix/*) y,
+cuando el repositorio lo declara en `.governance/aecb.json` (`git.allow_patch`),
+parches de seguridad (`patch/*`) y ramas persistentes adicionales.
 Cumple con SonarQube Quality Gate A (S3776 <= 15, S1192 sin duplicados).
 """
 
 import argparse
+import json
+from pathlib import Path
 import re
 import shlex
 import subprocess
 import sys
-from typing import Callable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+ENCODING = "utf-8"
+PROJECT_CONFIG_REL = Path(".governance") / "aecb.json"
+DEFAULT_RESERVED = frozenset({"main", "master"})
+DEPENDABOT_PREFIX = "dependabot/"
 
 MSG_OK = "OK"
-MSG_RESERVED_BRANCH = "Rama 'main' o 'master' no permitida directamente para desarrollo de tareas."
+MSG_RESERVED_BRANCH = "Rama reservada o persistente no permitida directamente para desarrollo de tareas."
 MSG_INVALID_BRANCH = (
     "Nombre de rama no cumple la convención canónica: "
     "debe seguir <tipo>/<nombre> o <tipo>/<proyecto>/<nombre> "
-    "(tipos permitidos: fix, feat, refactor, infra, chore, docs, test)."
+    "(tipos permitidos: fix, feat, refactor, infra, chore, docs, test; "
+    "y patch si git.allow_patch=true)."
 )
 
-# Regex canónica de ramas de tarea
+# Regex canónicas de ramas de tarea (con y sin patch/*)
 BRANCH_REGEX = re.compile(
     r"^(?P<type>fix|feat|refactor|infra|chore|docs|test)/"
     r"(?P<segment1>[a-zA-Z0-9._-]+)"
     r"(?:/(?P<segment2>[a-zA-Z0-9._-]+))?$"
 )
+BRANCH_REGEX_WITH_PATCH = re.compile(
+    r"^(?P<type>fix|patch|feat|refactor|infra|chore|docs|test)/"
+    r"(?P<segment1>[a-zA-Z0-9._-]+)"
+    r"(?:/(?P<segment2>[a-zA-Z0-9._-]+))?$"
+)
+CASE_SENSITIVE_EXCLUDED = frozenset({"fix", "patch"})
+
+
+def _find_project_config(start: Path) -> Optional[Path]:
+    resolved = start.resolve()
+    for folder in (resolved, *resolved.parents):
+        candidate = folder / PROJECT_CONFIG_REL
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _load_git_policy(repo_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Lee la sección `git` de `.governance/aecb.json` (stdlib puro, fail-open)."""
+    cfg_path = _find_project_config(repo_root or Path.cwd())
+    if cfg_path is None and repo_root is None:
+        cfg_path = _find_project_config(Path(__file__).resolve().parent)
+    if cfg_path is None:
+        return {}
+    try:
+        data = json.loads(cfg_path.read_text(encoding=ENCODING))
+    except (OSError, ValueError):
+        return {}
+    git_cfg = data.get("git") if isinstance(data, dict) else None
+    return git_cfg if isinstance(git_cfg, dict) else {}
+
+
+def resolve_reserved_branches(repo_root: Optional[Path] = None) -> frozenset[str]:
+    """Ramas persistentes/reservadas del repositorio (mínimo main y master)."""
+    policy = _load_git_policy(repo_root)
+    raw = policy.get("protected_branches")
+    extra = {str(b).strip() for b in raw if str(b).strip()} if isinstance(raw, list) else set()
+    return DEFAULT_RESERVED | frozenset(extra)
+
+
+def resolve_allow_patch(repo_root: Optional[Path] = None) -> bool:
+    """True si el repositorio habilita ramas `patch/*` en `.governance/aecb.json`."""
+    return bool(_load_git_policy(repo_root).get("allow_patch", False))
 
 
 def is_fix_branch(branch_name: str) -> bool:
@@ -33,29 +86,39 @@ def is_fix_branch(branch_name: str) -> bool:
     return branch_name.strip().startswith("fix/")
 
 
-def validate_branch_name(branch_name: str, allow_main: bool = False) -> Tuple[bool, str]:
+def is_patch_branch(branch_name: str) -> bool:
+    """Determina si una rama corresponde a un parche de seguridad (patch/*)."""
+    return branch_name.strip().startswith("patch/")
+
+
+def validate_branch_name(
+    branch_name: str,
+    allow_main: bool = False,
+    allow_patch: Optional[bool] = None,
+    reserved: Optional[Sequence[str]] = None,
+    repo_root: Optional[Path] = None,
+) -> Tuple[bool, str]:
     """
     Valida si el nombre de rama cumple la política estricta de gobernanza Git.
     Retorna tupla (es_valido, mensaje_error).
     """
     cleaned = branch_name.strip()
-    if cleaned in ("main", "master"):
-        if allow_main:
-            return True, MSG_OK
-        return False, MSG_RESERVED_BRANCH
+    reserved_set = frozenset(reserved) if reserved is not None else resolve_reserved_branches(repo_root)
+    if cleaned in reserved_set:
+        return (True, MSG_OK) if allow_main else (False, MSG_RESERVED_BRANCH)
 
     if " " in cleaned or cleaned.endswith("/") or "//" in cleaned:
         return False, MSG_INVALID_BRANCH
 
-    match = BRANCH_REGEX.match(cleaned)
+    patch_ok = resolve_allow_patch(repo_root) if allow_patch is None else bool(allow_patch)
+    regex = BRANCH_REGEX_WITH_PATCH if patch_ok else BRANCH_REGEX
+    match = regex.match(cleaned)
     if not match:
         return False, MSG_INVALID_BRANCH
 
     branch_type = match.group("type")
-    # Para ramas no-fix, requerir minúsculas consistentes
-    if branch_type != "fix":
-        if any(c.isupper() for c in cleaned):
-            return False, MSG_INVALID_BRANCH
+    if branch_type not in CASE_SENSITIVE_EXCLUDED and any(c.isupper() for c in cleaned):
+        return False, MSG_INVALID_BRANCH
 
     return True, MSG_OK
 
@@ -125,7 +188,7 @@ def _branch_targets(args: List[str]) -> List[str]:
     if any(f in _BRANCH_RENAME_FLAGS for f in flags):
         return positional[-1:]
     if any(f not in _BRANCH_SAFE_FLAGS for f in flags):
-        return []  # listar, borrar, copiar, --show-current, etc.
+        return []
     return positional[:1]
 
 
@@ -167,13 +230,13 @@ def _push_targets(args: List[str], current_branch: Callable[[], str]) -> List[st
     return [_refspec_target(spec, current_branch) for spec in refspecs]
 
 
-def branches_in_command(command: str, current_branch: Callable[[], str] = None) -> List[str]:
-    """
-    Ramas que un comando de shell crea, renombra o publica con git
-    (checkout -b, switch -c, branch, branch -m, push). Ignora borrados, tags y listados.
-    """
+def _command_branch_entries(
+    command: str,
+    current_branch: Optional[Callable[[], str]] = None,
+) -> List[Tuple[bool, str]]:
+    """Lista de (es_push, nombre_rama) extraída de los segmentos de un comando de shell."""
     resolve = current_branch or get_current_git_branch
-    found: List[str] = []
+    found: List[Tuple[bool, str]] = []
     for segment in _SEGMENT_SPLIT.split(command or ""):
         try:
             tokens = shlex.split(segment, posix=True)
@@ -181,20 +244,35 @@ def branches_in_command(command: str, current_branch: Callable[[], str] = None) 
             continue
         sub, args = _git_subcommand(tokens)
         if sub in _CREATE_FLAGS:
-            found.extend(_flag_value(args, _CREATE_FLAGS[sub]))
+            found.extend((False, b) for b in _flag_value(args, _CREATE_FLAGS[sub]))
         elif sub == "branch":
-            found.extend(_branch_targets(args))
+            found.extend((False, b) for b in _branch_targets(args))
         elif sub == "push":
-            found.extend(_push_targets(args, resolve))
-    return [b for b in found if b]
+            found.extend((True, b) for b in _push_targets(args, resolve))
+    return [(is_push, b) for is_push, b in found if b]
 
 
-def invalid_branches_in_command(command: str, current_branch: Callable[[], str] = None) -> List[str]:
-    """Ramas de `branches_in_command` que no cumplen la convención (main/master se permiten)."""
-    return [
-        b for b in branches_in_command(command, current_branch)
-        if not validate_branch_name(b, allow_main=True)[0]
-    ]
+def branches_in_command(command: str, current_branch: Optional[Callable[[], str]] = None) -> List[str]:
+    """
+    Ramas que un comando de shell crea, renombra o publica con git
+    (checkout -b, switch -c, branch, branch -m, push). Ignora borrados, tags y listados.
+    """
+    return [b for _is_push, b in _command_branch_entries(command, current_branch)]
+
+
+def invalid_branches_in_command(
+    command: str,
+    current_branch: Optional[Callable[[], str]] = None,
+    repo_root: Optional[Path] = None,
+) -> List[str]:
+    """Ramas de `branches_in_command` que no cumplen la convención (reservadas permitidas en push; dependabot/* solo en push)."""
+    invalid: List[str] = []
+    for is_push, branch in _command_branch_entries(command, current_branch):
+        if is_push and branch.startswith(DEPENDABOT_PREFIX):
+            continue
+        if not validate_branch_name(branch, allow_main=True, repo_root=repo_root)[0]:
+            invalid.append(branch)
+    return invalid
 
 
 def get_current_git_branch() -> str:
@@ -215,7 +293,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     """Parsea argumentos de línea de comandos."""
     parser = argparse.ArgumentParser(description="Validador canónico de nombres de rama Git en AECB.")
     parser.add_argument("--branch", type=str, default="", help="Nombre de la rama a validar (por defecto la activa).")
-    parser.add_argument("--allow-main", action="store_true", help="Permite 'main' como rama válida.")
+    parser.add_argument("--allow-main", action="store_true", help="Permite ramas reservadas/persistentes como válidas.")
     parser.add_argument(
         "--git-command",
         type=str,
@@ -225,7 +303,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def command_rejection(command: str, current_branch: Callable[[], str] = None) -> str:
+def command_rejection(command: str, current_branch: Optional[Callable[[], str]] = None) -> str:
     """Mensaje de rechazo para un comando que crea o publica ramas fuera de convención, o '' si es válido."""
     try:
         invalid = invalid_branches_in_command(command, current_branch)
@@ -261,8 +339,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"[REJECT] Rama '{branch}' inválida: {msg}")
         return 1
 
-    fix_note = " (Incidencia / Corrección)" if is_fix_branch(branch) else ""
-    print(f"[PASS] Rama '{branch}' cumple la convención canónica{fix_note}.")
+    if is_fix_branch(branch):
+        note = " (Incidencia / Corrección)"
+    elif is_patch_branch(branch):
+        note = " (Parche de Seguridad)"
+    else:
+        note = ""
+    print(f"[PASS] Rama '{branch}' cumple la convención canónica{note}.")
     return 0
 
 

@@ -18,6 +18,7 @@
 | [**0007**](ADR_aecb_0007_rename_and_harness_registry.md) | Rename a `aecb` y Registro de Harnesses | `accepted` | 2026-12-03 |
 | [**0008**](ADR_aecb_0008_aecb_llm_connector.md) | Conector LLM Genérico como Addon Opcional `llm` | `accepted` | 2026-12-04 |
 | [**0009**](ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md) | Nomenclatura canónica `aecb-*` para los 4 plugins, distribución propia y contrato multi-addon | `accepted` | 2026-12-06 |
+| [**0010**](ADR_aecb_0010_branching_strategy_archetypes.md) | Arquetipos de Estrategia de Ramas Git (`tbd-tags` / `tbd-env-ff`) y Promoción Fast-Forward | `accepted` | 2026-12-25 |
 
 ---
 

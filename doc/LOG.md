@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-25: Arquetipos de Estrategia de Ramas (`ADR-0010`) y Guarda `pre-push` Parametrizada
+
+1. **Gobernanza parametrizada por arquetipo (`ADR-0010`)**: formalizado [`ADR_aecb_0010_branching_strategy_archetypes.md`](02-adr/ADR_aecb_0010_branching_strategy_archetypes.md) (registrado en [`doc/02-adr/README.md`](02-adr/README.md)) con los dos modelos soportados en `.governance/aecb.json` (`git.model`: `tbd-tags` y `tbd-env-ff`), aclarando la separación respecto a `ADR-0006` (worktrees por agente).
+2. **Validación y promoción lineal**: [`validate_branch.py`](../scripts/py/validate_branch.py) lee `git.protected_branches` y `git.allow_patch` (`patch/*`) y exime `dependabot/*` solo en `git push`; [`format_commit.py`](../scripts/py/format_commit.py) incorpora `infra` y `patch`; [`git_flow_helper.py`](../scripts/py/git_flow_helper.py) añade `--action promote-ff`; [`scripts/py/hooks/pre-push`](../scripts/py/hooks/pre-push) bloquea pushes directos o borrados en ramas protegidas salvo promoción fast-forward (`AECB_PROMOTE_FF=1`).
+3. **Documentación y verificación**: actualizados [`skills/git-workflow/SKILL.md`](../skills/git-workflow/SKILL.md), [`MANUAL_git_hooks.md`](04-operations/setup-guides/MANUAL_git_hooks.md) y [`MANUAL_multitier_deployment.md`](04-operations/runbooks/MANUAL_multitier_deployment.md); espejado con `sync_harness.py` y verificado con `ci_local.py run` en verde. Rollback (`< 2 min`): `git revert` del squash en `main` y `python scripts/py/sync_harness.py`.
+
+---
+
 ## 2026-12-14: Arquitectura Quarantine-then-Act y bookmarks atómicos (#249)
 
 1. **Subagentes lectores en cuarentena (`CA-01`)**: formalizados [`agents/quarantine-reader.md`](../agents/quarantine-reader.md) (sincronizado a `aecb-cc/agents/` e incluido en `aecb-sync.{ps1,sh}`) y [`aecb-secdev/agents/secdev-quarantine-reader.md`](../aecb-secdev/agents/secdev-quarantine-reader.md) con `tools: Read, Grep, Glob`, `disallowedTools` explícito para escritura/shell/red, `model: flash`, `effort: low` y salida estrictamente `untrusted`. Reforzado [`workspace_audit.py`](../scripts/py/workspace_audit.py) con `_tools_block(frontmatter)` para validar herramientas sin falsos positivos sobre `disallowedTools`.

@@ -100,3 +100,21 @@ def test_no_shell_true_or_hardcoded_hosts() -> None:
     )
     with pytest.raises(ValueError):
         git_flow_helper._deploy_host("sandbox", Path("/nonexistent/repo"))
+
+
+def test_promote_ff_dry_run_and_same_branch_guard(tmp_path: Path, capsys) -> None:
+    _init_git_repo(tmp_path)
+    code = git_flow_helper.main([
+        "--action", "promote-ff", "--from-branch", "main", "--to-branch", "sandbox",
+        "--tag", "v1.2.0-sandbox", "--dry-run", "--repo", str(tmp_path),
+    ])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "fast-forward origin/main -> origin/sandbox" in out
+    assert "v1.2.0-sandbox" in out
+
+    same = git_flow_helper.main([
+        "--action", "promote-ff", "--from-branch", "main", "--to-branch", "main",
+        "--dry-run", "--repo", str(tmp_path),
+    ])
+    assert same == 1

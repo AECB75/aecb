@@ -110,3 +110,39 @@ def test_pre_push_hook_executes_ci_local(tmp_path: Path) -> None:
     hook = repo / ".git" / "hooks" / "pre-push"
     res = subprocess.run([sys.executable, str(hook)], cwd=repo, capture_output=True, text=True, check=False)
     assert res.returncode == 0 and "MOCK CI" in res.stdout
+
+
+def test_pre_push_blocks_protected_and_invalid_branches_allows_ff_promote(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    shutil.copy2(_SCRIPTS_DIR / "validate_branch.py", repo / "scripts" / "py" / "validate_branch.py")
+    (repo / ".governance").mkdir(exist_ok=True)
+    (repo / ".governance" / "aecb.json").write_text(
+        json.dumps({"git": {"model": "tbd-env-ff", "protected_branches": ["main", "sandbox"], "allow_patch": True}}),
+        encoding="utf-8",
+    )
+    (repo / "scripts" / "py" / "ci_local.py").write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    assert install_git_hooks.install_hooks(repo, force=True) == 0
+    hook = repo / ".git" / "hooks" / "pre-push"
+
+    sha1 = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    (repo / "extra.txt").write_text("ok\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "extra.txt"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "c2"],
+        check=True,
+    )
+    sha2 = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+    direct_main = f"refs/heads/main {sha2} refs/heads/main {sha1}\n"
+    res_main = subprocess.run([sys.executable, str(hook)], cwd=repo, input=direct_main, capture_output=True, text=True, check=False)
+    assert res_main.returncode == 1 and "protegida" in res_main.stderr
+
+    bad_branch = f"refs/heads/claude/tmp {sha2} refs/heads/claude/tmp {'0' * 40}\n"
+    res_bad = subprocess.run([sys.executable, str(hook)], cwd=repo, input=bad_branch, capture_output=True, text=True, check=False)
+    assert res_bad.returncode == 1 and "rechazada" in res_bad.stderr
+
+    ff_sandbox = f"refs/heads/main {sha2} refs/heads/sandbox {sha1}\n"
+    env_ff = {**os.environ, "AECB_PROMOTE_FF": "1"}
+    res_ff = subprocess.run([sys.executable, str(hook)], cwd=repo, env=env_ff, input=ff_sandbox, capture_output=True, text=True, check=False)
+    assert res_ff.returncode == 0
