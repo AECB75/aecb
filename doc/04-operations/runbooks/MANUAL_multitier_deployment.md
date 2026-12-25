@@ -2,18 +2,16 @@
 
 > **Ecosistema**: AECB (cualquier repo consumidor)  
 > **Ubicación Canónica**: `scripts/py/git_flow_helper.py`  
-> **Gobernanza**: ADR-0006 (Trunk-Based Development & Multi-Tier Promotion)  
+> **Gobernanza**: [ADR-0010](../../02-adr/ADR_aecb_0010_branching_strategy_archetypes.md) (`tbd-tags` y `tbd-env-ff`)  
 
 ---
 
 ## 1. Filosofía de Promoción Multi-Tier
 
-El repo consumidor implementa un modelo de desarrollo basado en tronco canónico (*Trunk-Based Development*):
+El repo consumidor declara su arquetipo en `.governance/aecb.json` (`git.model`):
 
-- Todo cambio se integra exclusivamente en `main` mediante PRs aisladas con squash, que fusiona una persona (`LOCAL`).
-- La promoción hacia entornos físicos de prueba (`SANDBOX`) y producción (`LIVE`) se orquesta a través de **etiquetas Git semánticas inmutables**:
-  - `SANDBOX`: etiqueta `vX.Y.Z-sandbox` desplegada en el host `hosts.sandbox`.
-  - `LIVE`: etiqueta `vX.Y.Z` desplegada en el host `hosts.live`.
+- **`tbd-tags`**: todo cambio entra en `main` mediante PR con *Squash & Merge*; la promoción hacia `SANDBOX` y `LIVE` se orquesta mediante etiquetas Git semánticas anotadas (`vX.Y.Z-sandbox`, `vX.Y.Z`) usando `--action promote`.
+- **`tbd-env-ff`**: `main`, `sandbox` y `live` son ramas persistentes; la promoción es exclusivamente **Fast-Forward** (`--action promote-ff --from-branch main --to-branch sandbox`), sin PRs con merge commit, y opcionalmente añade etiqueta anotada (`--tag`).
 
 Los hosts no viven en el plugin: se leen de la capa de entorno de `aecb_config`
 (`~/.config/aecb/env.json` / `%APPDATA%\aecb\env.json`, override opcional `AECB_ENV_DIR`) o de `AECB_HOSTS_SANDBOX` / `AECB_HOSTS_LIVE`.

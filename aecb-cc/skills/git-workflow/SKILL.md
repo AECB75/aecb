@@ -23,32 +23,30 @@ Sigue las secciones de abajo en orden: When to Activate, Branching Strategies, C
 
 ## Branching Strategies
 
-### Trunk-Based Development with Environment Promotion (Monorepo Standard - ADR-0006)
+### Trunk-Based Development by Archetype (ADR-0010)
 
-Standard strategy for Google-aligned monorepos and multi-tier environments (Local, Sandbox, Live):
+Standard strategies configurable in `.governance/aecb.json` (`git.model`):
+
+- **`tbd-tags`** (plugins, libraries, host configs): single persistent `main`, short-lived branches (`< 48h` `feat`, `< 24h` others), Squash & Merge, immutable annotated tags `vX.Y.Z` (and optional `vX.Y.Z-sandbox`).
+- **`tbd-env-ff`** (multi-tier monorepos): `main` -> `sandbox` -> `live` promoted **strictly by Fast-Forward** (`git_flow_helper.py --action promote-ff`), never via merge-commit promotion PRs; optional `patch/<project>/<cve>` (`git.allow_patch=true`, `< 12h`).
 
 ```text
-main (trunk / LOCAL - always deployable)
+main (trunk - always deployable)
   │
-  ├── feat/<project>/<name>   → Squash/FF merge (< 48h)
-  ├── fix/<project>/<name>    → Squash/FF merge (< 24h)
-  ├── infra/<project>/<name>  → Squash/FF merge (< 24h)
-  └── docs/<project>/<name>   → Squash/FF merge (< 24h)
+  ├── feat/<project>/<name>   → Squash & Merge (< 48h)
+  ├── fix/<project>/<name>    → Squash & Merge (< 24h)
+  ├── infra/<project>/<name>  → Squash & Merge (< 24h)
+  └── docs/<project>/<name>   → Squash & Merge (< 24h)
   │
-  ├── Tag vX.Y.Z-sandbox      → Deployed to SANDBOX (QA)
-  └── Tag vX.Y.Z              → Deployed to LIVE (Production)
+  ├── tbd-tags:   Tag vX.Y.Z-sandbox → SANDBOX | Tag vX.Y.Z → LIVE
+  └── tbd-env-ff: Fast-Forward main → sandbox → live (promote-ff)
 ```
 
-**Conventions (ADR-0006):**
+**Conventions (ADR-0010):**
 
-- **Branch Naming**: `<type>/<project>/<short-description>` where type is `feat`, `fix`, `refactor`, `infra`, `chore`, `docs` or `test` (`<PLUGIN>/scripts/py/validate_branch.py`). Never push a branch named by the environment (`claude/*`, `worktree-*`): rename it or push `HEAD:<type>/<project>/<name>`.
-- **Merge Strategy**: Fast-Forward or Squash and Merge only (linear history, zero merge bubbles).
-- **Environment Promotion**:
-  - `LOCAL` (development): continuous from trunk `main`.
-  - `SANDBOX` (QA): annotated tag `vX.Y.Z-sandbox` or `vX.Y.Z-rc.N`.
-  - `LIVE` (production): immutable semantic tag `vX.Y.Z` validated in Sandbox.
-  - The Sandbox and Live hosts come from the environment layer of `aecb_config` (`hosts.sandbox`, `hosts.live`); the plugin has no defaults.
-- **Automation**: `python3 <PLUGIN>/scripts/py/git_flow_helper.py`.
+- **Branch Naming**: `<type>/<project>/<short-description>` where type is `feat`, `fix`, `refactor`, `infra`, `chore`, `docs`, `test` (plus `patch` when `git.allow_patch=true`) validated by `<PLUGIN>/scripts/py/validate_branch.py`. `dependabot/*` is exempted on `git push` only. Never push environment-named branches (`claude/*`, `worktree-*`).
+- **Merge Strategy**: Squash and Merge into `main`; Fast-Forward only (`--ff-only`) between environment branches (linear history, zero merge bubbles).
+- **Automation**: `python3 <PLUGIN>/scripts/py/git_flow_helper.py` (`new-branch`, `promote`, `promote-ff`, `create-pr`, `complete-task`).
 
 ### GitHub Flow (Simple)
 

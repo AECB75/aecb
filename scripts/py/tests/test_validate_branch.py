@@ -102,3 +102,25 @@ def test_cli_git_command_exit_codes():
                           capture_output=True, text=True, check=False)
     assert bad.returncode == 1 and "[BRANCH-GUARD]" in bad.stdout
     assert good.returncode == 0 and good.stdout == ""
+
+
+def test_patch_and_custom_protected_branches_via_config(tmp_path):
+    from validate_branch import is_patch_branch
+
+    (tmp_path / ".governance").mkdir()
+    (tmp_path / ".governance" / "aecb.json").write_text(
+        '{"git": {"model": "tbd-env-ff", "protected_branches": ["main", "sandbox", "live"], "allow_patch": true}}',
+        encoding="utf-8",
+    )
+    assert validate_branch_name("patch/api/CVE-2026-0001", repo_root=tmp_path)[0] is True
+    assert is_patch_branch("patch/api/CVE-2026-0001") is True
+    assert validate_branch_name("sandbox", repo_root=tmp_path)[0] is False
+    assert validate_branch_name("sandbox", allow_main=True, repo_root=tmp_path)[0] is True
+    assert validate_branch_name("live", repo_root=tmp_path)[0] is False
+    assert validate_branch_name("live", allow_main=True, repo_root=tmp_path)[0] is True
+
+
+def test_dependabot_allowed_on_push_only():
+    dep_branch = "dependabot/npm_and_yarn/web/deps-1234"
+    assert invalid_branches_in_command(f"git push origin HEAD:{dep_branch}", _current) == []
+    assert invalid_branches_in_command(f"git switch -c {dep_branch}", _current) == [dep_branch]

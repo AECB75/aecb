@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Asistente de ciclo de vida Git en Python stdlib pura (git_flow_helper.py).
 
-Reemplaza ``scripts/ps1/git-flow-helper.ps1`` y
-``scripts/sh/git-flow-helper.sh``. Obtiene ``projects``, ``hosts.live`` y
-``hosts.sandbox`` desde ``aecb_config.py`` sin valores hardcodeados ni ``shell=True``.
+Soporta ambos arquetipos definidos en ADR-0010 (`tbd-tags` y `tbd-env-ff`).
+Obtiene `projects`, `git.protected_branches`, `hosts.live` y `hosts.sandbox`
+desde `aecb_config.py` sin valores hardcodeados ni `shell=True`.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -26,18 +26,27 @@ import aecb_config  # noqa: E402
 
 ENCODING = "utf-8"
 ENV_SANDBOX = "sandbox"
+ENV_LIVE = "live"
 GIT_CHECKOUT = "checkout"
+GIT_REV_PARSE = "rev-parse"
 DOCKER_COMPOSE = "compose"
 FLAG_TITLE = "--title"
-ACTIONS = ("new-branch", "promote", "status", "create-pr", "complete-task")
-BRANCH_TYPES = ("feat", "fix", "refactor", "infra", "docs", "chore", "test")
-ENVIRONMENTS = (ENV_SANDBOX, "live")
-PROTECTED_BRANCHES = frozenset({"main", ENV_SANDBOX, "live", ""})
+ACTIONS = ("new-branch", "promote", "promote-ff", "status", "create-pr", "complete-task")
+BRANCH_TYPES = ("feat", "fix", "patch", "refactor", "infra", "docs", "chore", "test")
+ENVIRONMENTS = (ENV_SANDBOX, ENV_LIVE)
+PROTECTED_BRANCHES = frozenset({"main", ENV_SANDBOX, ENV_LIVE, ""})
+PROMOTE_FF_ENV_VAR = "AECB_PROMOTE_FF"
 HEALTH_ATTEMPTS = 3
 HEALTH_DELAY_SEC = 5
 
 
-def _run(cmd: Sequence[str], cwd: Path, check: bool = True, capture: bool = False) -> subprocess.CompletedProcess[str]:
+def _run(
+    cmd: Sequence[str],
+    cwd: Path,
+    check: bool = True,
+    capture: bool = False,
+    env: Optional[Dict[str, str]] = None,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         list(cmd),
         cwd=str(cwd),
@@ -45,6 +54,7 @@ def _run(cmd: Sequence[str], cwd: Path, check: bool = True, capture: bool = Fals
         capture_output=capture,
         text=True,
         encoding=ENCODING,
+        env=env,
     )
 
 
@@ -97,7 +107,7 @@ def _action_new_branch(args: argparse.Namespace, repo_root: Path) -> int:
 
 
 def _deploy_with_rollback(repo_root: Path, env_name: str, target_host: str) -> int:
-    prev_commit = _run(["git", "rev-parse", "HEAD"], repo_root, capture=True).stdout.strip()
+    prev_commit = _run(["git", GIT_REV_PARSE, "HEAD"], repo_root, capture=True).stdout.strip()
     try:
         print("[+] Ejecutando pull y recreación de contenedores...")
         _run(["docker", DOCKER_COMPOSE, "pull"], repo_root)
@@ -146,6 +156,40 @@ def _action_promote(args: argparse.Namespace, repo_root: Path) -> int:
         print("[DRY-RUN] Sondas de salud aprobadas (200 OK / healthy). Despliegue completado.")
         return 0
     return _deploy_with_rollback(repo_root, args.environment, target_host)
+
+
+def _action_promote_ff(args: argparse.Namespace, repo_root: Path) -> int:
+    """Promociona entre ramas persistentes exclusivamente por fast-forward (ADR-0010 `tbd-env-ff`)."""
+    src = (args.from_branch or "main").strip()
+    dst = (args.to_branch or args.environment).strip()
+    if src == dst:
+        raise ValueError(f"La rama origen y destino no pueden ser la misma ('{src}').")
+    if args.dry_run:
+        print(f"[DRY-RUN] Verificando fast-forward origin/{src} -> origin/{dst}...")
+        print(f"[DRY-RUN] git push origin origin/{src}:refs/heads/{dst}")
+        if args.tag:
+            print(f"[DRY-RUN] Creando y subiendo tag anotado '{args.tag}' en origin/{src}...")
+        return 0
+    _run(["git", "fetch", "--prune", "origin", src, dst], repo_root)
+    src_sha = _run(["git", GIT_REV_PARSE, f"origin/{src}"], repo_root, capture=True).stdout.strip()
+    dst_sha = _run(["git", GIT_REV_PARSE, f"origin/{dst}"], repo_root, capture=True).stdout.strip()
+    anc = _run(["git", "merge-base", "--is-ancestor", dst_sha, src_sha], repo_root, check=False)
+    if anc.returncode != 0:
+        raise RuntimeError(
+            f"origin/{dst} ({dst_sha[:7]}) no es ancestro de origin/{src} ({src_sha[:7]}): "
+            "promoción no fast-forward rechazada."
+        )
+    if src_sha == dst_sha:
+        print(f"[OK] origin/{dst} ya está alineada con origin/{src} ({src_sha[:7]}).")
+    else:
+        env = {**os.environ, PROMOTE_FF_ENV_VAR: "1"}
+        _run(["git", "push", "origin", f"{src_sha}:refs/heads/{dst}"], repo_root, env=env)
+        print(f"[OK] Promoción fast-forward completada: origin/{src} -> origin/{dst} ({src_sha[:7]}).")
+    if args.tag:
+        _run(["git", "tag", "-a", args.tag, src_sha, "-m", f"release: promoción a {args.tag}"], repo_root)
+        _run(["git", "push", "origin", args.tag], repo_root)
+        print(f"[OK] Tag anotado '{args.tag}' publicado en {src_sha[:7]}.")
+    return 0
 
 
 def _default_pr_body(title: str, branch: str) -> str:
@@ -209,6 +253,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> tuple[argparse.Namespace
     parser.add_argument("--project", "-Project", default="")
     parser.add_argument("--name", "-Name", default="")
     parser.add_argument("--tag", "-Tag", default="")
+    parser.add_argument("--from-branch", default="main")
+    parser.add_argument("--to-branch", default="")
     parser.add_argument(FLAG_TITLE, "-Title", default="")
     parser.add_argument("--body", "-Body", default="")
     parser.add_argument("--review-only", "-ReviewOnly", action="store_true")
@@ -230,6 +276,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _action_new_branch(args, repo_root)
         if args.action == "promote":
             return _action_promote(args, repo_root)
+        if args.action == "promote-ff":
+            return _action_promote_ff(args, repo_root)
         if args.action == "create-pr":
             return _action_create_pr(args, repo_root)
         return _action_complete_task(args, extra, repo_root)

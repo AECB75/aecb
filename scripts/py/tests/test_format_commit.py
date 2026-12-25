@@ -121,3 +121,8 @@ def test_projects_come_from_consumer_repo(tmp_path, monkeypatch):
 def test_without_declared_projects_any_slug_is_valid():
     assert validate_commit_message("feat-[cualquiera]: algo" + MSG_BODY, projects=None).is_valid
     assert not validate_commit_message("feat-[Mal Slug]: algo" + MSG_BODY, projects=None).is_valid
+
+
+def test_infra_and_patch_types_are_allowed():
+    assert validate_commit_message("[infra]-[scripts]: activar guarda pre-push" + MSG_BODY).is_valid
+    assert validate_commit_message("[patch]-[aecb]: mitigar vulnerabilidad cve" + MSG_BODY).is_valid
