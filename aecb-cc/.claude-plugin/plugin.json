@@ -3,11 +3,11 @@
   "version": "6.0.0",
   "description": "Anything Everything Can Believe (aecb) para Claude Code: mismas skills, subagentes, reglas y hooks de seguridad que aecb-agy, más comandos slash propios.",
   "author": {
-    "name": "ACB75",
-    "url": "https://github.com/ACB75"
+    "name": "AECB75",
+    "url": "https://github.com/AECB75"
   },
-  "homepage": "https://github.com/ACB75/aecb",
-  "repository": "https://github.com/ACB75/aecb",
+  "homepage": "https://github.com/AECB75/aecb",
+  "repository": "https://github.com/AECB75/aecb",
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
   "keywords": [

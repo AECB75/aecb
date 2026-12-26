@@ -153,6 +153,9 @@ def test_ca01_install_py_preserves_existing_settings_json(tmp_path: Path) -> Non
         (fake_repo / "scripts" / "py" / mod).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
     shutil.copytree(_REPO_ROOT / "aecb-cc" / "project-template", fake_repo / "aecb-cc" / "project-template")
     shutil.copy2(_REPO_ROOT / "install.py", fake_repo / "install.py")
+    shutil.copy2(_REPO_ROOT / "harnesses.json", fake_repo / "harnesses.json")
+    for mod in ("harness_registry.py", "aecb_python.py"):
+        shutil.copy2(_REPO_ROOT / "scripts" / "py" / mod, fake_repo / "scripts" / "py" / mod)
 
     dest = tmp_path / "consumer-proj"
     (dest / ".claude").mkdir(parents=True)

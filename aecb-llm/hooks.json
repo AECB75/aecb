@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/aecb_llm_hooks.py\" session-start",
+            "command": "${AECB_PYTHON} \"${AECB_PLUGIN_ROOT}/scripts/py/aecb_llm_hooks.py\" session-start",
             "timeout": 10
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${AECB_PLUGIN_ROOT}/scripts/py/aecb_llm_hooks.py\" stop",
+            "command": "${AECB_PYTHON} \"${AECB_PLUGIN_ROOT}/scripts/py/aecb_llm_hooks.py\" stop",
             "timeout": 5
           }
         ]

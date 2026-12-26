@@ -85,3 +85,40 @@ def test_sync_repo_auto_detects_python_stack(tmp_path: Path) -> None:
     assert lock["profiles"] == ["python"]
     assert lock["source"] == "detected"
     assert set(sp.get_profile("python").skills) - set(sp.get_profile("generic").skills) <= set(lock["skills"])
+
+
+@pytest.mark.parametrize(
+    "raw_python,expected_prefix",
+    [
+        ("/usr/bin/python3", "/usr/bin/python3 "),
+        ("/opt/my env/bin/python3", '"/opt/my env/bin/python3" '),
+        (r"C:\Program Files\Python312\python.exe", '"C:/Program Files/Python312/python.exe" '),
+    ],
+)
+def test_sync_substitutes_python_placeholder_in_hooks_json(
+    tmp_path: Path,
+    raw_python: str,
+    expected_prefix: str,
+) -> None:
+    dest = tmp_path / "plugin"
+    rc = sync_mod.main([
+        "--phase", "generic",
+        "--dest", str(dest),
+        "--aecb-root", str(_REPO_ROOT),
+        "--python", raw_python,
+    ])
+    assert rc == 0
+    hooks_raw = (dest / "hooks.json").read_text(encoding="utf-8")
+    assert "${AECB_PYTHON}" not in hooks_raw
+    assert "${AECB_PLUGIN_ROOT}" not in hooks_raw
+    data = json.loads(hooks_raw)
+    commands = [
+        h["command"]
+        for group in data.values()
+        for entries in group.values()
+        for entry in entries
+        for h in entry.get("hooks", [])
+    ]
+    assert len(commands) == 29
+    assert all(cmd.startswith(expected_prefix) for cmd in commands)
+
