@@ -6,7 +6,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict, Iterator, Tuple
+from typing import Any
+from collections.abc import Iterator
 
 import pytest
 
@@ -22,13 +23,13 @@ TOKEN = "tok-secreto-123"
 
 
 @pytest.fixture()
-def fake() -> Iterator[Tuple[type, str]]:
+def fake() -> Iterator[tuple[type, str]]:
     server, handler, url = start_fake()
     yield handler, url
     server.shutdown()
 
 
-def _settings(tmp_path: Path, url: str, project: Any = None, **llm: Any) -> Tuple[core.Settings, Path]:
+def _settings(tmp_path: Path, url: str, project: Any = None, **llm: Any) -> tuple[core.Settings, Path]:
     repo, environ = make_repo(tmp_path, project, {"llm": {"url": url, "tool": MODEL, **llm}})
     return core.load_settings(repo, environ), repo
 
@@ -107,7 +108,7 @@ def test_status_ready_and_token_hidden(tmp_path: Path, fake) -> None:
 
 
 @pytest.mark.parametrize("llm, reason", [({"tool": ""}, "llm.tool"), ({"tool": "otro"}, "no anuncia")])
-def test_status_missing_tool_model(tmp_path: Path, fake, llm: Dict[str, str], reason: str) -> None:
+def test_status_missing_tool_model(tmp_path: Path, fake, llm: dict[str, str], reason: str) -> None:
     _, url = fake
     settings, _ = _settings(tmp_path, url, **llm)
     assert reason in core.get_status(settings).reason
@@ -239,7 +240,7 @@ def test_code_role_and_fallbacks(tmp_path: Path, fake) -> None:
     ({"task": "summarize", "text": "x", "paths": ["a"]}, "uno de los dos"),
     ({"task": "classify", "text": "x"}, "Faltan parámetros"),
 ])
-def test_run_errors_are_structured(tmp_path: Path, fake, args: Dict[str, Any], message: str) -> None:
+def test_run_errors_are_structured(tmp_path: Path, fake, args: dict[str, Any], message: str) -> None:
     _, url = fake
     settings, repo = _settings(tmp_path, url)
     assert message in core.run_task(settings, args, repo)["error"]

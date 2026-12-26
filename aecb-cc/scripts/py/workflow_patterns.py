@@ -13,7 +13,8 @@ from dataclasses import dataclass
 import heapq
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -24,7 +25,7 @@ import agent_runner as ar  # noqa: E402
 PATTERN_CLASSIFY_AND_ACT, PATTERN_FAN_OUT_AND_SYNTHESIZE = "classify-and-act", "fan-out-and-synthesize"
 PATTERN_ADVERSARIAL_VERIFICATION, PATTERN_GENERATE_AND_FILTER = "adversarial-verification", "generate-and-filter"
 PATTERN_TOURNAMENT, PATTERN_LOOP_UNTIL_DONE = "tournament", "loop-until-done"
-VALID_PATTERNS: Tuple[str, ...] = (
+VALID_PATTERNS: tuple[str, ...] = (
     PATTERN_CLASSIFY_AND_ACT, PATTERN_FAN_OUT_AND_SYNTHESIZE, PATTERN_ADVERSARIAL_VERIFICATION,
     PATTERN_GENERATE_AND_FILTER, PATTERN_TOURNAMENT, PATTERN_LOOP_UNTIL_DONE,
 )
@@ -45,14 +46,14 @@ class WorkflowPatternSpec:
     summary: str
     default_budget: int
     min_nodes: int
-    default_roles: Tuple[str, ...]
+    default_roles: tuple[str, ...]
     when_to_use: str
     max_iterations: int = 1
 
 
 _PWS = (ROLE_PLANNER, ROLE_WORKER, ROLE_SYNTHESIZER)
 _WRS = (ROLE_WORKER, ROLE_REVIEWER, ROLE_SYNTHESIZER)
-PATTERN_SPECS: Dict[str, WorkflowPatternSpec] = {
+PATTERN_SPECS: dict[str, WorkflowPatternSpec] = {
     PATTERN_CLASSIFY_AND_ACT: WorkflowPatternSpec(
         PATTERN_CLASSIFY_AND_ACT, "Clasifica y enruta a ramas especializadas antes de consolidar.",
         4000, 3, _PWS, "Tareas heterogéneas que exigen triage antes de actuar."),
@@ -74,7 +75,7 @@ PATTERN_SPECS: Dict[str, WorkflowPatternSpec] = {
 }
 
 
-def list_patterns() -> Tuple[WorkflowPatternSpec, ...]:
+def list_patterns() -> tuple[WorkflowPatternSpec, ...]:
     """Devuelve las 6 especificaciones en orden canónico."""
     return tuple(PATTERN_SPECS[name] for name in VALID_PATTERNS)
 
@@ -87,7 +88,7 @@ def normalize_pattern_name(name: str) -> str:
     return cleaned
 
 
-def _node(node_id: str, feature_id: str, deps: Sequence[str], agent: str, cmd: Tuple[str, ...]) -> Dict[str, Any]:
+def _node(node_id: str, feature_id: str, deps: Sequence[str], agent: str, cmd: tuple[str, ...]) -> dict[str, Any]:
     return {
         K_ID: node_id, K_FEATURE_ID: feature_id, K_DEPENDS: list(deps), K_AGENT: agent,
         K_WORKTREE: "", K_VERIFY_CMD: list(cmd), K_STATUS: STATUS_PENDING,
@@ -95,17 +96,17 @@ def _node(node_id: str, feature_id: str, deps: Sequence[str], agent: str, cmd: T
     }
 
 
-def _fan_nodes(fid: str, root_id: str, prefix: str, end_id: str, branches: int, cmd: Tuple[str, ...]) -> List[Dict[str, Any]]:
+def _fan_nodes(fid: str, root_id: str, prefix: str, end_id: str, branches: int, cmd: tuple[str, ...]) -> list[dict[str, Any]]:
     workers = [f"{prefix}-{i}" for i in range(1, branches + 1)]
     return [_node(root_id, fid, (), ROLE_PLANNER, cmd)] + [
         _node(wid, fid, (root_id,), ROLE_WORKER, cmd) for wid in workers
     ] + [_node(end_id, fid, workers, ROLE_SYNTHESIZER, cmd)]
 
 
-def _tournament_nodes(fid: str, branches: int, cmd: Tuple[str, ...]) -> List[Dict[str, Any]]:
+def _tournament_nodes(fid: str, branches: int, cmd: tuple[str, ...]) -> list[dict[str, Any]]:
     candidates = [f"candidate-{i}" for i in range(1, branches + 1)]
     nodes = [_node(cid, fid, (), ROLE_WORKER, cmd) for cid in candidates]
-    matches: List[str] = []
+    matches: list[str] = []
     for idx in range(0, len(candidates), 2):
         mid = f"match-{idx // 2 + 1}"
         matches.append(mid)
@@ -114,10 +115,10 @@ def _tournament_nodes(fid: str, branches: int, cmd: Tuple[str, ...]) -> List[Dic
     return nodes
 
 
-def _loop_nodes(fid: str, max_iters: int, cmd: Tuple[str, ...]) -> List[Dict[str, Any]]:
+def _loop_nodes(fid: str, max_iters: int, cmd: tuple[str, ...]) -> list[dict[str, Any]]:
     iters = max(1, min(int(max_iters), MAX_LOOP_ITERS))
-    nodes: List[Dict[str, Any]] = []
-    prev: Tuple[str, ...] = ()
+    nodes: list[dict[str, Any]] = []
+    prev: tuple[str, ...] = ()
     for idx in range(1, iters + 1):
         wid, cid = f"iter-{idx}", f"check-{idx}"
         nodes.extend((_node(wid, fid, prev, ROLE_WORKER, cmd), _node(cid, fid, (wid,), ROLE_REVIEWER, cmd)))
@@ -126,7 +127,7 @@ def _loop_nodes(fid: str, max_iters: int, cmd: Tuple[str, ...]) -> List[Dict[str
     return nodes
 
 
-def _build_nodes(pattern: str, fid: str, count: int, max_iters: int, cmd: Tuple[str, ...]) -> List[Dict[str, Any]]:
+def _build_nodes(pattern: str, fid: str, count: int, max_iters: int, cmd: tuple[str, ...]) -> list[dict[str, Any]]:
     branches = max(MIN_BRANCHES, int(count))
     if pattern == PATTERN_CLASSIFY_AND_ACT:
         return _fan_nodes(fid, "classify", "act", "finalize", branches, cmd)
@@ -149,7 +150,7 @@ def _build_nodes(pattern: str, fid: str, count: int, max_iters: int, cmd: Tuple[
     return _loop_nodes(fid, max_iters, cmd)
 
 
-def _assign_estimates(nodes: List[Dict[str, Any]], budget: int) -> None:
+def _assign_estimates(nodes: list[dict[str, Any]], budget: int) -> None:
     if isinstance(budget, bool) or not isinstance(budget, int) or budget < len(nodes):
         raise ValueError(f"token_budget insuficiente ({budget}) para {len(nodes)} nodos.")
     share = max(1, budget // len(nodes))
@@ -159,8 +160,8 @@ def _assign_estimates(nodes: List[Dict[str, Any]], budget: int) -> None:
 
 def build_pattern_graph(
     pattern: str, *, feature_id: str = "", count: int = 3, max_iters: int = 3,
-    token_budget: Optional[int] = None, verify_cmd: Tuple[str, ...] = (),
-) -> Dict[str, Any]:
+    token_budget: int | None = None, verify_cmd: tuple[str, ...] = (),
+) -> dict[str, Any]:
     """Construye un diccionario ``task_graph.json`` acíclico para uno de los 6 patrones."""
     canonical = normalize_pattern_name(pattern)
     budget = PATTERN_SPECS[canonical].default_budget if token_budget is None else token_budget
@@ -185,7 +186,7 @@ def build_workflow_source(pattern: str, feature_id: str = "") -> str:
 def _entry_id(entry: Any) -> str:
     return str(entry.get(K_ID) or "").strip() if isinstance(entry, Mapping) else ""
 
-def _collect_edges(nodes: Sequence[Mapping[str, Any]], id_set: set[str]) -> Tuple[Dict[str, int], Dict[str, List[str]], List[str]]:
+def _collect_edges(nodes: Sequence[Mapping[str, Any]], id_set: set[str]) -> tuple[dict[str, int], dict[str, list[str]], list[str]]:
     in_deg, children, issues = {nid: 0 for nid in id_set}, {nid: [] for nid in id_set}, []
     for entry in nodes:
         nid = _entry_id(entry)
@@ -199,8 +200,8 @@ def _collect_edges(nodes: Sequence[Mapping[str, Any]], id_set: set[str]) -> Tupl
                 children[dep].append(nid)
     return in_deg, children, issues
 
-def _check_acyclic(nodes: Sequence[Mapping[str, Any]]) -> List[str]:
-    issues: List[str] = []
+def _check_acyclic(nodes: Sequence[Mapping[str, Any]]) -> list[str]:
+    issues: list[str] = []
     id_set: set[str] = set()
     for entry in nodes:
         nid = _entry_id(entry)
@@ -224,7 +225,7 @@ def _check_acyclic(nodes: Sequence[Mapping[str, Any]]) -> List[str]:
         issues.append("Ciclo detectado en el grafo del patrón.")
     return issues
 
-def _check_budget(raw_nodes: Sequence[Any], budget: Any) -> List[str]:
+def _check_budget(raw_nodes: Sequence[Any], budget: Any) -> list[str]:
     if budget is None:
         return []
     if isinstance(budget, bool) or not isinstance(budget, int) or budget <= 0:
@@ -235,7 +236,7 @@ def _check_budget(raw_nodes: Sequence[Any], budget: Any) -> List[str]:
         return [f"token_budget excedido (estimated={est_total}, used={used_total}, budget={budget})."]
     return []
 
-def validate_pattern_workflow(pattern: str, graph_dict: Mapping[str, Any], source: Optional[str] = None) -> List[str]:
+def validate_pattern_workflow(pattern: str, graph_dict: Mapping[str, Any], source: str | None = None) -> list[str]:
     """Valida patrón, DAG, presupuesto ``token_budget`` y fuente Python opcional."""
     try:
         canonical = normalize_pattern_name(pattern)

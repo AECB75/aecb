@@ -10,7 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 
 SPLIT_TRAIN = "train"
 SPLIT_HELD_OUT = "held-out"
@@ -29,7 +30,7 @@ _K_OVERFIT = "overfit_warning"
 _K_HELD_OUT_RATIO = "held_out_ratio"
 UTF8 = "utf-8"
 
-DEFAULT_GRADER_SAMPLES: Tuple[str, ...] = (
+DEFAULT_GRADER_SAMPLES: tuple[str, ...] = (
     "## Verification\n- All pytest checks passed (exit code 0). Edge cases verified.\nRun `pytest -q`.",
     "This should work, probably fine. TODO verify later.",
 )
@@ -61,10 +62,10 @@ def assign_split(case: Mapping[str, Any], held_out_ratio: float = DEFAULT_HELD_O
 def partition_cases(
     cases: Sequence[Mapping[str, Any]],
     held_out_ratio: float = DEFAULT_HELD_OUT_RATIO,
-) -> Dict[str, List[Dict[str, Any]]]:
+) -> dict[str, list[dict[str, Any]]]:
     """Divide los casos en diccionarios {'train': [...], 'held-out': [...]} sin mutar la entrada."""
     _validate_unit_interval(held_out_ratio, _K_HELD_OUT_RATIO)
-    buckets: Dict[str, List[Dict[str, Any]]] = {SPLIT_TRAIN: [], SPLIT_HELD_OUT: []}
+    buckets: dict[str, list[dict[str, Any]]] = {SPLIT_TRAIN: [], SPLIT_HELD_OUT: []}
     for case in cases:
         resolved = assign_split(case, held_out_ratio=held_out_ratio)
         entry = dict(case)
@@ -73,16 +74,16 @@ def partition_cases(
     return buckets
 
 
-def summarize_split_scores(results: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+def summarize_split_scores(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Resume total, passed, failed y score (0..1 o None si vacío) para un split."""
     total = len(results)
     passed = sum(1 for item in results if item.get(_K_STATUS) == _CHECK_PASS)
     failed = total - passed
-    score: Optional[float] = round(passed / total, 4) if total > 0 else None
+    score: float | None = round(passed / total, 4) if total > 0 else None
     return {_K_TOTAL: total, _K_PASSED: passed, _K_FAILED: failed, _K_SCORE: score}
 
 
-def _extract_baseline_scores(baseline: Optional[Mapping[str, Any]]) -> Tuple[Optional[float], Optional[float]]:
+def _extract_baseline_scores(baseline: Mapping[str, Any] | None) -> tuple[float | None, float | None]:
     if not isinstance(baseline, Mapping):
         return None, None
     container = baseline.get(_K_SPLITS) if isinstance(baseline.get(_K_SPLITS), Mapping) else baseline
@@ -96,17 +97,17 @@ def _extract_baseline_scores(baseline: Optional[Mapping[str, Any]]) -> Tuple[Opt
 
 
 def detect_overfit(
-    current_train: Optional[float],
-    current_held_out: Optional[float],
-    baseline_train: Optional[float] = None,
-    baseline_held_out: Optional[float] = None,
-) -> Dict[str, Any]:
+    current_train: float | None,
+    current_held_out: float | None,
+    baseline_train: float | None = None,
+    baseline_held_out: float | None = None,
+) -> dict[str, Any]:
     """Alerta sobreajuste si train mejora mientras held-out empeora respecto al baseline."""
-    gap: Optional[float] = None
+    gap: float | None = None
     if current_train is not None and current_held_out is not None:
         gap = round(current_train - current_held_out, 4)
-    train_delta: Optional[float] = None
-    held_delta: Optional[float] = None
+    train_delta: float | None = None
+    held_delta: float | None = None
     if current_train is not None and baseline_train is not None:
         train_delta = round(current_train - baseline_train, 4)
     if current_held_out is not None and baseline_held_out is not None:
@@ -123,11 +124,11 @@ def detect_overfit(
 def build_split_report(
     case_results: Sequence[Mapping[str, Any]],
     held_out_ratio: float = DEFAULT_HELD_OUT_RATIO,
-    baseline: Optional[Mapping[str, Any]] = None,
-) -> Dict[str, Any]:
+    baseline: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """Construye el reporte agregado train/held-out y alerta de sobreajuste."""
     ratio = _validate_unit_interval(held_out_ratio, _K_HELD_OUT_RATIO)
-    grouped: Dict[str, List[Mapping[str, Any]]] = {SPLIT_TRAIN: [], SPLIT_HELD_OUT: []}
+    grouped: dict[str, list[Mapping[str, Any]]] = {SPLIT_TRAIN: [], SPLIT_HELD_OUT: []}
     for item in case_results:
         split_name = assign_split(item, held_out_ratio=ratio)
         grouped[split_name].append(item)
@@ -143,7 +144,7 @@ def build_split_report(
     }
 
 
-def load_baseline_report(path: Optional[Path]) -> Optional[Dict[str, Any]]:
+def load_baseline_report(path: Path | None) -> dict[str, Any] | None:
     """Carga un reporte JSON previo opcional para detectar regresiones train vs held-out."""
     if path is None:
         return None
@@ -169,12 +170,12 @@ def check_grader_consistency(
     *,
     runs: int = 2,
     max_flip_rate: float = 0.0,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Ejecuta el grader ``runs`` veces por salida y mide la tasa de discrepancia (flip rate)."""
     if runs < 2:
         raise ValueError(f"runs debe ser >= 2 (recibido: {runs}).")
     threshold = _validate_unit_interval(max_flip_rate, "max_flip_rate")
-    details: List[Dict[str, Any]] = []
+    details: list[dict[str, Any]] = []
     flips = 0
     for idx, sample in enumerate(outputs):
         raw_runs = [grader(sample) for _ in range(runs)]
@@ -203,7 +204,7 @@ def check_grader_consistency(
     }
 
 
-def default_eval_grader(output: str) -> Dict[str, Any]:
+def default_eval_grader(output: str) -> dict[str, Any]:
     """Grader local determinista ($0) basado en self_improve.evaluate_agent_output."""
     import self_improve  # noqa: PLC0415 - carga perezosa
 
@@ -215,7 +216,7 @@ def default_eval_grader(output: str) -> Dict[str, Any]:
     }
 
 
-def load_grader_samples(samples: Sequence[str] = (), samples_file: Optional[Path] = None) -> List[str]:
+def load_grader_samples(samples: Sequence[str] = (), samples_file: Path | None = None) -> list[str]:
     """Resuelve las salidas a comprobar en --check-grader (CLI, fichero o muestras por defecto)."""
     collected = [s for s in samples if s is not None]
     if samples_file is not None:

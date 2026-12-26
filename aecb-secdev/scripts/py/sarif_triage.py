@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -18,19 +18,19 @@ if str(_HERE) not in sys.path:
 import secdev_core_bridge as bridge  # noqa: E402
 
 SEV_CRITICAL, SEV_HIGH, SEV_MEDIUM, SEV_LOW, SEV_INFO = "CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"
-SEVERITY_ORDER: Tuple[str, ...] = (SEV_CRITICAL, SEV_HIGH, SEV_MEDIUM, SEV_LOW, SEV_INFO)
-SEVERITY_RANK: Dict[str, int] = {sev: idx for idx, sev in enumerate(SEVERITY_ORDER)}
-LEVEL_TO_SEV: Dict[str, str] = {"error": SEV_HIGH, "warning": SEV_MEDIUM, "note": SEV_LOW, "none": SEV_INFO}
-FAIL_ON_CHOICES: Tuple[str, ...] = (SEV_CRITICAL, SEV_HIGH, SEV_MEDIUM, SEV_LOW)
+SEVERITY_ORDER: tuple[str, ...] = (SEV_CRITICAL, SEV_HIGH, SEV_MEDIUM, SEV_LOW, SEV_INFO)
+SEVERITY_RANK: dict[str, int] = {sev: idx for idx, sev in enumerate(SEVERITY_ORDER)}
+LEVEL_TO_SEV: dict[str, str] = {"error": SEV_HIGH, "warning": SEV_MEDIUM, "note": SEV_LOW, "none": SEV_INFO}
+FAIL_ON_CHOICES: tuple[str, ...] = (SEV_CRITICAL, SEV_HIGH, SEV_MEDIUM, SEV_LOW)
 
 _K_PROPERTIES, _K_TAGS, _K_SEC_SEV, _UNKNOWN = "properties", "tags", "security-severity", "unknown"
 _CWE_RE = re.compile(r"\bCWE-(\d+)\b", re.IGNORECASE)
 _OWASP_RE = re.compile(r"\b(A(?:0[1-9]|10)):(20\d\d)\b", re.IGNORECASE)
-_OWASP_21_TO_25: Dict[str, str] = {
+_OWASP_21_TO_25: dict[str, str] = {
     "A01": "A01", "A02": "A04", "A03": "A05", "A04": "A06", "A05": "A02",
     "A06": "A03", "A07": "A07", "A08": "A08", "A09": "A09", "A10": "A01",
 }
-_CWE_TO_OWASP_25: Dict[str, str] = {
+_CWE_TO_OWASP_25: dict[str, str] = {
     "22": "A01", "284": "A01", "285": "A01", "352": "A01", "639": "A01", "918": "A01",
     "78": "A05", "79": "A05", "89": "A05", "94": "A05", "200": "A01", "295": "A04",
     "321": "A04", "502": "A08", "532": "A09", "798": "A04", "1104": "A03",
@@ -60,8 +60,8 @@ class SarifReport:
     total_count: int
     active_count: int
     suppressed_count: int
-    by_severity: Dict[str, int]
-    findings: Tuple[SarifFinding, ...]
+    by_severity: dict[str, int]
+    findings: tuple[SarifFinding, ...]
     error: str
     exit_code: int
 
@@ -83,7 +83,7 @@ def _extract_owasp(tags: Sequence[object], cwe: str) -> str:
     return _CWE_TO_OWASP_25.get(cwe.removeprefix("CWE-"), "")
 
 
-def _cvss_to_severity(raw_score: object) -> Optional[str]:
+def _cvss_to_severity(raw_score: object) -> str | None:
     try:
         score = float(str(raw_score))
     except (TypeError, ValueError):
@@ -109,7 +109,7 @@ def _resolve_severity(result: Mapping[str, object], rule_meta: Mapping[str, obje
     return SEV_MEDIUM
 
 
-def _extract_location(result: Mapping[str, object]) -> Tuple[str, int]:
+def _extract_location(result: Mapping[str, object]) -> tuple[str, int]:
     locations = result.get("locations")
     phys = locations[0].get("physicalLocation") if isinstance(locations, list) and locations and isinstance(locations[0], dict) else None
     if not isinstance(phys, dict):
@@ -151,7 +151,7 @@ def _parse_single_result(
     rule_meta = rules_map.get(rule_id, {})
     rule_props = rule_meta.get(_K_PROPERTIES) if isinstance(rule_meta.get(_K_PROPERTIES), dict) else {}
     res_props = result.get(_K_PROPERTIES) if isinstance(result.get(_K_PROPERTIES), dict) else {}
-    tags: List[object] = []
+    tags: list[object] = []
     for src in (res_props.get(_K_TAGS), rule_props.get(_K_TAGS)):
         if isinstance(src, list):
             tags.extend(src)
@@ -171,7 +171,7 @@ def _error_report(message: str, exit_code: int = 2) -> SarifReport:
     return SarifReport("ERROR", "", 0, 0, 0, {}, (), bridge.sanitize_text(message), exit_code)
 
 
-def _collect_run_findings(run: Mapping[str, object]) -> List[SarifFinding]:
+def _collect_run_findings(run: Mapping[str, object]) -> list[SarifFinding]:
     tool_obj = run.get("tool")
     driver = tool_obj.get("driver") if isinstance(tool_obj, dict) and isinstance(tool_obj.get("driver"), dict) else {}
     tool_name = bridge.sanitize_text(str(driver.get("name") or _UNKNOWN), 80)
@@ -227,7 +227,7 @@ def _emit_report(report: SarifReport, as_json: bool) -> None:
         print(f"- [{tag}] {finding.rule_id} ({finding.tool}) {loc} {finding.message}")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     bridge.configure_stdout()
     parser = argparse.ArgumentParser(description="Triaje local de informes SARIF 2.1.0 (results.sarif).")
     parser.add_argument("--input", "-i", type=Path, required=True, help="Ruta al fichero results.sarif.")

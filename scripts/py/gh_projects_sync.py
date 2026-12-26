@@ -24,7 +24,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -43,7 +44,7 @@ KEY_CONTENT = "content"
 STAT_READY = "marked_ready"
 STAT_DONE = "marked_done"
 PORTFOLIO_MARKERS = ("portfolio", "mission control", "overview", "general")
-STATUS_SYNONYMS: Dict[str, Tuple[str, ...]] = {
+STATUS_SYNONYMS: dict[str, tuple[str, ...]] = {
     "backlog": ("backlog",),
     "ready": ("ready", "todo"),
     "in_progress": ("in progress",),
@@ -58,10 +59,10 @@ _GRAPHQL_UPDATE_FIELD = (
     "fieldId:$fieldId,value:{singleSelectOptionId:$optionId}}){projectV2Item{id}}}"
 )
 
-Runner = Callable[[Sequence[str], Path], Tuple[int, str]]
+Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 
 
-def default_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+def default_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str]:
     """Ejecuta un subproceso devolviendo (returncode, stdout) sin lanzar excepción."""
     try:
         proc = subprocess.run(
@@ -78,7 +79,7 @@ def default_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
     return proc.returncode, (proc.stdout or "").strip()
 
 
-def resolve_repo_slug(repo_root: Path, run: Runner = default_runner) -> Tuple[str, str]:
+def resolve_repo_slug(repo_root: Path, run: Runner = default_runner) -> tuple[str, str]:
     """Devuelve (owner, repo) desde origin o el nombre del directorio."""
     code, remote = run(["git", "remote", "get-url", "origin"], repo_root)
     if code == 0 and remote:
@@ -88,14 +89,14 @@ def resolve_repo_slug(repo_root: Path, run: Runner = default_runner) -> Tuple[st
     return "", repo_root.resolve().name
 
 
-def _parse_configured_numbers(raw: Any) -> List[int]:
+def _parse_configured_numbers(raw: Any) -> list[int]:
     if isinstance(raw, list):
         items = raw
     elif isinstance(raw, str):
         items = [part.strip() for part in raw.replace(",", " ").split() if part.strip()]
     else:
         return []
-    numbers: List[int] = []
+    numbers: list[int] = []
     for item in items:
         try:
             num = int(item)
@@ -111,7 +112,7 @@ def discover_projects(
     repo_name: str,
     repo_root: Path,
     run: Runner = default_runner,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Lista los proyectos objetivo (configurados en github.projects o autodescubiertos)."""
     if not owner:
         return []
@@ -131,7 +132,7 @@ def discover_projects(
     ]
 
 
-def _is_target_project(proj: Dict[str, Any], configured: Sequence[int], repo_token: str) -> bool:
+def _is_target_project(proj: dict[str, Any], configured: Sequence[int], repo_token: str) -> bool:
     """Decide si un proyecto abierto es objetivo (configurado, portfolio o del repo)."""
     if configured:
         return int(proj.get("number") or 0) in configured
@@ -140,18 +141,18 @@ def _is_target_project(proj: Dict[str, Any], configured: Sequence[int], repo_tok
     return is_portfolio or (bool(repo_token) and repo_token in title)
 
 
-def _filter_projects(projects: List[Dict[str, Any]], project_numbers: Optional[Sequence[int]]) -> List[Dict[str, Any]]:
+def _filter_projects(projects: list[dict[str, Any]], project_numbers: Sequence[int] | None) -> list[dict[str, Any]]:
     if not project_numbers:
         return projects
     wanted = set(project_numbers)
     return [p for p in projects if int(p.get("number") or 0) in wanted]
 
 
-def _item_url(item: Dict[str, Any]) -> str:
+def _item_url(item: dict[str, Any]) -> str:
     return str((item.get(KEY_CONTENT) or {}).get("url") or "")
 
 
-def match_status_option(options: Sequence[Dict[str, Any]], status_key: str) -> Optional[str]:
+def match_status_option(options: Sequence[dict[str, Any]], status_key: str) -> str | None:
     """Encuentra el ID de opción en Status admitiendo prefijos emoji o nombres planos."""
     synonyms = STATUS_SYNONYMS.get(status_key.lower(), (status_key.lower(),))
     for opt in options:
@@ -162,7 +163,7 @@ def match_status_option(options: Sequence[Dict[str, Any]], status_key: str) -> O
     return None
 
 
-def _status_field(owner: str, number: int, repo_root: Path, run: Runner) -> Optional[Dict[str, Any]]:
+def _status_field(owner: str, number: int, repo_root: Path, run: Runner) -> dict[str, Any] | None:
     code, raw = run(["gh", GH_PROJECT, "field-list", str(number), ARG_OWNER, owner, ARG_FORMAT, "json"], repo_root)
     if code != 0 or not raw:
         return None
@@ -173,7 +174,7 @@ def _status_field(owner: str, number: int, repo_root: Path, run: Runner) -> Opti
     return next((f for f in fields if f.get("name") == "Status"), None)
 
 
-def _list_items(owner: str, number: int, repo_root: Path, run: Runner) -> List[Dict[str, Any]]:
+def _list_items(owner: str, number: int, repo_root: Path, run: Runner) -> list[dict[str, Any]]:
     code, raw = run(
         ["gh", GH_PROJECT, "item-list", str(number), ARG_OWNER, owner, "--limit", "100", ARG_FORMAT, "json"],
         repo_root,
@@ -219,10 +220,10 @@ def sync_item_status(
     item_url: str,
     status_key: str,
     repo_root: Path,
-    owner: Optional[str] = None,
-    project_numbers: Optional[Sequence[int]] = None,
+    owner: str | None = None,
+    project_numbers: Sequence[int] | None = None,
     run: Runner = default_runner,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Añade una issue/PR a los Projects objetivo y actualiza su Status (fail-open)."""
     resolved_owner, repo_name = resolve_repo_slug(repo_root, run)
     eff_owner = owner or resolved_owner
@@ -257,7 +258,7 @@ def _add_item(num: int, owner: str, item_url: str, repo_root: Path, run: Runner)
 
 
 def _sync_item_in_project(
-    proj: Dict[str, Any],
+    proj: dict[str, Any],
     item_url: str,
     status_key: str,
     owner: str,
@@ -277,8 +278,8 @@ def _sync_item_in_project(
     return bool(option_id) and _update_status_value(proj_id, item_id, str(field["id"]), option_id, repo_root, run)
 
 
-def _open_urls(owner: str, repo_name: str, repo_root: Path, run: Runner) -> Dict[str, str]:
-    urls: Dict[str, str] = {}
+def _open_urls(owner: str, repo_name: str, repo_root: Path, run: Runner) -> dict[str, str]:
+    urls: dict[str, str] = {}
     for kind in ("issue", "pr"):
         code, raw = run(
             ["gh", kind, "list", "--repo", f"{owner}/{repo_name}", "--state", "open", "--limit", "100", "--json", "url"],
@@ -297,11 +298,11 @@ def _open_urls(owner: str, repo_name: str, repo_root: Path, run: Runner) -> Dict
 
 def sync_repo(
     repo_root: Path,
-    owner: Optional[str] = None,
-    project_numbers: Optional[Sequence[int]] = None,
+    owner: str | None = None,
+    project_numbers: Sequence[int] | None = None,
     dry_run: bool = False,
     run: Runner = default_runner,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Sincroniza todas las issues abiertas y corrige el estado de ítems cerrados."""
     resolved_owner, repo_name = resolve_repo_slug(repo_root, run)
     eff_owner = owner or resolved_owner
@@ -311,7 +312,7 @@ def sync_repo(
     projects = _filter_projects(discover_projects(eff_owner, repo_name, repo_root, run), project_numbers)
     open_map = _open_urls(eff_owner, repo_name, repo_root, run)
     ctx = _RepoSyncContext(eff_owner, repo_name, repo_root, open_map, dry_run, run)
-    summary: Dict[int, Dict[str, int]] = {int(proj.get("number") or 0): _sync_project(proj, ctx) for proj in projects}
+    summary: dict[int, dict[str, int]] = {int(proj.get("number") or 0): _sync_project(proj, ctx) for proj in projects}
     return {"ok": True, "repo": f"{eff_owner}/{repo_name}", "dry_run": dry_run, KEY_PROJECTS: summary}
 
 
@@ -320,12 +321,12 @@ class _RepoSyncContext:
     owner: str
     repo_name: str
     repo_root: Path
-    open_map: Dict[str, str]
+    open_map: dict[str, str]
     dry_run: bool
     run: Runner
 
 
-def _sync_project(proj: Dict[str, Any], ctx: _RepoSyncContext) -> Dict[str, int]:
+def _sync_project(proj: dict[str, Any], ctx: _RepoSyncContext) -> dict[str, int]:
     """Añade las issues abiertas que faltan y corrige estados de un proyecto."""
     num = int(proj.get("number") or 0)
     stats = {"added": 0, STAT_READY: 0, STAT_DONE: 0}
@@ -353,7 +354,7 @@ def _sync_project(proj: Dict[str, Any], ctx: _RepoSyncContext) -> Dict[str, int]
     return stats
 
 
-def _add_missing_issues(num: int, items: List[Dict[str, Any]], ctx: _RepoSyncContext) -> int:
+def _add_missing_issues(num: int, items: list[dict[str, Any]], ctx: _RepoSyncContext) -> int:
     """Añade al proyecto las issues abiertas que aún no están; devuelve cuántas."""
     existing_urls = {_item_url(it) for it in items}
     missing = [url for url, kind in ctx.open_map.items() if kind == "issue" and url not in existing_urls]
@@ -363,7 +364,7 @@ def _add_missing_issues(num: int, items: List[Dict[str, Any]], ctx: _RepoSyncCon
     return len(missing)
 
 
-def _status_correction(item: Dict[str, Any], open_map: Dict[str, str]) -> Optional[str]:
+def _status_correction(item: dict[str, Any], open_map: dict[str, str]) -> str | None:
     """Devuelve STAT_DONE / STAT_READY si el Status del ítem debe corregirse."""
     cur_status = str(item.get("status") or "")
     is_open = _item_url(item) in open_map
@@ -393,7 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     root = args.repo.resolve()
     if args.url:

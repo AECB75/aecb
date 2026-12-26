@@ -19,7 +19,8 @@ import fnmatch
 import ipaddress
 from pathlib import Path
 import re
-from typing import Any, List, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 import urllib.parse
 
 SECTION = "llm"
@@ -41,7 +42,7 @@ def within(path: Path, root: Path) -> bool:
 def glob_to_regex(pattern: str) -> "re.Pattern[str]":
     """``**/`` = cero o más carpetas, ``**`` = cualquier cosa, ``*`` y ``?`` sin cruzar ``/``."""
     norm = pattern.replace("\\", "/").lstrip("/")
-    parts: List[str] = ["^"]
+    parts: list[str] = ["^"]
     idx = 0
     while idx < len(norm):
         if norm[idx:idx + 3] == "**/":
@@ -73,13 +74,13 @@ def is_private(path: str, globs: Sequence[str], root: Path) -> bool:
     return any(glob_to_regex(p).match(rel) or fnmatch.fnmatch(rel, p) for p in globs)
 
 
-def _all_values(cfg: Any, key: str) -> List[Any]:
+def _all_values(cfg: Any, key: str) -> list[Any]:
     return [value for value, _layer in cfg.values(f"{SECTION}.{key}")]
 
 
-def merged_globs(cfg: Any) -> Tuple[str, ...]:
+def merged_globs(cfg: Any) -> tuple[str, ...]:
     """Unión de ``llm.private_globs`` de todas las capas de un ``aecb_config.Config``."""
-    globs: List[str] = []
+    globs: list[str] = []
     for value in _all_values(cfg, "private_globs"):
         if isinstance(value, list):
             globs.extend(str(g) for g in value if str(g).strip())

@@ -7,9 +7,10 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -68,11 +69,11 @@ def _trim_utf8(text: str, budget: int) -> str:
     return f"{clipped}..." if clipped else raw[:budget].decode(_UTF8, errors="ignore")
 
 
-def _encode_entry(entry: Dict[str, Any]) -> bytes:
+def _encode_entry(entry: dict[str, Any]) -> bytes:
     return json.dumps(entry, ensure_ascii=False, separators=(",", ":")).encode(_UTF8)
 
 
-def _fit_entry_bytes(entry: Dict[str, Any]) -> Dict[str, Any]:
+def _fit_entry_bytes(entry: dict[str, Any]) -> dict[str, Any]:
     fitted = dict(entry)
     fitted["source"] = _trim_utf8(str(fitted.get("source", "manual")), 64) or "manual"
     if len(_encode_entry(fitted)) <= _MAX_LINE_BYTES:
@@ -93,16 +94,16 @@ def _fit_entry_bytes(entry: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def record_issue(
-    root: Path, category: str, summary: str, *, source: str = "manual", command: str = "", exit_code: Optional[int] = None,
-) -> Dict[str, Any]:
+    root: Path, category: str, summary: str, *, source: str = "manual", command: str = "", exit_code: int | None = None,
+) -> dict[str, Any]:
     if category not in VALID_CATEGORIES:
         raise ValueError(f"Categoría inválida '{category}'. Válidas: {', '.join(VALID_CATEGORIES)}")
     clean_summary = _sanitize_text(summary)
     if not clean_summary:
         raise ValueError("El resumen no puede estar vacío.")
 
-    entry: Dict[str, Any] = {
-        "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    entry: dict[str, Any] = {
+        "ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         _KEY_CATEGORY: category,
         "source": _sanitize_text(source) or "manual",
         _KEY_SUMMARY: clean_summary,
@@ -123,11 +124,11 @@ def record_issue(
     return fitted
 
 
-def load_issues(root: Path, category: Optional[str] = None) -> List[Dict[str, Any]]:
+def load_issues(root: Path, category: str | None = None) -> list[dict[str, Any]]:
     target = issues_path(root)
     if not target.is_file():
         return []
-    entries: List[Dict[str, Any]] = []
+    entries: list[dict[str, Any]] = []
     for raw_line in target.read_text(encoding=_UTF8).splitlines():
         line = raw_line.strip()
         if not line:
@@ -215,7 +216,7 @@ def _handle_list(args: argparse.Namespace, root: Path, as_json: bool) -> int:
     return 0
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     root = Path(getattr(args, "repo", ".")).resolve()
     as_json = bool(getattr(args, "json", False))

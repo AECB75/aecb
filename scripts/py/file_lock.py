@@ -25,7 +25,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-from typing import Iterator, Optional
+from collections.abc import Iterator
 
 logger = logging.getLogger("file-lock")
 
@@ -81,7 +81,7 @@ def _pid_alive_windows(pid: int) -> bool:
         kernel32.CloseHandle(handle)
 
 
-def lock_owner(lock: Path) -> Optional[int]:
+def lock_owner(lock: Path) -> int | None:
     """PID que figura en el lock, o None si no se puede leer."""
     try:
         head = lock.read_text(encoding=ENCODING, errors="replace").split()

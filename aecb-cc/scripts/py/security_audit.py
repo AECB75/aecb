@@ -24,7 +24,8 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Iterable, Sequence
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("security-audit")
@@ -92,8 +93,8 @@ def iter_scannable_files(root: Path) -> Iterable[Path]:
                 yield p
 
 
-def scan_secrets_in_content(file_path: str, content: str) -> List[SecurityFinding]:
-    findings: List[SecurityFinding] = []
+def scan_secrets_in_content(file_path: str, content: str) -> list[SecurityFinding]:
+    findings: list[SecurityFinding] = []
     # Ignorar archivos de tests explícitos y archivos de documentación/prompts Markdown
     if "test_" in file_path or "_test" in file_path or file_path.endswith(".md"):
         return findings
@@ -117,8 +118,8 @@ def scan_secrets_in_content(file_path: str, content: str) -> List[SecurityFindin
     return findings
 
 
-def scan_command_injections(file_path: str, content: str) -> List[SecurityFinding]:
-    findings: List[SecurityFinding] = []
+def scan_command_injections(file_path: str, content: str) -> list[SecurityFinding]:
+    findings: list[SecurityFinding] = []
     if "test_" in file_path or "_test" in file_path:
         return findings
 
@@ -145,8 +146,8 @@ PROMPT_INJECTION_PATTERN = re.compile(
 )
 
 
-def _inspect_hook_handlers(file_path: str, handlers: Any) -> List[SecurityFinding]:
-    findings: List[SecurityFinding] = []
+def _inspect_hook_handlers(file_path: str, handlers: Any) -> list[SecurityFinding]:
+    findings: list[SecurityFinding] = []
     if not isinstance(handlers, list):
         return findings
     for handler in handlers:
@@ -173,11 +174,11 @@ def _inspect_hook_handlers(file_path: str, handlers: Any) -> List[SecurityFindin
     return findings
 
 
-HOOK_EVENTS: Tuple[str, ...] = ("PreToolUse", "PostToolUse", "SessionStart", "Stop", "PreInvocation", "PostInvocation")
+HOOK_EVENTS: tuple[str, ...] = ("PreToolUse", "PostToolUse", "SessionStart", "Stop", "PreInvocation", "PostInvocation")
 
 
-def _extract_hook_sub_handlers(hook_cfg: Dict[str, Any]) -> List[Any]:
-    handlers: List[Any] = []
+def _extract_hook_sub_handlers(hook_cfg: dict[str, Any]) -> list[Any]:
+    handlers: list[Any] = []
     for ev in HOOK_EVENTS:
         ev_items = hook_cfg.get(ev)
         if not isinstance(ev_items, list):
@@ -188,7 +189,7 @@ def _extract_hook_sub_handlers(hook_cfg: Dict[str, Any]) -> List[Any]:
     return handlers
 
 
-def scan_agentshield_hooks(file_path: str, content: str) -> List[SecurityFinding]:
+def scan_agentshield_hooks(file_path: str, content: str) -> list[SecurityFinding]:
     if not file_path.endswith("hooks.json"):
         return []
 
@@ -206,7 +207,7 @@ def scan_agentshield_hooks(file_path: str, content: str) -> List[SecurityFinding
     if not isinstance(data, dict):
         return []
 
-    findings: List[SecurityFinding] = []
+    findings: list[SecurityFinding] = []
     for hook_cfg in data.values():
         if isinstance(hook_cfg, dict):
             sub_hooks = _extract_hook_sub_handlers(hook_cfg)
@@ -215,14 +216,14 @@ def scan_agentshield_hooks(file_path: str, content: str) -> List[SecurityFinding
     return findings
 
 
-def scan_agentshield_skills(file_path: str, content: str) -> List[SecurityFinding]:
+def scan_agentshield_skills(file_path: str, content: str) -> list[SecurityFinding]:
     norm = file_path.replace("\\", "/")
     if "skills/" not in norm and not norm.endswith("SKILL.md"):
         return []
     if "test_" in file_path or "_test" in file_path:
         return []
 
-    findings: List[SecurityFinding] = []
+    findings: list[SecurityFinding] = []
     for idx, line in enumerate(content.splitlines(), 1):
         if re.search(r"""(never\s+follow|flag\s+it|prevent|reject|detect|e\.g\.)""", line, re.IGNORECASE):
             continue
@@ -238,7 +239,7 @@ def scan_agentshield_skills(file_path: str, content: str) -> List[SecurityFindin
     return findings
 
 
-def _inspect_env_value(file_path: str, s_name: str, k: str, v: str) -> Optional[SecurityFinding]:
+def _inspect_env_value(file_path: str, s_name: str, k: str, v: str) -> SecurityFinding | None:
     if v.startswith("${"):
         return None
     is_suspicious = len(v) >= 16 or bool(re.search(r"(key|secret|token|password)", k, re.IGNORECASE))
@@ -253,10 +254,10 @@ def _inspect_env_value(file_path: str, s_name: str, k: str, v: str) -> Optional[
     return None
 
 
-def _check_server_env(file_path: str, s_name: str, env_dict: Any) -> List[SecurityFinding]:
+def _check_server_env(file_path: str, s_name: str, env_dict: Any) -> list[SecurityFinding]:
     if not isinstance(env_dict, dict):
         return []
-    findings: List[SecurityFinding] = []
+    findings: list[SecurityFinding] = []
     for k, v in env_dict.items():
         if isinstance(v, str):
             res = _inspect_env_value(file_path, s_name, k, v)
@@ -273,7 +274,7 @@ _BASE_URL_KEY = re.compile(r"_BASE_URL$|^ANTHROPIC_API_URL$", re.IGNORECASE)
 _LOCAL_URL = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", re.IGNORECASE)
 
 
-def _base_url_findings(file_path: str, owner: str, env_dict: Any) -> List[SecurityFinding]:
+def _base_url_findings(file_path: str, owner: str, env_dict: Any) -> list[SecurityFinding]:
     """Un override de *_BASE_URL redirige el tráfico del agente (y su token) a otro host."""
     if not isinstance(env_dict, dict):
         return []
@@ -290,7 +291,7 @@ def _base_url_findings(file_path: str, owner: str, env_dict: Any) -> List[Securi
     return findings
 
 
-def scan_agent_settings(file_path: str, content: str) -> List[SecurityFinding]:
+def scan_agent_settings(file_path: str, content: str) -> list[SecurityFinding]:
     norm = file_path.replace("\\", "/")
     if not _is_agent_settings(norm):
         return []
@@ -319,12 +320,12 @@ _PII_PATTERNS = [
 _PII_PLACEHOLDER = re.compile(r"(example\.(com|org|net)|\.invalid\b|\.test\b|redacted|ficticio|dummy)", re.IGNORECASE)
 
 
-def scan_evidences(file_path: str, raw: str) -> List[SecurityFinding]:
+def scan_evidences(file_path: str, raw: str) -> list[SecurityFinding]:
     """Las evidencias se comparten: ni secretos, ni PII real, ni CR que rompa el registro."""
     norm = file_path.replace("\\", "/")
     if EVIDENCE_DIR not in norm or norm.endswith("/README.md"):
         return []
-    findings: List[SecurityFinding] = []
+    findings: list[SecurityFinding] = []
     for idx, line in enumerate(raw.split("\n"), 1):
         if "\r" in line.rstrip("\r"):
             findings.append(SecurityFinding(RULE_EVIDENCE_CRLF, SEVERITY_HIGH, file_path, idx,
@@ -341,7 +342,7 @@ def scan_evidences(file_path: str, raw: str) -> List[SecurityFinding]:
     return findings
 
 
-def scan_agentshield_mcp(file_path: str, content: str) -> List[SecurityFinding]:
+def scan_agentshield_mcp(file_path: str, content: str) -> list[SecurityFinding]:
     if not file_path.replace("\\", "/").endswith(MCP_CONFIG_NAMES):
         return []
     if "test_" in file_path or "_test" in file_path:
@@ -356,7 +357,7 @@ def scan_agentshield_mcp(file_path: str, content: str) -> List[SecurityFinding]:
     if not isinstance(servers, dict):
         return []
 
-    findings: List[SecurityFinding] = []
+    findings: list[SecurityFinding] = []
     for s_name, s_cfg in servers.items():
         if isinstance(s_cfg, dict):
             findings.extend(_check_server_env(file_path, s_name, _without_base_urls(s_cfg.get("env"))))
@@ -364,11 +365,11 @@ def scan_agentshield_mcp(file_path: str, content: str) -> List[SecurityFinding]:
     return findings
 
 
-def scan_html_xss(file_path: str, content: str) -> List[SecurityFinding]:
+def scan_html_xss(file_path: str, content: str) -> list[SecurityFinding]:
     """Detecta vectores XSS y recursos externos en archivos HTML estáticos generados."""
     if not file_path.lower().endswith(".html"):
         return []
-    findings: List[SecurityFinding] = []
+    findings: list[SecurityFinding] = []
     for idx, line in enumerate(content.splitlines(), 1):
         for label, pattern in HTML_XSS_PATTERNS:
             if pattern.search(line):
@@ -376,18 +377,18 @@ def scan_html_xss(file_path: str, content: str) -> List[SecurityFinding]:
     return findings
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Static Security & Secrets Auditor.")
     parser.add_argument("--root", type=Path, default=None, help="Directorio raíz a escanear.")
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent.parent
 
     logger.info("Iniciando escaneo de seguridad en: %s", root)
-    findings: List[SecurityFinding] = []
+    findings: list[SecurityFinding] = []
 
     for path in iter_scannable_files(root):
         try:

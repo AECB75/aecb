@@ -14,14 +14,15 @@ import subprocess
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Sequence
+from typing import Any
+from collections.abc import Iterator, Sequence
 
 logger = logging.getLogger("agent-worktree")
 
-AGENT_SUFFIXES: Dict[str, str] = {"agy": "-antigravity", "claude": "-claude"}
-AGENT_LABELS: Dict[str, str] = {"agy": "Antigravity", "claude": "Claude Code"}
+AGENT_SUFFIXES: dict[str, str] = {"agy": "-antigravity", "claude": "-claude"}
+AGENT_LABELS: dict[str, str] = {"agy": "Antigravity", "claude": "Claude Code"}
 ROLE_MAIN = "main"
 ROLE_OTHER = "other"
 MARKER_NAME = "aecb-worktrees.json"
@@ -57,7 +58,7 @@ NODE_MODULES = "node_modules"
 VENV_DIRS = (".venv", "venv")
 GENERATED_DIRS = (NODE_MODULES, *VENV_DIRS)
 
-DEFAULT_CONFIG: Dict[str, Any] = {
+DEFAULT_CONFIG: dict[str, Any] = {
     K_BASE: DEFAULT_BASE,
     K_COPY: [".env", ".env.*"],
     K_COPY_EXCLUDE: list(GENERATED_DIRS),
@@ -78,7 +79,7 @@ class WorktreeError(Exception):
 
 
 def utc_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def norm(path: Path) -> str:
@@ -119,21 +120,21 @@ def git(cwd: Path, *args: str, timeout: int = GIT_TIMEOUT) -> Result:
     return run(["git", *args], cwd, timeout)
 
 
-def git_out(cwd: Path, *args: str) -> Optional[str]:
+def git_out(cwd: Path, *args: str) -> str | None:
     res = git(cwd, *args)
     return res.out if res.ok else None
 
 
-def current_branch(path: Path) -> Optional[str]:
+def current_branch(path: Path) -> str | None:
     """Rama en checkout, o None si HEAD está desacoplado."""
     return git_out(path, "symbolic-ref", "--quiet", "--short", "HEAD")
 
 
-def short_head(path: Path) -> Optional[str]:
+def short_head(path: Path) -> str | None:
     return git_out(path, G_REV_PARSE, "--short", "HEAD")
 
 
-def status_lines(path: Path, *extra: str) -> List[str]:
+def status_lines(path: Path, *extra: str) -> list[str]:
     return (git_out(path, "status", G_PORCELAIN, *extra) or "").splitlines()
 
 
@@ -144,7 +145,7 @@ def status_lines(path: Path, *extra: str) -> List[str]:
 class Layout:
     main: Path
     common_dir: Path
-    worktrees: Dict[str, Path] = field(default_factory=dict)
+    worktrees: dict[str, Path] = field(default_factory=dict)
 
     @property
     def marker(self) -> Path:
@@ -162,11 +163,11 @@ class Layout:
             return ROLE_MAIN
         return ROLE_OTHER
 
-    def protected_for(self, agent: str) -> List[Path]:
+    def protected_for(self, agent: str) -> list[Path]:
         return [self.main] + [p for a, p in self.worktrees.items() if a != agent]
 
-    def to_dict(self, path: Optional[Path] = None) -> Dict[str, Any]:
-        data: Dict[str, Any] = {
+    def to_dict(self, path: Path | None = None) -> dict[str, Any]:
+        data: dict[str, Any] = {
             "main": str(self.main),
             "active": self.active,
             **{agent: str(p) for agent, p in self.worktrees.items()},
@@ -181,7 +182,7 @@ def layout_for_main(main: Path, common_dir: Path) -> Layout:
     return Layout(main=main, common_dir=common_dir, worktrees=worktrees)
 
 
-def _common_dir_of_gitfile(candidate: Path, dot_git: Path) -> Optional[Path]:
+def _common_dir_of_gitfile(candidate: Path, dot_git: Path) -> Path | None:
     """Resuelve el `.git` fichero de un worktree (`gitdir: ...`) hasta el common dir."""
     try:
         text = dot_git.read_text(encoding=ENCODING).strip()
@@ -199,7 +200,7 @@ def _common_dir_of_gitfile(candidate: Path, dot_git: Path) -> Optional[Path]:
     return (rel if rel.is_absolute() else gitdir / rel).resolve()
 
 
-def _common_dir_from_fs(start: Path) -> Optional[Path]:
+def _common_dir_from_fs(start: Path) -> Path | None:
     """Busca el git common dir sin llamar a git (lo usa la guarda, que tiene que ser rápida)."""
     current = start if start.is_dir() else start.parent
     for candidate in [current, *current.parents]:
@@ -211,10 +212,10 @@ def _common_dir_from_fs(start: Path) -> Optional[Path]:
     return None
 
 
-def find_layout(start: Path, use_git: bool = True) -> Optional[Layout]:
+def find_layout(start: Path, use_git: bool = True) -> Layout | None:
     """Disposición del clon que contiene `start`, o None si no es un repo git con .git normal."""
     start = Path(os.path.abspath(str(start)))
-    common: Optional[Path] = None
+    common: Path | None = None
     if use_git:
         folder = start if start.is_dir() else start.parent
         out = git_out(folder, G_REV_PARSE, "--path-format=absolute", "--git-common-dir")
@@ -226,7 +227,7 @@ def find_layout(start: Path, use_git: bool = True) -> Optional[Layout]:
     return layout_for_main(common.parent, common)
 
 
-def load_config(main: Path) -> Dict[str, Any]:
+def load_config(main: Path) -> dict[str, Any]:
     config = dict(DEFAULT_CONFIG)
     try:
         data = json.loads((main / CONFIG_REL).read_text(encoding=ENCODING))
@@ -241,7 +242,7 @@ def base_branch(main: Path) -> str:
     return str(load_config(main).get(K_BASE) or DEFAULT_BASE)
 
 
-def resolve_agent(value: Optional[str], layout: Optional[Layout] = None, cwd: Optional[Path] = None) -> str:
+def resolve_agent(value: str | None, layout: Layout | None = None, cwd: Path | None = None) -> str:
     agent = (value or os.environ.get(ENV_AGENT) or "").strip().lower()
     if not agent and layout is not None and cwd is not None and layout.role(cwd) in AGENT_SUFFIXES:
         agent = layout.role(cwd)
@@ -289,11 +290,11 @@ def worktree_lock(layout: Layout) -> Iterator[None]:
         _unlink(lock)
 
 
-def registered_worktrees(layout: Layout) -> Dict[str, Dict[str, str]]:
+def registered_worktrees(layout: Layout) -> dict[str, dict[str, str]]:
     """`git worktree list --porcelain` como {ruta normalizada: {head, branch, ...}}."""
     out = git_out(layout.main, G_WORKTREE, "list", G_PORCELAIN) or ""
-    entries: Dict[str, Dict[str, str]] = {}
-    current: Dict[str, str] = {}
+    entries: dict[str, dict[str, str]] = {}
+    current: dict[str, str] = {}
     for line in out.splitlines() + [""]:
         if not line.strip():
             if current.get(G_WORKTREE):

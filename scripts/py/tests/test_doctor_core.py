@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 import os
 from pathlib import Path
@@ -287,7 +287,7 @@ def _fake_repo(tmp_path: Path) -> Path:
 
 def test_manifest_roundtrip(tmp_path: Path):
     repo = _fake_repo(tmp_path)
-    now = datetime(2026, 11, 20, 23, 0, 0, 123, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 20, 23, 0, 0, 123, tzinfo=UTC)
     manifest = im.build_manifest(repo, im.HARNESS_CLAUDE, "full", now=now)
     assert manifest.version == "4.2.0"
     assert manifest.installed_at == "2026-11-20T23:00:00+00:00"

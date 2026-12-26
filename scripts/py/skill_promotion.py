@@ -11,14 +11,14 @@ para su posterior retirada limpia (disable-skill).
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 import logging
 import os
 from pathlib import Path
 import shutil
 import sys
-from typing import Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger: logging.Logger = logging.getLogger("skill-promotion")
@@ -54,7 +54,7 @@ def _save_registry(plugin_dir: Path, registry: dict[str, str]) -> None:
     reg_file.write_text(json.dumps(registry, indent=2), encoding="utf-8")
 
 
-def _read_description_length(skill_md: Path) -> Tuple[int, Optional[str]]:
+def _read_description_length(skill_md: Path) -> tuple[int, str | None]:
     try:
         content = skill_md.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -78,9 +78,9 @@ def _read_description_length(skill_md: Path) -> Tuple[int, Optional[str]]:
 
 def promote_skill(
     name: str,
-    repo_skills_dir: Optional[Path] = None,
-    plugin_dir: Optional[Path] = None,
-) -> Tuple[int, str]:
+    repo_skills_dir: Path | None = None,
+    plugin_dir: Path | None = None,
+) -> tuple[int, str]:
     """Promueve una skill de Tier 2 a la carpeta de skills activas del plugin."""
     src_dir = (repo_skills_dir or _default_repo_skills_dir()) / name
     dst_base = plugin_dir or _default_plugin_dir()
@@ -103,7 +103,7 @@ def promote_skill(
         if dst_dir.exists():
             shutil.rmtree(dst_dir)
         shutil.copytree(src_dir, dst_dir)
-        registry[name] = datetime.now(timezone.utc).isoformat()
+        registry[name] = datetime.now(UTC).isoformat()
         _save_registry(dst_base, registry)
     except OSError as err:
         return 1, f"Error copiando skill '{name}' al plugin: {err}"
@@ -113,8 +113,8 @@ def promote_skill(
 
 def demote_skill(
     name: str,
-    plugin_dir: Optional[Path] = None,
-) -> Tuple[int, str]:
+    plugin_dir: Path | None = None,
+) -> tuple[int, str]:
     """Retira una skill promovida previamente del plugin activo."""
     dst_base = plugin_dir or _default_plugin_dir()
     dst_dir = dst_base / "skills" / name
@@ -134,14 +134,14 @@ def demote_skill(
     return 0, f"Skill '{name}' retirada exitosamente del plugin activo."
 
 
-def list_promotions(plugin_dir: Optional[Path] = None) -> list[str]:
+def list_promotions(plugin_dir: Path | None = None) -> list[str]:
     """Retorna las skills actualmente promovidas de forma temporal."""
     dst_base = plugin_dir or _default_plugin_dir()
     registry = _load_registry(dst_base)
     return sorted(registry.keys())
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Gestor de promoción y despromoción on-demand de skills Tier 2 a Tier 1."
     )

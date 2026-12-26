@@ -10,7 +10,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -33,7 +33,7 @@ class IdeaItem:
     description: str
 
 
-def _parse_idea_block(header: str, lines: List[str]) -> Optional[IdeaItem]:
+def _parse_idea_block(header: str, lines: list[str]) -> IdeaItem | None:
     """Parsea un bloque individual de idea."""
     title = header.split(":", 1)[1].strip() if ":" in header else header.strip()
     status = ""
@@ -69,11 +69,11 @@ def _parse_idea_block(header: str, lines: List[str]) -> Optional[IdeaItem]:
     return None
 
 
-def parse_ideas_file(content: str) -> List[IdeaItem]:
+def parse_ideas_file(content: str) -> list[IdeaItem]:
     """Extrae las ideas aprobadas de un documento Markdown."""
-    ideas: List[IdeaItem] = []
+    ideas: list[IdeaItem] = []
     current_header = ""
-    current_lines: List[str] = []
+    current_lines: list[str] = []
 
     for line in content.splitlines():
         if line.startswith(SECTION_HEADER):
@@ -158,7 +158,7 @@ def sync_ideas(ideas_path: Path, todo_path: Path, dry_run: bool = False) -> int:
     return synced_count
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parsea argumentos de línea de comandos."""
     parser = argparse.ArgumentParser(description="Ingesta automatizada de IDEAS.md a TODO.md con meta-prompt 7-fases.")
     parser.add_argument("--repo-root", type=Path, default=Path("."), help="Raíz del repositorio.")
@@ -169,7 +169,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Punto de entrada principal del CLI."""
     args = parse_args(argv)
     repo_root = args.repo_root.resolve()

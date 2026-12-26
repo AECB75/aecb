@@ -29,7 +29,7 @@ import logging
 from pathlib import Path
 import shutil
 import sys
-from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple, Union
+from collections.abc import Iterable, Sequence
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("sync-harness")
@@ -46,7 +46,7 @@ STATUS_DRIFT = "DRIFT"
 STATUS_SYNCED = "SYNCED"
 
 # Motores Python que necesitan los hooks y comandos de claude (con sus dependencias).
-MIRRORED_PY_MODULES: Tuple[str, ...] = (
+MIRRORED_PY_MODULES: tuple[str, ...] = (
     "self_improve.py",
     "self_improve_capture.py",
     "self_improve_promote.py",
@@ -148,7 +148,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
 # Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.
 LIFECYCLE_TEMPLATES_SRC = "doc/00-governance/templates"
 LIFECYCLE_TEMPLATES_DST = "templates/lifecycle"
-LIFECYCLE_TEMPLATES: Tuple[str, ...] = (
+LIFECYCLE_TEMPLATES: tuple[str, ...] = (
     "TEMPLATE_BASE.md",
     "01_TOMA_REQUISITOS_E_IMPACTO.md",
     "02_PLAN_ACCION_ARQUITECTURA.md",
@@ -168,7 +168,7 @@ LIFECYCLE_TEMPLATES: Tuple[str, ...] = (
     "security/evidences/README.md",
 )
 
-MIRRORED_FILES: Tuple[Tuple[str, str], ...] = tuple(
+MIRRORED_FILES: tuple[tuple[str, str], ...] = tuple(
     (f"scripts/py/{name}", f"scripts/py/{name}") for name in MIRRORED_PY_MODULES
 ) + tuple(
     (f"{LIFECYCLE_TEMPLATES_SRC}/{name}", f"{LIFECYCLE_TEMPLATES_DST}/{name}") for name in LIFECYCLE_TEMPLATES
@@ -178,7 +178,7 @@ MIRRORED_FILES: Tuple[Tuple[str, str], ...] = tuple(
 
 # Addons con código propio que necesitan módulos genéricos de la raíz (sin depender de
 # los plugins de harness): se copian a <addon>/scripts/py/ y --check vigila la deriva.
-ADDON_MIRRORS: Dict[str, Tuple[str, ...]] = {
+ADDON_MIRRORS: dict[str, tuple[str, ...]] = {
     "aecb-llm": ("aecb_config.py", "aecb_private.py"),
 }
 
@@ -197,8 +197,8 @@ PY_DIR = Path("scripts", "py")
 PROFILES_MODULE = Path("scripts", "py", "stack_profiles.py")
 MANIFEST_SHARED_KEYS = ("author", "homepage", "repository", "license", "icon")
 
-Source = Union[Path, bytes]
-Catalog = Tuple[Set[str], Set[str]]
+Source = Path | bytes
+Catalog = tuple[set[str], set[str]]
 
 IGNORED_NAMES = frozenset({"__pycache__", ".pytest_cache", ".DS_Store", "Thumbs.db"})
 IGNORED_SUFFIXES = (".pyc", ".pyo")
@@ -208,15 +208,15 @@ IGNORED_SUFFIXES = (".pyc", ".pyo")
 class SyncReport:
     """Resultado de comparar (o sincronizar) los espejos de claude."""
     status: str
-    missing: Tuple[str, ...]
-    changed: Tuple[str, ...]
-    extra: Tuple[str, ...]
+    missing: tuple[str, ...]
+    changed: tuple[str, ...]
+    extra: tuple[str, ...]
 
     @property
     def in_sync(self) -> bool:
         return not (self.missing or self.changed or self.extra)
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         data = asdict(self)
         data["in_sync"] = self.in_sync
         return data
@@ -226,10 +226,10 @@ def _is_ignored(path: Path) -> bool:
     return any(part in IGNORED_NAMES for part in path.parts) or path.suffix in IGNORED_SUFFIXES
 
 
-def _list_files(base: Path) -> Dict[str, Path]:
+def _list_files(base: Path) -> dict[str, Path]:
     if not base.is_dir():
         return {}
-    files: Dict[str, Path] = {}
+    files: dict[str, Path] = {}
     for path in sorted(base.rglob("*")):
         rel = path.relative_to(base)
         if path.is_file() and not _is_ignored(rel):
@@ -242,7 +242,7 @@ def _normalized_bytes(path: Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
-def read_profiles(repo_root: Path) -> Dict[str, Catalog]:
+def read_profiles(repo_root: Path) -> dict[str, Catalog]:
     """Perfiles {nombre: (skills, agentes .md)} desde stack_profiles.py; {} si no existe en repo_root."""
     if not (repo_root / PROFILES_MODULE).is_file():
         return {}
@@ -256,7 +256,7 @@ def _available(repo_root: Path) -> Catalog:
     return skills, agents
 
 
-def plan_packs(repo_root: Path) -> Dict[str, Catalog]:
+def plan_packs(repo_root: Path) -> dict[str, Catalog]:
     """
     Reparto {paquete: (skills, agentes)}; la clave "" es el núcleo claude.
     Cada skill y cada agente vive en un solo paquete: lo que comparten dos o más
@@ -272,7 +272,7 @@ def plan_packs(repo_root: Path) -> Dict[str, Catalog]:
     stacks = {name: ((s & skills) - core_skills, (a & agents) - core_agents)
               for name, (s, a) in profiles.items() if name != CORE_PROFILE}
     shared = (_in_two_or_more(c[0] for c in stacks.values()), _in_two_or_more(c[1] for c in stacks.values()))
-    packs: Dict[str, Catalog] = {"": (core_skills, core_agents)}
+    packs: dict[str, Catalog] = {"": (core_skills, core_agents)}
     for name, (p_skills, p_agents) in stacks.items():
         pack = (p_skills - shared[0], p_agents - shared[1])
         if pack[0] or pack[1]:
@@ -287,9 +287,9 @@ def plan_packs(repo_root: Path) -> Dict[str, Catalog]:
     return packs
 
 
-def _in_two_or_more(groups: Iterable[Set[str]]) -> Set[str]:
-    seen: Set[str] = set()
-    repeated: Set[str] = set()
+def _in_two_or_more(groups: Iterable[set[str]]) -> set[str]:
+    seen: set[str] = set()
+    repeated: set[str] = set()
     for group in groups:
         repeated |= seen & group
         seen |= group
@@ -301,7 +301,7 @@ def pack_root(pack: str) -> str:
     return f"{DIR_PACKS}/{pack}/" if pack else ""
 
 
-def _load_json(path: Path) -> Dict[str, object]:
+def _load_json(path: Path) -> dict[str, object]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -317,10 +317,10 @@ K_VERSION = "version"
 K_DESCRIPTION = "description"
 
 
-def pack_manifest(core: Dict[str, object], pack: str, prefix: str = PACK_PREFIX) -> Dict[str, object]:
+def pack_manifest(core: dict[str, object], pack: str, prefix: str = PACK_PREFIX) -> dict[str, object]:
     """plugin.json de un paquete: nombre propio, misma versión, autoría y relevance (si aplica)."""
     owner = str(core.get("name") or prefix.rstrip("-"))
-    manifest: Dict[str, object] = {
+    manifest: dict[str, object] = {
         "name": f"{prefix}{pack}",
         K_VERSION: core.get(K_VERSION, "0.0.0"),
         K_DESCRIPTION: f"Paquete opcional de {owner} con las skills y subagentes del perfil '{pack}'. Requiere {owner}.",
@@ -332,13 +332,13 @@ def pack_manifest(core: Dict[str, object], pack: str, prefix: str = PACK_PREFIX)
     return manifest
 
 
-def marketplace_with_packs(market: Dict[str, object], core: Dict[str, object], packs: Sequence[str],
-                           prefix: str = PACK_PREFIX) -> Dict[str, object]:
+def marketplace_with_packs(market: dict[str, object], core: dict[str, object], packs: Sequence[str],
+                           prefix: str = PACK_PREFIX) -> dict[str, object]:
     """Conserva (o reconstruye) la entrada del núcleo (source './') y regenera los packs sin campos inválidos."""
     entries = market.get("plugins", [])
     plugins = [p for p in entries if isinstance(p, dict) and str(p.get("source", "")) == "./"]
     if not plugins and core.get("name"):
-        root_entry: Dict[str, object] = {
+        root_entry: dict[str, object] = {
             "name": core["name"],
             K_VERSION: core.get(K_VERSION, "0.0.0"),
             K_DESCRIPTION: core.get(K_DESCRIPTION, ""),
@@ -358,13 +358,13 @@ def _harness(repo_root: Path, harness_id: str) -> harness_registry.Harness:
     return harness_registry.load(repo_root).get(harness_id)
 
 
-def build_mapping(repo_root: Path, harness_id: str = DEFAULT_HARNESS) -> Tuple[Dict[str, Source], List[str]]:
+def build_mapping(repo_root: Path, harness_id: str = DEFAULT_HARNESS) -> tuple[dict[str, Source], list[str]]:
     """
     Devuelve el mapa {ruta destino relativa a aecb-<harness>: archivo origen o contenido generado}
     y la lista de directorios espejo (relativos a aecb-<harness>) gestionados por completo.
     """
-    mapping: Dict[str, Source] = {}
-    managed_dirs: List[str] = []
+    mapping: dict[str, Source] = {}
+    managed_dirs: list[str] = []
     packs = plan_packs(repo_root)
     for pack, catalog in packs.items():
         root = pack_root(pack)
@@ -381,7 +381,7 @@ def build_mapping(repo_root: Path, harness_id: str = DEFAULT_HARNESS) -> Tuple[D
     return mapping, managed_dirs
 
 
-def _pack_readme_bytes(core: Dict[str, object], pack: str, prefix: str) -> bytes:
+def _pack_readme_bytes(core: dict[str, object], pack: str, prefix: str) -> bytes:
     """README autónomo mínimo (>= 40 palabras + comando de instalación) para validar el pack."""
     owner = str(core.get("name") or prefix.rstrip("-"))
     name = f"{prefix}{pack}"
@@ -396,7 +396,7 @@ def _pack_readme_bytes(core: Dict[str, object], pack: str, prefix: str) -> bytes
 
 
 def _add_pack_manifests(repo_root: Path, harness: harness_registry.Harness, stacks: Sequence[str],
-                        mapping: Dict[str, Source]) -> None:
+                        mapping: dict[str, Source]) -> None:
     if not stacks or not harness.pack_prefix:
         return
     target = harness.root(repo_root)
@@ -421,15 +421,15 @@ def compare(repo_root: Path, harness_id: str = DEFAULT_HARNESS) -> SyncReport:
     """Compara el espejo de un harness con la raíz sin modificar nada."""
     ecc_root = _harness(repo_root, harness_id).root(repo_root)
     mapping, managed_dirs = build_mapping(repo_root, harness_id)
-    missing: List[str] = []
-    changed: List[str] = []
+    missing: list[str] = []
+    changed: list[str] = []
     for dst_rel, src in sorted(mapping.items()):
         dst = ecc_root / dst_rel
         if not dst.is_file():
             missing.append(dst_rel)
         elif _normalized_bytes(dst) != _source_bytes(src):
             changed.append(dst_rel)
-    extra: List[str] = []
+    extra: list[str] = []
     for managed in managed_dirs:
         for rel in _list_files(ecc_root / managed):
             dst_rel = f"{managed}/{rel}"
@@ -472,8 +472,8 @@ def sync(repo_root: Path, harness_id: str = DEFAULT_HARNESS) -> SyncReport:
 
 def addon_compare(repo_root: Path) -> SyncReport:
     """Compara las copias de los addons con la raíz sin modificar nada."""
-    missing: List[str] = []
-    changed: List[str] = []
+    missing: list[str] = []
+    changed: list[str] = []
     for addon, names in ADDON_MIRRORS.items():
         if not (repo_root / addon).is_dir():
             continue
@@ -511,7 +511,7 @@ def print_report(report: SyncReport, checking: bool, label: str = "claude") -> N
                 logger.info("    ... y %d más", len(items) - 20)
 
 
-def parse_args(args: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(args: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Genera, desde la raíz genérica, el espejo de cada harness de harnesses.json que lo declare (mirror: true).")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent.parent,
@@ -522,7 +522,7 @@ def parse_args(args: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(args)
 
 
-def main(args: Optional[Sequence[str]] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     parsed = parse_args(args)
     repo_root = parsed.repo_root.resolve()
     try:
@@ -531,7 +531,7 @@ def main(args: Optional[Sequence[str]] = None) -> int:
     except (ValueError, KeyError) as exc:
         logger.error("%s", exc)
         return 1
-    reports: Dict[str, SyncReport] = {}
+    reports: dict[str, SyncReport] = {}
     for harness in targets:
         if not harness.root(repo_root).is_dir():
             logger.error("No se encontró '%s/' en %s", harness.dir, repo_root)

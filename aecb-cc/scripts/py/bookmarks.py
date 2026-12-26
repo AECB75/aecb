@@ -15,14 +15,15 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 from pathlib import Path
 import re
 import sys
 import threading
 import time
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Iterator, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -53,7 +54,7 @@ _K_CURSOR = "cursor"
 _SOURCE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$")
 _CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
 _THREAD_LOCKS_GUARD = threading.Lock()
-_THREAD_LOCKS: Dict[str, threading.Lock] = {}
+_THREAD_LOCKS: dict[str, threading.Lock] = {}
 
 
 class BookmarkError(ValueError):
@@ -71,14 +72,14 @@ class BookmarkEntry:
     source: str
     cursor: str
     updated_at: str
-    seen_ids: Tuple[str, ...] = ()
-    metadata: Dict[str, Any] = None  # type: ignore[assignment]
+    seen_ids: tuple[str, ...] = ()
+    metadata: dict[str, Any] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
         if self.metadata is None:
             object.__setattr__(self, _K_META, {})
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "source": self.source,
             _K_CURSOR: self.cursor,
@@ -94,7 +95,7 @@ class StoreLoadResult:
 
     version: int
     updated_at: str
-    sources: Dict[str, BookmarkEntry]
+    sources: dict[str, BookmarkEntry]
     corrupted: bool = False
     error: str = ""
 
@@ -107,7 +108,7 @@ class AdvanceResult:
     changed: bool
     recovered_from_corrupt: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "entry": self.entry.to_dict(),
             "changed": self.changed,
@@ -124,7 +125,7 @@ def _lock_path(root: Path) -> Path:
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def validate_source(source: str) -> str:
@@ -189,12 +190,12 @@ def _acquire_lock(root: Path, wait_seconds: float = DEFAULT_WAIT_SECONDS) -> Ite
         mutex.release()
 
 
-def _parse_seen(raw: Any) -> Tuple[Tuple[str, ...], bool]:
+def _parse_seen(raw: Any) -> tuple[tuple[str, ...], bool]:
     if raw is None:
         return (), False
     if not isinstance(raw, list):
         return (), True
-    items: List[str] = []
+    items: list[str] = []
     seen_set = set()
     for elem in raw:
         clean = _sanitize_str(str(elem), 120) if elem is not None else ""
@@ -204,7 +205,7 @@ def _parse_seen(raw: Any) -> Tuple[Tuple[str, ...], bool]:
     return tuple(items), False
 
 
-def _parse_entry(source_key: str, raw_entry: Any) -> Tuple[Optional[BookmarkEntry], bool]:
+def _parse_entry(source_key: str, raw_entry: Any) -> tuple[BookmarkEntry | None, bool]:
     try:
         src = validate_source(source_key)
     except BookmarkError:
@@ -233,7 +234,7 @@ def load_store(root: Path) -> StoreLoadResult:
         return StoreLoadResult(SCHEMA_VERSION, "", {}, True, "estructura JSON inválida en bookmarks.json")
 
     corrupted = False
-    entries: Dict[str, BookmarkEntry] = {}
+    entries: dict[str, BookmarkEntry] = {}
     for key, val in data[_K_SOURCES].items():
         entry, bad_entry = _parse_entry(str(key), val)
         corrupted = corrupted or bad_entry
@@ -243,12 +244,12 @@ def load_store(root: Path) -> StoreLoadResult:
     return StoreLoadResult(SCHEMA_VERSION, updated_at, entries, corrupted, "entradas inválidas saneadas" if corrupted else "")
 
 
-def get_bookmark(root: Path, source: str) -> Optional[BookmarkEntry]:
+def get_bookmark(root: Path, source: str) -> BookmarkEntry | None:
     src = validate_source(source)
     return load_store(root).sources.get(src)
 
 
-def list_bookmarks(root: Path) -> Dict[str, BookmarkEntry]:
+def list_bookmarks(root: Path) -> dict[str, BookmarkEntry]:
     return load_store(root).sources
 
 
@@ -260,10 +261,10 @@ def has_seen(root: Path, source: str, item_id: str) -> bool:
     return bool(clean and clean in entry.seen_ids)
 
 
-def filter_unseen(root: Path, source: str, item_ids: Sequence[str]) -> List[str]:
+def filter_unseen(root: Path, source: str, item_ids: Sequence[str]) -> list[str]:
     entry = get_bookmark(root, source)
     known = set(entry.seen_ids) if entry is not None else set()
-    out: List[str] = []
+    out: list[str] = []
     for raw_id in item_ids:
         clean = _sanitize_str(str(raw_id), 120)
         if clean and clean not in known:
@@ -271,7 +272,7 @@ def filter_unseen(root: Path, source: str, item_ids: Sequence[str]) -> List[str]
     return out
 
 
-def _merge_seen(existing: Sequence[str], incoming: Sequence[str], max_seen: int) -> Tuple[str, ...]:
+def _merge_seen(existing: Sequence[str], incoming: Sequence[str], max_seen: int) -> tuple[str, ...]:
     merged = list(existing)
     present = set(merged)
     for raw_id in incoming:
@@ -294,9 +295,9 @@ def _write_store(root: Path, entries: Mapping[str, BookmarkEntry], updated_at: s
 
 @dataclass(frozen=True)
 class _UpdateSpec:
-    cursor: Optional[str]
+    cursor: str | None
     seen_ids: Sequence[str] = ()
-    metadata: Optional[Mapping[str, Any]] = None
+    metadata: Mapping[str, Any] | None = None
     max_seen: int = DEFAULT_MAX_SEEN
     force: bool = False
     wait_seconds: float = DEFAULT_WAIT_SECONDS
@@ -344,7 +345,7 @@ def advance_bookmark(
     cursor: str,
     *,
     seen_ids: Sequence[str] = (),
-    metadata: Optional[Mapping[str, Any]] = None,
+    metadata: Mapping[str, Any] | None = None,
     force: bool = False,
     wait_seconds: float = DEFAULT_WAIT_SECONDS,
 ) -> AdvanceResult:
@@ -361,8 +362,8 @@ def mark_seen(
     source: str,
     item_ids: Sequence[str],
     *,
-    cursor: Optional[str] = None,
-    metadata: Optional[Mapping[str, Any]] = None,
+    cursor: str | None = None,
+    metadata: Mapping[str, Any] | None = None,
     max_seen: int = DEFAULT_MAX_SEEN,
     wait_seconds: float = DEFAULT_WAIT_SECONDS,
 ) -> AdvanceResult:
@@ -374,7 +375,7 @@ def mark_seen(
     )
 
 
-def reset_bookmark(root: Path, source: Optional[str] = None, *, wait_seconds: float = DEFAULT_WAIT_SECONDS) -> bool:
+def reset_bookmark(root: Path, source: str | None = None, *, wait_seconds: float = DEFAULT_WAIT_SECONDS) -> bool:
     """Elimina el cursor de ``source`` o reinicia todo el almacén si ``source`` es ``None``."""
     target_src = validate_source(source) if source is not None else None
     with _acquire_lock(root, wait_seconds=wait_seconds):
@@ -393,12 +394,12 @@ def reset_bookmark(root: Path, source: Optional[str] = None, *, wait_seconds: fl
         return removed or loaded.corrupted
 
 
-def _split_csv(raw: str) -> List[str]:
+def _split_csv(raw: str) -> list[str]:
     return [part.strip() for part in (raw or "").split(",") if part.strip()]
 
 
-def _parse_meta_pairs(pairs: Sequence[str]) -> Dict[str, str]:
-    out: Dict[str, str] = {}
+def _parse_meta_pairs(pairs: Sequence[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
     for pair in pairs:
         if "=" not in pair:
             raise BookmarkError(f"Metadato inválido (esperado clave=valor): {pair!r}")
@@ -444,7 +445,7 @@ def _emit(as_json: bool, payload: Any, text: str) -> None:
         print(text)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING, errors="replace")
     args = _build_parser().parse_args(argv)

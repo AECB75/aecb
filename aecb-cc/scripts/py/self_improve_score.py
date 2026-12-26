@@ -21,7 +21,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 import re
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -53,7 +54,7 @@ class CostPerf:
     ratio: float
     verdict: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -70,7 +71,7 @@ def cost_tokens(trigger: str, learning: str, tier: str) -> int:
     return RUNTIME_MESSAGE_TOKENS
 
 
-def evaluate(candidate: Any, tier: Optional[str] = None) -> CostPerf:
+def evaluate(candidate: Any, tier: str | None = None) -> CostPerf:
     """Coste, rendimiento, ratio y veredicto de un ``PromotionCandidate``."""
     chosen = tier or candidate.recommended_tier
     cost = cost_tokens(candidate.trigger, candidate.learning, chosen)
@@ -81,9 +82,9 @@ def evaluate(candidate: Any, tier: Optional[str] = None) -> CostPerf:
     return CostPerf(cost, benefit, ratio, verdict)
 
 
-def leaks(text: str, terms: Sequence[str] = ()) -> List[str]:
+def leaks(text: str, terms: Sequence[str] = ()) -> list[str]:
     """Motivos por los que ``text`` no es portable: rutas locales y referencias a consumidores."""
-    found: List[str] = []
+    found: list[str] = []
     if _LOCAL_PATH.search(text):
         found.append(LEAK_LOCAL_PATH)
     normal = text.lower().replace("\\", "/")
@@ -93,11 +94,11 @@ def leaks(text: str, terms: Sequence[str] = ()) -> List[str]:
     return list(dict.fromkeys(found))
 
 
-def candidate_leaks(candidate: Any, terms: Sequence[str] = ()) -> List[str]:
+def candidate_leaks(candidate: Any, terms: Sequence[str] = ()) -> list[str]:
     return leaks(f"{candidate.candidate_id}\n{candidate.trigger}\n{candidate.learning}", terms)
 
 
-def consumer_terms(repo_root: Path) -> Tuple[str, ...]:
+def consumer_terms(repo_root: Path) -> tuple[str, ...]:
     """Términos de ``consumer_refs`` de las capas de proyecto y entorno; vacío si no se pueden leer."""
     try:
         return consumer_refs.declared_terms(repo_root)
@@ -105,7 +106,7 @@ def consumer_terms(repo_root: Path) -> Tuple[str, ...]:
         return ()
 
 
-def rank(candidates: Sequence[Any], terms: Sequence[str] = ()) -> List[Tuple[Any, CostPerf]]:
+def rank(candidates: Sequence[Any], terms: Sequence[str] = ()) -> list[tuple[Any, CostPerf]]:
     """Candidatos portables con su balance, del mejor ratio al peor."""
     scored = [(c, evaluate(c)) for c in candidates if not candidate_leaks(c, terms)]
     return sorted(scored, key=lambda pair: (-pair[1].ratio, pair[0].candidate_id))

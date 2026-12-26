@@ -19,7 +19,8 @@ import shlex
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -43,7 +44,7 @@ PROFILE_GO = "go"
 PROFILE_ANGULAR = "angular"
 PROFILE_JAVA = "java-spring"
 
-LSP_BY_STACK: Dict[str, Tuple[str, ...]] = {
+LSP_BY_STACK: dict[str, tuple[str, ...]] = {
     PROFILE_PYTHON: ("pyright-langserver", "ruff", "pylsp"),
     PROFILE_GO: ("gopls",),
     PROFILE_ANGULAR: ("typescript-language-server",),
@@ -58,26 +59,26 @@ class LspStatus:
     installed: bool
     binary: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class CodemodResult:
     status: str
-    command: Tuple[str, ...]
+    command: tuple[str, ...]
     returncode: int
     message: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["command"] = list(self.command)
         return data
 
 
-def detect_lsp_servers(root: Path, stacks: Optional[Sequence[str]] = None) -> Tuple[LspStatus, ...]:
+def detect_lsp_servers(root: Path, stacks: Sequence[str] | None = None) -> tuple[LspStatus, ...]:
     detected = tuple(stacks) if stacks is not None else stack_detect.detect(root.resolve())
-    results: List[LspStatus] = []
+    results: list[LspStatus] = []
     for stack in detected:
         candidates = LSP_BY_STACK.get(stack)
         if not candidates:
@@ -101,7 +102,7 @@ def _has_eslint_config(root: Path) -> bool:
     )
 
 
-def _stack_codemod(root: Path, apply: bool) -> Tuple[str, ...]:
+def _stack_codemod(root: Path, apply: bool) -> tuple[str, ...]:
     for stack in stack_detect.detect(root):
         if stack == PROFILE_PYTHON and shutil.which("ruff"):
             return ("ruff", "check", "--fix", ".") if apply else ("ruff", "check", ".")
@@ -113,7 +114,7 @@ def _stack_codemod(root: Path, apply: bool) -> Tuple[str, ...]:
 
 
 def resolve_codemod_command(root: Path, apply: bool = False,
-                            environ: Optional[Mapping[str, str]] = None) -> Tuple[str, ...]:
+                            environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
     repo_root = root.resolve()
     raw = aecb_config.load(repo_root, environ).get(KEY_CODEMOD_CMD)
     if isinstance(raw, list):
@@ -135,7 +136,7 @@ def _clip(text: str) -> str:
 
 
 def run_codemod(root: Path, apply: bool = False,
-                environ: Optional[Mapping[str, str]] = None) -> CodemodResult:
+                environ: Mapping[str, str] | None = None) -> CodemodResult:
     repo_root = root.resolve()
     try:
         cmd = resolve_codemod_command(repo_root, apply=apply, environ=environ)
@@ -160,7 +161,7 @@ def run_codemod(root: Path, apply: bool = False,
                          _clip(combined or f"exit={proc.returncode}"))
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Guides computacionales: LSP y codemods.")
     parser.add_argument("action", choices=("lsp", "check", "apply"))
     parser.add_argument("--repo", type=Path, default=Path("."))
@@ -168,7 +169,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     root = args.repo.resolve()
     if args.action == "lsp":

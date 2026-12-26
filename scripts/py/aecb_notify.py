@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 import os
 from pathlib import Path
@@ -44,7 +44,8 @@ import subprocess
 import sys
 import tempfile
 import threading
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -96,14 +97,14 @@ def enabled(cfg: aecb_config.Config, environ: Mapping[str, str], platform: str) 
     return mode == NOTIFY_ON or has_desktop(environ, platform)
 
 
-def _parse_ts(text: Any) -> Optional[datetime]:
+def _parse_ts(text: Any) -> datetime | None:
     if not isinstance(text, str):
         return None
     try:
         parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
         return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _is_user_prompt(entry: Mapping[str, Any]) -> bool:
@@ -118,20 +119,20 @@ def _is_user_prompt(entry: Mapping[str, Any]) -> bool:
     )
 
 
-def turn_seconds(transcript: Optional[str], now: Optional[datetime] = None) -> Optional[float]:
+def turn_seconds(transcript: str | None, now: datetime | None = None) -> float | None:
     """Segundos desde el último mensaje del usuario, o None si no se sabe."""
     for entry in tail_entries(transcript) if transcript else []:
         if _is_user_prompt(entry):
             started = _parse_ts(entry.get("timestamp"))
             if started is None:
                 return None
-            return ((now or datetime.now(timezone.utc)) - started).total_seconds()
+            return ((now or datetime.now(UTC)) - started).total_seconds()
     return None
 
 
 # --------------------------------------------------------------------------- Antigravity (estado por la status line)
 
-def agy_state_path(conversation_id: Any, tmp: Optional[Path] = None) -> Optional[Path]:
+def agy_state_path(conversation_id: Any, tmp: Path | None = None) -> Path | None:
     """Fichero de estado del turno de una conversación de Antigravity, o None sin id."""
     cid = AGY_ID_RE.sub("", str(conversation_id or ""))[:80]
     if not cid:
@@ -139,7 +140,7 @@ def agy_state_path(conversation_id: Any, tmp: Optional[Path] = None) -> Optional
     return (tmp or Path(tempfile.gettempdir())) / f"{AGY_STATE_PREFIX}{cid}.json"
 
 
-def _read_state(path: Path) -> Dict[str, Any]:
+def _read_state(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding=ENCODING))
     except (OSError, ValueError):
@@ -147,7 +148,7 @@ def _read_state(path: Path) -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def agy_observe(data: Mapping[str, Any], now: Optional[float] = None, tmp: Optional[Path] = None) -> Optional[str]:
+def agy_observe(data: Mapping[str, Any], now: float | None = None, tmp: Path | None = None) -> str | None:
     """Lo llama la status line del CLI de Antigravity en cada cambio de estado.
 
     Guarda cuándo el agente salió de ``idle`` (inicio del turno) y devuelve
@@ -158,7 +159,7 @@ def agy_observe(data: Mapping[str, Any], now: Optional[float] = None, tmp: Optio
         return None
     prev = _read_state(path)
     state = str(data.get("agent_state") or "")
-    stamp = datetime.now(timezone.utc).timestamp() if now is None else now
+    stamp = datetime.now(UTC).timestamp() if now is None else now
     started = prev.get(KEY_STARTED)
     if state and state != AGY_IDLE and prev.get("state", AGY_IDLE) == AGY_IDLE:
         started = stamp
@@ -172,17 +173,17 @@ def agy_observe(data: Mapping[str, Any], now: Optional[float] = None, tmp: Optio
     return EVENT_NOTIFICATION if pending and not prev.get("pending") else None
 
 
-def agy_turn_seconds(data: Mapping[str, Any], now: Optional[datetime] = None,
-                     tmp: Optional[Path] = None) -> Optional[float]:
+def agy_turn_seconds(data: Mapping[str, Any], now: datetime | None = None,
+                     tmp: Path | None = None) -> float | None:
     """Segundos del turno según la status line de Antigravity, o None si no se sabe."""
     path = agy_state_path(data.get("conversationId"), tmp)
     started = _read_state(path).get(KEY_STARTED) if path else None
     if not isinstance(started, (int, float)):
         return None
-    return (now or datetime.now(timezone.utc)).timestamp() - float(started)
+    return (now or datetime.now(UTC)).timestamp() - float(started)
 
 
-def message_for(event: str, data: Mapping[str, Any]) -> Tuple[str, str]:
+def message_for(event: str, data: Mapping[str, Any]) -> tuple[str, str]:
     folder = Path(str(data.get("cwd") or (data.get("workspacePaths") or [""])[0] or Path.cwd())).name
     title = f"{TITLE} · {folder}" if folder else TITLE
     if event == EVENT_NOTIFICATION:
@@ -194,7 +195,7 @@ def message_for(event: str, data: Mapping[str, Any]) -> Tuple[str, str]:
 
 
 def should_notify(event: str, data: Mapping[str, Any], cfg: aecb_config.Config,
-                  environ: Mapping[str, str], platform: str, now: Optional[datetime] = None) -> bool:
+                  environ: Mapping[str, str], platform: str, now: datetime | None = None) -> bool:
     if not enabled(cfg, environ, platform):
         return False
     if event != EVENT_STOP:
@@ -231,7 +232,7 @@ def notify_windows(title: str, body: str) -> bool:
 
 
 def build_command(title: str, body: str, platform: str,
-                  which: Any = shutil.which) -> Optional[Tuple[List[str], Dict[str, str]]]:
+                  which: Any = shutil.which) -> tuple[list[str], dict[str, str]] | None:
     """(argv, variables extra) del backend del SO, o None si usa ctypes/no hay backend."""
     if platform.startswith("win"):
         return None
@@ -242,7 +243,7 @@ def build_command(title: str, body: str, platform: str,
     return ([exe, "--app-name=aecb", "--", title, body], {}) if exe else None
 
 
-def launch(argv: List[str], extra_env: Mapping[str, str]) -> None:
+def launch(argv: list[str], extra_env: Mapping[str, str]) -> None:
     env = dict(os.environ, **extra_env)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
@@ -286,7 +287,7 @@ def agy_status_changed(data: Mapping[str, Any]) -> bool:
         return False
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Avisos de escritorio de aecb (hooks Stop y Notification).")
     parser.add_argument("--event", choices=(EVENT_STOP, EVENT_NOTIFICATION), help="Evento (si no, hook_event_name).")
     parser.add_argument("--format", default="claude", help="Harness que llama (claude o agy); solo informativo.")
@@ -294,7 +295,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         data = read_stdin()

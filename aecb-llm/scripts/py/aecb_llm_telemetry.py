@@ -22,7 +22,8 @@ import re
 import sys
 import tempfile
 import time
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
+from typing import Any
+from collections.abc import Iterator, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -118,7 +119,7 @@ def load_config(cfg: aecb_config.Config) -> TelemetryConfig:
     )
 
 
-def sessions_dir(root: Optional[Path] = None) -> Optional[Path]:
+def sessions_dir(root: Path | None = None) -> Path | None:
     common = aecb_llm_env.git_common_dir((root or Path.cwd()).resolve())
     return common / SERVER_NAME / SESSIONS_SUBDIR if common else None
 
@@ -171,7 +172,7 @@ def _write_atomic(path: Path, text: str) -> None:
         raise
 
 
-def _load(path: Path, sid: str, title: str, source: str) -> Dict[str, Any]:
+def _load(path: Path, sid: str, title: str, source: str) -> dict[str, Any]:
     with contextlib.suppress(OSError, ValueError):
         loaded = json.loads(path.read_text(encoding=ENCODING, errors="replace"))
         if isinstance(loaded, dict) and isinstance(loaded.get(K_PROMPTS), list):
@@ -188,9 +189,9 @@ def _next_id(prompts: Sequence[Mapping[str, Any]]) -> int:
         return len(prompts) + 1
 
 
-def aggregate(prompts: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+def aggregate(prompts: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     ok = total_ms = tokens_in = tokens_out = 0
-    speeds: List[float] = []
+    speeds: list[float] = []
     for row in prompts:
         item = row.get(K_ANALYTICS) if isinstance(row, Mapping) else None
         if not isinstance(item, Mapping):
@@ -229,7 +230,7 @@ def push_sink(path: Path, sink: SinkConfig, environ: Mapping[str, str]) -> bool:
     return True
 
 
-def record(root: Path, config: TelemetryConfig, entry: Dict[str, Any], environ: Mapping[str, str]) -> Optional[Path]:
+def record(root: Path, config: TelemetryConfig, entry: dict[str, Any], environ: Mapping[str, str]) -> Path | None:
     directory = sessions_dir(root)
     if directory is None:
         return None
@@ -251,7 +252,7 @@ def record(root: Path, config: TelemetryConfig, entry: Dict[str, Any], environ: 
 
 
 def record_run(settings: Any, root: Path, task: str, prompt: str, result: Mapping[str, Any],
-               chat: Any, private: bool) -> Optional[Path]:
+               chat: Any, private: bool) -> Path | None:
     """Anota una llamada de ``llm_run``. ``chat`` es el ``ChatResult`` o ``None`` si no hubo llamada."""
     config: TelemetryConfig = settings.telemetry
     redact = private and config.redact_private
@@ -277,7 +278,7 @@ def record_run(settings: Any, root: Path, task: str, prompt: str, result: Mappin
     return record(root, config, entry, settings.environ)
 
 
-def sessions_summary(root: Optional[Path] = None) -> Dict[str, Any]:
+def sessions_summary(root: Path | None = None) -> dict[str, Any]:
     directory = sessions_dir(root)
     files = sorted(directory.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True) \
         if directory is not None and directory.is_dir() else []
@@ -289,7 +290,7 @@ def sessions_summary(root: Optional[Path] = None) -> Dict[str, Any]:
             "dir": str(directory or "")}
 
 
-def flush_latest(root: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> bool:
+def flush_latest(root: Path | None = None, environ: Mapping[str, str] | None = None) -> bool:
     """Reenvía la última sesión al sink (hook ``Stop``)."""
     base = (root or Path.cwd()).resolve()
     cfg = aecb_config.load(base, environ)
@@ -297,7 +298,7 @@ def flush_latest(root: Optional[Path] = None, environ: Optional[Mapping[str, str
     return bool(latest) and push_sink(Path(latest), load_config(cfg).sink, cfg.environ)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Telemetría .json y session sink de llm.")
     parser.add_argument("--flush", action="store_true", help="Reenvía la última sesión al sink si está activo.")
     parser.add_argument("--root", type=Path, default=None)

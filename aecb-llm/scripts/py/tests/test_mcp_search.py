@@ -7,7 +7,7 @@ from pathlib import Path
 import statistics
 import sys
 import time
-from typing import Any, Dict, List
+from typing import Any
 
 import pytest
 
@@ -22,12 +22,12 @@ import mcp_search as search  # noqa: E402
 NOW = 1000.0
 
 
-def _server(server_id: str, **extra: Any) -> Dict[str, Any]:
+def _server(server_id: str, **extra: Any) -> dict[str, Any]:
     return {"id": server_id, "description": f"Servidor {server_id}",
             "transport": {"type": "stdio", "command": "srv"}, **extra}
 
 
-def _tool(name: str, description: str = "", **props: Any) -> Dict[str, Any]:
+def _tool(name: str, description: str = "", **props: Any) -> dict[str, Any]:
     return {"name": name, "description": description,
             "inputSchema": {"type": "object", "properties": {k: {"type": "string"} for k in props}}}
 
@@ -58,7 +58,7 @@ def setup(tmp_path: Path):
     return registry, cache
 
 
-def _names(hits) -> List[str]:
+def _names(hits) -> list[str]:
     return [f"{h.server}.{h.tool}" for h in hits]
 
 

@@ -19,7 +19,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict, Iterator, List, Mapping, Optional
+from typing import Any
+from collections.abc import Iterator, Mapping
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -34,11 +35,11 @@ CALL = "call_tool"
 OUTCOME_ERROR = "error"
 
 
-def _rate(part: int, total: int) -> Optional[float]:
+def _rate(part: int, total: int) -> float | None:
     return round(part / total, 3) if total else None
 
 
-def audit_rows(path: Path) -> Iterator[Dict[str, Any]]:
+def audit_rows(path: Path) -> Iterator[dict[str, Any]]:
     try:
         lines = path.read_text(encoding=aecb_llm_env.ENCODING, errors="replace").splitlines()
     except OSError:
@@ -52,9 +53,9 @@ def audit_rows(path: Path) -> Iterator[Dict[str, Any]]:
             yield row
 
 
-def proxy_metrics(rows: List[Mapping[str, Any]]) -> Dict[str, Any]:
+def proxy_metrics(rows: list[Mapping[str, Any]]) -> dict[str, Any]:
     searches = calls = errors = hits = 0
-    last_hits: List[str] = []
+    last_hits: list[str] = []
     for row in rows:
         if row.get("meta_tool") == SEARCH:
             searches += 1
@@ -67,10 +68,10 @@ def proxy_metrics(rows: List[Mapping[str, Any]]) -> Dict[str, Any]:
             "top5_hit_rate": _rate(hits, calls), "call_error_rate": _rate(errors, calls)}
 
 
-def session_tokens(root: Optional[Path] = None) -> Optional[float]:
+def session_tokens(root: Path | None = None) -> float | None:
     directory = telemetry.sessions_dir(root)
     files = list(directory.glob("*.json")) if directory is not None and directory.is_dir() else []
-    totals: List[int] = []
+    totals: list[int] = []
     for path in files:
         try:
             data = json.loads(path.read_text(encoding=aecb_llm_env.ENCODING, errors="replace"))
@@ -81,7 +82,7 @@ def session_tokens(root: Optional[Path] = None) -> Optional[float]:
     return round(sum(totals) / len(totals), 1) if totals else None
 
 
-def phase_metrics(root: Optional[Path] = None) -> Dict[str, Any]:
+def phase_metrics(root: Path | None = None) -> dict[str, Any]:
     """Las 4 métricas de cambio de fase (``None`` = sin datos todavía)."""
     rows = list(audit_rows(aecb_llm_env.state_dir(root) / AUDIT_FILE))
     return {"tokens_per_session": session_tokens(root), **proxy_metrics(rows)}

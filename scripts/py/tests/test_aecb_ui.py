@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import time
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
@@ -148,7 +148,7 @@ def test_stale_usage_cache(tmp_path: Path) -> None:
 
 # --------------------------------------------------------------------------- avisos
 
-def _cfg(tmp_path: Path, env: Dict[str, str]) -> aecb_config.Config:
+def _cfg(tmp_path: Path, env: dict[str, str]) -> aecb_config.Config:
     return aecb_config.load(tmp_path, env)
 
 
@@ -164,11 +164,11 @@ def test_notify_modes(tmp_path: Path) -> None:
 
 
 def _transcript(tmp_path: Path, seconds_ago: float) -> str:
-    start = datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)
+    start = datetime.now(UTC) - timedelta(seconds=seconds_ago)
     rows = [
         {"type": "user", "message": {"content": "haz algo"}, "timestamp": start.isoformat()},
         {"type": "user", "message": {"content": [{"type": "tool_result", "content": "x"}]},
-         "timestamp": datetime.now(timezone.utc).isoformat()},
+         "timestamp": datetime.now(UTC).isoformat()},
     ]
     path = tmp_path / "t.jsonl"
     path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
@@ -342,7 +342,7 @@ def test_agy_observe_marks_turn_start_and_confirmation(tmp_path: Path) -> None:
     pending = {**base, "agent_state": "tool_use", "tool_confirmation_pending": True}
     assert nt.agy_observe(pending, now=125.0, tmp=tmp_path) == nt.EVENT_NOTIFICATION
     assert nt.agy_observe(pending, now=126.0, tmp=tmp_path) is None
-    now = datetime.fromtimestamp(150.0, tz=timezone.utc)
+    now = datetime.fromtimestamp(150.0, tz=UTC)
     assert nt.agy_turn_seconds({"conversationId": "c-1"}, now, tmp=tmp_path) == 40.0
     assert nt.agy_turn_seconds({"conversationId": "otra"}, now, tmp=tmp_path) is None
     assert nt.agy_state_path("", tmp_path) is None

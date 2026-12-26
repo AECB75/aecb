@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import heapq
 import json
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -82,18 +83,18 @@ class TokenBudgetExceededError(TaskGraphError):
 class TaskNode:
     id: str
     feature_id: str = ""
-    depends_on: Tuple[str, ...] = ()
+    depends_on: tuple[str, ...] = ()
     agent: str = ""
     worktree: str = ""
-    verify_cmd: Tuple[str, ...] = ()
+    verify_cmd: tuple[str, ...] = ()
     status: str = STATUS_PENDING
     evidence: str = ""
     verified_at: str = ""
     estimated_tokens: int = 0
     tokens_used: int = 0
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             K_ID: self.id,
             K_FEATURE_ID: self.feature_id,
             K_DEPENDS: list(self.depends_on),
@@ -114,15 +115,15 @@ class TaskNode:
 @dataclass(frozen=True)
 class TaskGraph:
     version: int = 1
-    nodes: Tuple[TaskNode, ...] = ()
+    nodes: tuple[TaskNode, ...] = ()
     pattern: str = ""
-    token_budget: Optional[int] = None
+    token_budget: int | None = None
 
-    def by_id(self) -> Dict[str, TaskNode]:
+    def by_id(self) -> dict[str, TaskNode]:
         return {node.id: node for node in self.nodes}
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {K_VERSION: self.version}
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {K_VERSION: self.version}
         if self.pattern:
             payload[K_PATTERN] = self.pattern
         if self.token_budget is not None:
@@ -138,14 +139,14 @@ class NodeVerifyResult:
     returncode: int
     evidence: str
     verified_at: str
-    routing: Optional[Dict[str, Any]] = None
+    routing: dict[str, Any] | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 def _utc_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _truncate_redacted(text: str, max_chars: int = EVIDENCE_MAX_CHARS) -> str:
@@ -155,7 +156,7 @@ def _truncate_redacted(text: str, max_chars: int = EVIDENCE_MAX_CHARS) -> str:
     return cleaned[: max(0, max_chars - 3)].rstrip() + "..."
 
 
-def resolve_path(root: Path, override: Optional[Path] = None) -> Path:
+def resolve_path(root: Path, override: Path | None = None) -> Path:
     repo_root = root.resolve()
     raw = override if override is not None else DEFAULT_REL_PATH
     candidate = (raw if raw.is_absolute() else (repo_root / raw)).resolve()
@@ -164,12 +165,12 @@ def resolve_path(root: Path, override: Optional[Path] = None) -> Path:
     return candidate
 
 
-def _str_tuple(raw: Any, field_name: str, node_id: str) -> Tuple[str, ...]:
+def _str_tuple(raw: Any, field_name: str, node_id: str) -> tuple[str, ...]:
     if raw is None:
         return ()
     if not isinstance(raw, list):
         raise TaskGraphError(f"'{field_name}' debe ser lista en nodo '{node_id}'.")
-    items: List[str] = []
+    items: list[str] = []
     for item in raw:
         text = str(item).strip() if isinstance(item, str) else ""
         if not text:
@@ -186,7 +187,7 @@ def _parse_nonneg_int(raw: Any, field_name: str, context: str) -> int:
     return raw
 
 
-def _parse_token_budget(raw: Any) -> Optional[int]:
+def _parse_token_budget(raw: Any) -> int | None:
     if raw is None:
         return None
     if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
@@ -230,7 +231,7 @@ def _parse_node(entry: Any, seen: set) -> TaskNode:
     )
 
 
-def load(path: Path) -> Optional[TaskGraph]:
+def load(path: Path) -> TaskGraph | None:
     if not path.exists():
         return None
     try:
@@ -260,10 +261,10 @@ def save(path: Path, graph: TaskGraph) -> Path:
     return path
 
 
-def _build_dependencies(graph: TaskGraph) -> Tuple[Dict[str, int], Dict[str, List[str]]]:
+def _build_dependencies(graph: TaskGraph) -> tuple[dict[str, int], dict[str, list[str]]]:
     by_id = graph.by_id()
-    in_degree: Dict[str, int] = {node.id: 0 for node in graph.nodes}
-    children: Dict[str, List[str]] = {node.id: [] for node in graph.nodes}
+    in_degree: dict[str, int] = {node.id: 0 for node in graph.nodes}
+    children: dict[str, list[str]] = {node.id: [] for node in graph.nodes}
     for node in graph.nodes:
         for dep in dict.fromkeys(node.depends_on):
             if dep == node.id:
@@ -275,11 +276,11 @@ def _build_dependencies(graph: TaskGraph) -> Tuple[Dict[str, int], Dict[str, Lis
     return in_degree, children
 
 
-def topological_order(graph: TaskGraph) -> Tuple[str, ...]:
+def topological_order(graph: TaskGraph) -> tuple[str, ...]:
     in_degree, children = _build_dependencies(graph)
-    heap: List[str] = [nid for nid, deg in in_degree.items() if deg == 0]
+    heap: list[str] = [nid for nid, deg in in_degree.items() if deg == 0]
     heapq.heapify(heap)
-    order: List[str] = []
+    order: list[str] = []
     while heap:
         current = heapq.heappop(heap)
         order.append(current)
@@ -295,10 +296,10 @@ def topological_order(graph: TaskGraph) -> Tuple[str, ...]:
     return tuple(order)
 
 
-def ready_nodes(graph: TaskGraph) -> Tuple[TaskNode, ...]:
+def ready_nodes(graph: TaskGraph) -> tuple[TaskNode, ...]:
     order = topological_order(graph)
     by_id = graph.by_id()
-    ready: List[TaskNode] = []
+    ready: list[TaskNode] = []
     for nid in order:
         node = by_id[nid]
         if node.status != STATUS_PENDING:
@@ -308,10 +309,10 @@ def ready_nodes(graph: TaskGraph) -> Tuple[TaskNode, ...]:
     return tuple(ready)
 
 
-def resolve_worktree_map(graph: TaskGraph, root: Path, use_git: bool = False) -> Dict[str, Path]:
+def resolve_worktree_map(graph: TaskGraph, root: Path, use_git: bool = False) -> dict[str, Path]:
     repo_root = root.resolve()
     layout = awb.find_layout(repo_root, use_git=use_git)
-    resolved: Dict[str, Path] = {}
+    resolved: dict[str, Path] = {}
     for node in graph.nodes:
         if node.worktree:
             raw = Path(node.worktree)
@@ -323,7 +324,7 @@ def resolve_worktree_map(graph: TaskGraph, root: Path, use_git: bool = False) ->
     return resolved
 
 
-def _run_cmd(cmd: Sequence[str], cwd: Path, timeout_s: float) -> Tuple[bool, int, str]:
+def _run_cmd(cmd: Sequence[str], cwd: Path, timeout_s: float) -> tuple[bool, int, str]:
     try:
         proc = subprocess.run(
             list(cmd), cwd=str(cwd), capture_output=True, text=True,
@@ -341,7 +342,7 @@ def _int_value(raw: Any) -> int:
     return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else 0
 
 
-def extract_tokens(usage: Optional[Mapping[str, Any]]) -> int:
+def extract_tokens(usage: Mapping[str, Any] | None) -> int:
     """Extrae tokens consumidos de respuestas SDK (``last_turn_usage``) o CLI planas."""
     if not isinstance(usage, Mapping):
         return 0
@@ -355,7 +356,7 @@ def extract_tokens(usage: Optional[Mapping[str, Any]]) -> int:
     return in_tok + out_tok
 
 
-def token_budget_status(graph: TaskGraph) -> Dict[str, Any]:
+def token_budget_status(graph: TaskGraph) -> dict[str, Any]:
     """Resumen del presupuesto de tokens estimado y consumido del grafo."""
     estimated = sum(n.estimated_tokens for n in graph.nodes)
     used = sum(n.tokens_used for n in graph.nodes)
@@ -373,7 +374,7 @@ def token_budget_status(graph: TaskGraph) -> Dict[str, Any]:
     }
 
 
-def check_token_budget(graph: TaskGraph) -> Dict[str, Any]:
+def check_token_budget(graph: TaskGraph) -> dict[str, Any]:
     """Valida ``token_budget`` si está definido; inocuo para grafos heredados."""
     info = token_budget_status(graph)
     if not info["within_budget"]:
@@ -392,7 +393,7 @@ def run_node_with_runner(
     *,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     sdk: Any = None,
-    token_budget: Optional[int] = None,
+    token_budget: int | None = None,
     tokens_used: int = 0,
 ) -> ar.RunnerResult:
     """Ejecuta un nodo mediante ``agent_runner.select_runner`` acotando ``token_budget``."""
@@ -416,7 +417,7 @@ def run_node_with_runner(
     return res
 
 
-def _safe_route(task_text: str, root: Path) -> Optional[Dict[str, Any]]:
+def _safe_route(task_text: str, root: Path) -> dict[str, Any] | None:
     try:
         return skill_router.route_task(task_text, repo_root=root).to_dict()
     except Exception:  # noqa: BLE001 - routing fail-open en grafo
@@ -429,7 +430,7 @@ def _record_node_result(
     node_id: str,
     status: str,
     evidence: str,
-    tokens_used: Optional[int] = None,
+    tokens_used: int | None = None,
 ) -> str:
     stamp = _utc_iso()
     new_nodes = []
@@ -451,7 +452,7 @@ def _run_verify_runner(
     runner: str,
     timeout_s: float,
     sdk: Any,
-) -> Tuple[Optional[Tuple[int, str, str]], Optional[int]]:
+) -> tuple[tuple[int, str, str] | None, int | None]:
     used_other = sum(n.tokens_used for n in graph.nodes if n.id != target.id)
     try:
         res = run_node_with_runner(
@@ -499,7 +500,7 @@ def verify_node(path: Path, node_id: str, root: Path,
         run_dir = root.resolve()
     routing = _safe_route(f"{target.id} {target.feature_id}", root)
 
-    recorded_tokens: Optional[int] = None
+    recorded_tokens: int | None = None
     if runner != ar.MODE_CLI:
         early, recorded_tokens = _run_verify_runner(path, graph, target, run_dir, runner, timeout_s, sdk)
         if early is not None:
@@ -512,17 +513,17 @@ def verify_node(path: Path, node_id: str, root: Path,
     return NodeVerifyResult(node_id, passed, rc, evidence, stamp, routing)
 
 
-def fan_in_summary(graph: TaskGraph) -> Dict[str, Any]:
+def fan_in_summary(graph: TaskGraph) -> dict[str, Any]:
     order = topological_order(graph)
     by_id = graph.by_id()
     counts = {status: 0 for status in VALID_STATUSES}
-    blocked: List[str] = []
+    blocked: list[str] = []
     for node in graph.nodes:
         counts[node.status] += 1
         if node.status == STATUS_PENDING and any(by_id[dep].status == STATUS_FAILED for dep in node.depends_on):
             blocked.append(node.id)
     total = len(graph.nodes)
-    summary: Dict[str, Any] = {
+    summary: dict[str, Any] = {
         "total": total,
         **counts,
         "all_done": counts[STATUS_DONE] == total,
@@ -543,7 +544,7 @@ def _emit(payload: Any, as_json: bool, text: str) -> None:
         print(text)
 
 
-def _require_graph(root: Path, graph_arg: Optional[str]) -> Tuple[Path, TaskGraph]:
+def _require_graph(root: Path, graph_arg: str | None) -> tuple[Path, TaskGraph]:
     path = resolve_path(root, Path(graph_arg) if graph_arg else None)
     loaded = load(path)
     if loaded is None:
@@ -551,7 +552,7 @@ def _require_graph(root: Path, graph_arg: Optional[str]) -> Tuple[Path, TaskGrap
     return path, loaded
 
 
-def _dispatch_plan(args: argparse.Namespace) -> Tuple[int, Any, str]:
+def _dispatch_plan(args: argparse.Namespace) -> tuple[int, Any, str]:
     root = Path(args.repo)
     try:
         raw = wp.build_pattern_graph(
@@ -574,7 +575,7 @@ def _dispatch_plan(args: argparse.Namespace) -> Tuple[int, Any, str]:
         with file_lock(dest.with_suffix(LOCK_SUFFIX)):
             write_atomic(dest, json.dumps(raw, ensure_ascii=False, indent=2) + "\n")
         out_path = str(dest)
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         K_PATTERN: raw[K_PATTERN],
         K_TOKEN_BUDGET: raw[K_TOKEN_BUDGET],
         K_NODES: raw[K_NODES],
@@ -584,7 +585,7 @@ def _dispatch_plan(args: argparse.Namespace) -> Tuple[int, Any, str]:
     return 0, payload, f"[task-graph] plan {raw[K_PATTERN]} ({len(raw[K_NODES])} nodos, budget={raw[K_TOKEN_BUDGET]})"
 
 
-def _dispatch(args: argparse.Namespace) -> Tuple[int, Any, str]:
+def _dispatch(args: argparse.Namespace) -> tuple[int, Any, str]:
     cmd = args.subcommand
     if cmd == "plan":
         return _dispatch_plan(args)
@@ -593,7 +594,7 @@ def _dispatch(args: argparse.Namespace) -> Tuple[int, Any, str]:
     if cmd == "validate":
         order = topological_order(loaded)
         budget = check_token_budget(loaded)
-        payload: Dict[str, Any] = {"valid": True, K_NODES: len(order), "order": list(order), K_TOKEN_BUDGET: budget}
+        payload: dict[str, Any] = {"valid": True, K_NODES: len(order), "order": list(order), K_TOKEN_BUDGET: budget}
         if loaded.pattern:
             payload[K_PATTERN] = loaded.pattern
         return 0, payload, f"[task-graph] OK ({len(order)} nodos)"
@@ -612,7 +613,7 @@ def _dispatch(args: argparse.Namespace) -> Tuple[int, Any, str]:
     return 0, summary, f"[task-graph] done={summary[STATUS_DONE]}/{summary['total']} ready={len(summary['ready'])}"
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Gestor declarativo de DAG de tareas (RF-13).")
     sub = parser.add_subparsers(dest="subcommand", required=True)
     for name in ("validate", "order", "ready", "status"):

@@ -41,7 +41,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import Callable, List, Optional, Sequence, Tuple
+from collections.abc import Callable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -67,12 +67,12 @@ _SKIP_LINE_RE = re.compile(r"^\[[^\]]+\]\s+SKIP(?:\b|:)")
 @dataclass(frozen=True)
 class Step:
     name: str
-    argv: Tuple[str, ...]
+    argv: tuple[str, ...]
     fast: bool = True
-    needs: Tuple[str, ...] = ()
+    needs: tuple[str, ...] = ()
 
 
-def repo_root(start: Optional[Path] = None) -> Path:
+def repo_root(start: Path | None = None) -> Path:
     current = (start or Path.cwd()).resolve()
     for folder in (current, *current.parents):
         if (folder / ".git").exists():
@@ -95,14 +95,14 @@ MD_CONFIG = ".markdownlint.json"
 MD_TARGETS = ("doc/**/*.md", "README.md")
 
 
-def _markdownlint(root: Path) -> Tuple[str, ...]:
+def _markdownlint(root: Path) -> tuple[str, ...]:
     script = _plugin_script(root, "markdown_lint.py")
     if not Path(script).is_file():
         return ()
     return (PY, script, "--check", "--config", MD_CONFIG, "--root", str(root), *MD_TARGETS)
 
 
-def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
+def _configured_cmd(root: Path, key: str) -> tuple[str, ...]:
     raw = aecb_config.get(key, None, root)
     if isinstance(raw, list):
         cmd = tuple(str(x).strip() for x in raw if str(x).strip())
@@ -123,14 +123,14 @@ CMD_PLUGIN_VALIDATE = "plugin-validate"
 CMD_PLUGIN_EVAL = "plugin-eval"
 DEFAULT_PLUGIN_EVAL_THRESHOLD = 0.8
 _UNSUPPORTED_SUBCMD_MARKERS = ("unknown command", "unknown option", "unrecognized", "invalid command", "no such command")
-PLUGIN_VALIDATE_TARGETS: Tuple[Tuple[str, str, str], ...] = (
+PLUGIN_VALIDATE_TARGETS: tuple[tuple[str, str, str], ...] = (
     ("agy", "aecb-agy", "plugin.json"),
     ("claude", "aecb-cc", ".claude-plugin/plugin.json"),
 )
 
 
-def _plugin_validate_targets(root: Path) -> List[Tuple[str, str, Path]]:
-    found: List[Tuple[str, str, Path]] = []
+def _plugin_validate_targets(root: Path) -> list[tuple[str, str, Path]]:
+    found: list[tuple[str, str, Path]] = []
     for cli, subdir, manifest in PLUGIN_VALIDATE_TARGETS:
         binary = shutil.which(cli)
         plugin_dir = root / subdir
@@ -139,13 +139,13 @@ def _plugin_validate_targets(root: Path) -> List[Tuple[str, str, Path]]:
     return found
 
 
-def _plugin_validate_cmd(root: Path) -> Tuple[str, ...]:
+def _plugin_validate_cmd(root: Path) -> tuple[str, ...]:
     if not _plugin_validate_targets(root):
         return ()
     return (PY, _plugin_script(root, "ci_local.py"), "--repo", str(root), CMD_PLUGIN_VALIDATE)
 
 
-def _plugin_eval_threshold(root: Path, override: Optional[float] = None) -> float:
+def _plugin_eval_threshold(root: Path, override: float | None = None) -> float:
     raw = override if override is not None else aecb_config.get("ci.plugin_eval_threshold", DEFAULT_PLUGIN_EVAL_THRESHOLD, root)
     try:
         return float(raw)
@@ -153,7 +153,7 @@ def _plugin_eval_threshold(root: Path, override: Optional[float] = None) -> floa
         return DEFAULT_PLUGIN_EVAL_THRESHOLD
 
 
-def _plugin_eval_target(root: Path) -> Optional[Tuple[str, Path]]:
+def _plugin_eval_target(root: Path) -> tuple[str, Path] | None:
     binary = shutil.which("claude")
     plugin_dir = root / "aecb-cc"
     if binary and (plugin_dir / ".claude-plugin/plugin.json").is_file():
@@ -176,13 +176,13 @@ def _supports_claude_plugin_eval(binary: str, root: Path) -> bool:
     return "threshold" in combined or "eval" in combined
 
 
-def _plugin_eval_cmd(root: Path) -> Tuple[str, ...]:
+def _plugin_eval_cmd(root: Path) -> tuple[str, ...]:
     if _plugin_eval_target(root) is None:
         return ()
     return (PY, _plugin_script(root, "ci_local.py"), "--repo", str(root), CMD_PLUGIN_EVAL)
 
 
-def run_plugin_eval(root: Path, threshold: Optional[float] = None) -> int:
+def run_plugin_eval(root: Path, threshold: float | None = None) -> int:
     target = _plugin_eval_target(root)
     if target is None:
         print("[plugin-eval] SKIP: claude no está instalado en PATH (o falta manifiesto aecb-cc).")
@@ -215,7 +215,7 @@ _SUBCMD_VALIDATE = "validate"
 _STRICT_FLAG_RE = re.compile(r"(?:^|[\s\[,])--strict(?:$|[\s\],=])")
 
 
-def probe_claude_plugin_validate(binary: str, root: Path) -> Tuple[bool, bool]:
+def probe_claude_plugin_validate(binary: str, root: Path) -> tuple[bool, bool]:
     """Devuelve ``(soporta_validate, soporta_strict)`` sondeando ``claude plugin validate --help``."""
     try:
         proc = subprocess.run(  # noqa: S603 - sonda local CLI
@@ -272,7 +272,7 @@ def run_plugin_validate(root: Path) -> int:
     return 1 if failed else 0
 
 
-def default_steps(root: Path) -> List[Step]:
+def default_steps(root: Path) -> list[Step]:
     tests = [d for d in ("scripts/py/tests", "aecb-llm/scripts/py/tests", "aecb-secdev/scripts/py/tests",
                          "skills/skill-comply/tests") if (root / d).is_dir()]
     steps = [
@@ -307,7 +307,7 @@ def default_steps(root: Path) -> List[Step]:
     return steps
 
 
-def configured_steps(root: Path) -> List[Step]:
+def configured_steps(root: Path) -> list[Step]:
     """``ci.steps`` del proyecto (lista de comandos) o los pasos por defecto."""
     raw = aecb_config.get("ci.steps", None, root)
     if not isinstance(raw, list) or not raw:
@@ -376,9 +376,9 @@ def _status(code: int) -> str:
 
 def run_steps(steps: Sequence[Step], root: Path, fast: bool = False, only: Sequence[str] = (),
               runner: Runner = _default_runner,
-              required: Optional[frozenset] = None,
-              include_e2e: bool = False) -> List[Tuple[str, str, float]]:
-    results: List[Tuple[str, str, float]] = []
+              required: frozenset | None = None,
+              include_e2e: bool = False) -> list[tuple[str, str, float]]:
+    results: list[tuple[str, str, float]] = []
     needed = _required_tools(root) if required is None else required
     for step in steps:
         skip_fast = fast and not step.fast and not (include_e2e and step.name == "e2e")
@@ -401,19 +401,19 @@ def templates_dir(root: Path) -> Path:
     return local if local.is_dir() else _HERE.parent.parent / TEMPLATES_REL
 
 
-def template_files(root: Path) -> List[Path]:
+def template_files(root: Path) -> list[Path]:
     folder = templates_dir(root)
     return sorted(folder.glob("*.yml")) if folder.is_dir() else []
 
 
-def active_templates(root: Path) -> List[Path]:
+def active_templates(root: Path) -> list[Path]:
     folder = root / WORKFLOWS_REL
     if not folder.is_dir():
         return []
     return sorted(p for p in folder.glob("*.yml") if TEMPLATE_MARKER in p.read_text(encoding=ENCODING, errors="replace"))
 
 
-def actions_on(root: Path) -> List[Path]:
+def actions_on(root: Path) -> list[Path]:
     target = root / WORKFLOWS_REL
     target.mkdir(parents=True, exist_ok=True)
     copied = []
@@ -426,7 +426,7 @@ def actions_on(root: Path) -> List[Path]:
     return copied
 
 
-def actions_off(root: Path) -> List[Path]:
+def actions_off(root: Path) -> list[Path]:
     removed = active_templates(root)
     for path in removed:
         path.unlink()
@@ -471,7 +471,7 @@ def _cmd_plugin_eval(args: argparse.Namespace, root: Path) -> int:
     return run_plugin_eval(root, threshold=args.threshold)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="CI local de aecb (pre-push).")
     parser.add_argument("--repo", type=Path, default=None)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -488,7 +488,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)

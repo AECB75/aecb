@@ -32,7 +32,7 @@ from pathlib import Path
 import shutil
 import sys
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -60,12 +60,12 @@ DEFAULT_AECB_ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass(frozen=True)
 class Selection:
-    profiles: Tuple[str, ...]
-    skills: Tuple[str, ...]
-    agents: Tuple[str, ...]
+    profiles: tuple[str, ...]
+    skills: tuple[str, ...]
+    agents: tuple[str, ...]
 
 
-def read_profiles(repo: Path) -> Tuple[str, ...]:
+def read_profiles(repo: Path) -> tuple[str, ...]:
     """Lee y valida la lista de perfiles declarada por el repositorio consumidor."""
     cfg = repo / PROFILES_FILE
     if not cfg.is_file():
@@ -86,8 +86,8 @@ def read_profiles(repo: Path) -> Tuple[str, ...]:
 def resolve_selection(aecb_root: Path, profiles: Sequence[str]) -> Selection:
     """Unión de skills/agentes de los perfiles, menos lo que ya instala el perfil global."""
     base = expected_catalog(aecb_root, GLOBAL_PROFILE) or ((), ())
-    skills: Dict[str, None] = {}
-    agents: Dict[str, None] = {}
+    skills: dict[str, None] = {}
+    agents: dict[str, None] = {}
     for profile in profiles:
         catalog = expected_catalog(aecb_root, profile)
         if catalog is None:
@@ -97,7 +97,7 @@ def resolve_selection(aecb_root: Path, profiles: Sequence[str]) -> Selection:
     return Selection(tuple(profiles), tuple(skills), tuple(agents))
 
 
-def _read_lock(dest: Path) -> Dict[str, List[str]]:
+def _read_lock(dest: Path) -> dict[str, list[str]]:
     lock = dest / LOCK_FILE
     if not lock.is_file():
         return {KEY_SKILLS: [], KEY_AGENTS: []}
@@ -112,8 +112,8 @@ def _remove(path: Path) -> None:
         path.unlink()
 
 
-def _install_items(src_dir: Path, dst_dir: Path, names: Sequence[str], managed: Set[str], warnings: List[str]) -> List[str]:
-    installed: List[str] = []
+def _install_items(src_dir: Path, dst_dir: Path, names: Sequence[str], managed: set[str], warnings: list[str]) -> list[str]:
+    installed: list[str] = []
     dst_dir.mkdir(parents=True, exist_ok=True)
     for name in names:
         src, dst = src_dir / name, dst_dir / name
@@ -143,14 +143,14 @@ def _write_gitignore_block(dest: Path, skills: Sequence[str], agents: Sequence[s
     gitignore.write_text((body + "\n\n" if body else "") + "\n".join(lines) + "\n", encoding="utf-8")
 
 
-def chosen_profiles(repo: Path, auto: bool = False) -> Tuple[Tuple[str, ...], str]:
+def chosen_profiles(repo: Path, auto: bool = False) -> tuple[tuple[str, ...], str]:
     """Perfiles declarados o, con ``auto`` y sin declaración, los detectados; y su origen."""
     if auto and not (repo / PROFILES_FILE).is_file():
         return stack_detect.detect(repo), SOURCE_DETECTED
     return read_profiles(repo), SOURCE_DECLARED
 
 
-def install(repo: Path, aecb_root: Path = DEFAULT_AECB_ROOT, auto: bool = False) -> Tuple[Selection, List[str]]:
+def install(repo: Path, aecb_root: Path = DEFAULT_AECB_ROOT, auto: bool = False) -> tuple[Selection, list[str]]:
     """Instala/actualiza los perfiles del repositorio de forma idempotente."""
     profiles, source = chosen_profiles(repo, auto)
     selection = resolve_selection(aecb_root, profiles)
@@ -160,7 +160,7 @@ def install(repo: Path, aecb_root: Path = DEFAULT_AECB_ROOT, auto: bool = False)
         _remove(dest / KEY_SKILLS / name)
     for name in set(previous[KEY_AGENTS]) - set(selection.agents):
         _remove(dest / KEY_AGENTS / name)
-    warnings: List[str] = []
+    warnings: list[str] = []
     skills = _install_items(aecb_root / KEY_SKILLS, dest / KEY_SKILLS, selection.skills, set(previous[KEY_SKILLS]), warnings)
     agents = _install_items(aecb_root / KEY_AGENTS, dest / KEY_AGENTS, selection.agents, set(previous[KEY_AGENTS]), warnings)
     lock = {KEY_PROFILES: list(selection.profiles), KEY_SOURCE: source, KEY_SKILLS: skills, KEY_AGENTS: agents}
@@ -169,7 +169,7 @@ def install(repo: Path, aecb_root: Path = DEFAULT_AECB_ROOT, auto: bool = False)
     return Selection(selection.profiles, tuple(skills), tuple(agents)), warnings
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Instala en <repo>/.agents/ los perfiles de stack que declara el repo.")
     parser.add_argument("action", choices=("install", "status", "detect"))
     parser.add_argument("--repo", type=Path, required=True, help="Raíz del repositorio consumidor.")
@@ -178,7 +178,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     repo = args.repo.resolve()
     if args.action == "detect":

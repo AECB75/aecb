@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Dict, Optional, Sequence
+from collections.abc import Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent
 DIR_SCRIPTS = "scripts"
@@ -33,7 +33,7 @@ TARGET_AGY = "aecb-agy"
 TARGET_CC = "aecb-cc"
 TARGET_LLM = "aecb-llm"
 TARGET_SECDEV = "aecb-secdev"
-TARGET_ALIASES: Dict[str, str] = {
+TARGET_ALIASES: dict[str, str] = {
     "agy": TARGET_AGY,
     TARGET_AGY: TARGET_AGY,
     "cc": TARGET_CC,
@@ -128,7 +128,7 @@ def _copy_project_template(source_dir: Path, destination: Path) -> None:
         shutil.copy2(src_file, dst_file)
 
 
-def _install_cc(repo_root: Path, destination: Optional[Path], no_plugin: bool) -> int:
+def _install_cc(repo_root: Path, destination: Path | None, no_plugin: bool) -> int:
     source_dir = repo_root / TARGET_CC
     sync_script = repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
     print("[+] Sincronizando aecb-cc desde la raíz del repositorio...")
@@ -151,7 +151,7 @@ def _install_cc(repo_root: Path, destination: Optional[Path], no_plugin: bool) -
     return 0
 
 
-def _install_agy(repo_root: Path, destination: Optional[Path], profile: str) -> int:
+def _install_agy(repo_root: Path, destination: Path | None, profile: str) -> int:
     dest = destination if destination is not None else Path.home() / DEFAULT_PLUGINS_HOME / TARGET_AGY
     phase = "all" if profile == PROFILE_FULL else "generic"
     print(f"[+] Desplegando plugin {TARGET_AGY} en: {dest}")
@@ -162,7 +162,7 @@ def _install_agy(repo_root: Path, destination: Optional[Path], profile: str) -> 
     return rc
 
 
-def _install_llm(repo_root: Path, destination: Optional[Path], no_plugin: bool, no_register_mcp: bool) -> int:
+def _install_llm(repo_root: Path, destination: Path | None, no_plugin: bool, no_register_mcp: bool) -> int:
     llm_src = repo_root / TARGET_LLM
     sync_script = repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
     rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(repo_root)])
@@ -186,7 +186,7 @@ def _install_llm(repo_root: Path, destination: Optional[Path], no_plugin: bool, 
     return 0
 
 
-def _install_secdev(repo_root: Path, destination: Optional[Path], no_plugin: bool) -> int:
+def _install_secdev(repo_root: Path, destination: Path | None, no_plugin: bool) -> int:
     sec_src = repo_root / TARGET_SECDEV
     if not sec_src.is_dir():
         print(f"[ERROR] No se encontró el addon {TARGET_SECDEV}/ en {repo_root}.", file=sys.stderr)
@@ -199,7 +199,7 @@ def _install_secdev(repo_root: Path, destination: Optional[Path], no_plugin: boo
     return 0
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Instalador multiplataforma del ecosistema aecb (100 % Python).")
     parser.add_argument("target", nargs="?", default=TARGET_AGY, help="aecb-agy | aecb-cc | aecb-llm | aecb-secdev (y alias).")
     parser.add_argument("dest_pos", nargs="?", default=None, help="Ruta destino opcional posicional.")
@@ -212,7 +212,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)

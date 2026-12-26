@@ -17,7 +17,7 @@ import os
 import re
 import shlex
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from agent_worktree_base import AGENT_LABELS, ROLE_MAIN, Layout, find_layout, is_within
 
@@ -90,7 +90,7 @@ def _strip_quotes(text: str) -> str:
     return text
 
 
-def _words(segment: str) -> List[str]:
+def _words(segment: str) -> list[str]:
     try:
         return [_strip_quotes(w) for w in shlex.split(segment, posix=False)]
     except ValueError:
@@ -102,14 +102,14 @@ def _resolve(raw: str, cwd: Path) -> Path:
     return Path(os.path.normpath(str(path if path.is_absolute() else cwd / path)))
 
 
-def _first_word(words: List[str]) -> str:
+def _first_word(words: list[str]) -> str:
     if not words:
         return ""
     word = words[0].lower().replace("\\", "/").rsplit("/", 1)[-1]
     return word[:-4] if word.endswith(".exe") else word
 
 
-def _git_subcommand(words: List[str]) -> Optional[str]:
+def _git_subcommand(words: list[str]) -> str | None:
     i = 1
     while i < len(words):
         word = words[i]
@@ -131,7 +131,7 @@ _GIT_CONDITIONAL_READ = {
 }
 
 
-def _git_is_readonly(segment: str, words: List[str]) -> bool:
+def _git_is_readonly(segment: str, words: list[str]) -> bool:
     if GIT_INLINE_CONFIG.search(segment):
         return False
     sub = _git_subcommand(words)
@@ -154,8 +154,8 @@ def is_readonly(segment: str) -> bool:
     return word in READONLY_COMMANDS and not (writes is not None and writes.search(segment))
 
 
-def _paths_in(segment: str, cwd: Path) -> List[Path]:
-    paths: List[Path] = []
+def _paths_in(segment: str, cwd: Path) -> list[Path]:
+    paths: list[Path] = []
     for token in _words(segment)[1:]:
         paths.extend(_resolve(piece, cwd) for piece in re.split(r"[=,]", token) if PATH_TOKEN.match(piece))
     return paths
@@ -178,7 +178,7 @@ def _is_protected(layout: Layout, agent: str, target: Path) -> bool:
     return any(is_within(target, p) for p in layout.protected_for(agent))
 
 
-def _active_layout(*starts: Path) -> Optional[Layout]:
+def _active_layout(*starts: Path) -> Layout | None:
     for start in starts:
         layout = find_layout(start, use_git=False)
         if layout is not None:
@@ -186,7 +186,7 @@ def _active_layout(*starts: Path) -> Optional[Layout]:
     return None
 
 
-def guard_file(agent: str, cwd: Path, target_raw: str) -> Optional[str]:
+def guard_file(agent: str, cwd: Path, target_raw: str) -> str | None:
     if not target_raw:
         return None
     target = _resolve(target_raw, cwd)
@@ -196,13 +196,13 @@ def guard_file(agent: str, cwd: Path, target_raw: str) -> Optional[str]:
     return None
 
 
-def _segment_targets(segment: str, current: Path) -> List[Path]:
+def _segment_targets(segment: str, current: Path) -> list[Path]:
     match = GIT_C_TARGET.search(segment)
     targets = [_resolve(match.group("path"), current)] if match else [current]
     return targets + _paths_in(segment, current)
 
 
-def _scan_segments(agent: str, layout: Layout, cwd: Path, command: str) -> Optional[str]:
+def _scan_segments(agent: str, layout: Layout, cwd: Path, command: str) -> str | None:
     current = cwd
     for segment in filter(str.strip, SEGMENT_SPLIT.split(command)):
         cd = CD_TARGET.match(segment.strip())
@@ -244,7 +244,7 @@ def is_self_invocation(command: str) -> bool:
     return bool(SELF_SCRIPT.fullmatch(script))
 
 
-def guard_command(agent: str, cwd: Path, command: str) -> Optional[str]:
+def guard_command(agent: str, cwd: Path, command: str) -> str | None:
     if not command.strip():
         return None
     if NATIVE_WORKTREE.search(command):
@@ -257,7 +257,7 @@ def guard_command(agent: str, cwd: Path, command: str) -> Optional[str]:
     return _scan_segments(agent, layout, cwd, command)
 
 
-def _guard_agy(agent: str, payload: Dict[str, Any]) -> Optional[str]:
+def _guard_agy(agent: str, payload: dict[str, Any]) -> str | None:
     call = payload.get("toolCall") or {}
     args = call.get("args") or {}
     cwd = Path(str(args.get("Cwd") or payload.get("cwd") or os.getcwd()))
@@ -267,7 +267,7 @@ def _guard_agy(agent: str, payload: Dict[str, Any]) -> Optional[str]:
     return guard_file(agent, cwd, str(target)) if target else None
 
 
-def _guard_claude(agent: str, payload: Dict[str, Any]) -> Optional[str]:
+def _guard_claude(agent: str, payload: dict[str, Any]) -> str | None:
     name = str(payload.get("tool_name") or "")
     tool_input = payload.get("tool_input") or {}
     cwd = Path(str(payload.get("cwd") or os.getcwd()))
@@ -281,12 +281,12 @@ def _guard_claude(agent: str, payload: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def guard_payload(agent: str, payload: Dict[str, Any], fmt: str) -> Optional[str]:
+def guard_payload(agent: str, payload: dict[str, Any], fmt: str) -> str | None:
     """Interpreta el payload PreToolUse de Claude Code (`claude`) o de Antigravity (`agy`)."""
     return _guard_agy(agent, payload) if fmt == FMT_AGY else _guard_claude(agent, payload)
 
 
-def guard_response(reason: Optional[str], fmt: str) -> Dict[str, Any]:
+def guard_response(reason: str | None, fmt: str) -> dict[str, Any]:
     if fmt == FMT_AGY:
         return {"decision": "deny", "reason": reason} if reason else {"decision": "allow"}
     if not reason:

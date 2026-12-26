@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -61,9 +61,9 @@ from backlog_worktree import (  # noqa: E402
 from file_lock import write_atomic  # noqa: E402
 
 
-def op_init(ctx: Context) -> List[str]:
+def op_init(ctx: Context) -> list[str]:
     root = ctx.repo.root
-    created: List[str] = []
+    created: list[str] = []
     docs_map = root / DOCS_MAP_REL
     legacy_todo = root / "doc" / "TODO.md"
     if not docs_map.exists() and not legacy_todo.exists():
@@ -83,7 +83,7 @@ def op_init(ctx: Context) -> List[str]:
     return created or ["Nada que crear: el backlog ya existe."]
 
 
-def _status_label(task: Task, state: Dict[str, Any]) -> str:
+def _status_label(task: Task, state: dict[str, Any]) -> str:
     status = effective_status(task, state)
     entry = state["tasks"].get(task.task_id) or {}
     owner = entry.get("owner")
@@ -95,10 +95,10 @@ def _status_label(task: Task, state: Dict[str, Any]) -> str:
     return label
 
 
-def op_list(ctx: Context, epic: Optional[str], agent: Optional[str], include_done: bool) -> List[Dict[str, Any]]:
+def op_list(ctx: Context, epic: str | None, agent: str | None, include_done: bool) -> list[dict[str, Any]]:
     backlog = ctx.backlog()
     state = load_state(ctx.repo)
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for task in backlog.tasks:
         if epic and task.epic != epic:
             continue
@@ -127,7 +127,7 @@ def op_list(ctx: Context, epic: Optional[str], agent: Optional[str], include_don
     return rows
 
 
-def op_session_context(ctx: Context, task_id: str) -> Dict[str, Any]:
+def op_session_context(ctx: Context, task_id: str) -> dict[str, Any]:
     """Devuelve el contexto mínimo de una tarea para lanzar una sesión nueva."""
     backlog = ctx.backlog()
     task = next((t for t in backlog.tasks if t.task_id == task_id), None)
@@ -136,7 +136,7 @@ def op_session_context(ctx: Context, task_id: str) -> Dict[str, Any]:
     state = load_state(ctx.repo)
     entry = state["tasks"].get(task.task_id) or {}
     handoff_file = ctx.repo.quick_dir / f"HANDOFF_{task.task_id}.md"
-    handoff_note: Optional[str] = entry.get("note")
+    handoff_note: str | None = entry.get("note")
     if handoff_file.is_file():
         handoff_note = handoff_file.read_text(encoding=ENCODING).strip() or handoff_note
     return {
@@ -153,7 +153,7 @@ def op_session_context(ctx: Context, task_id: str) -> Dict[str, Any]:
     }
 
 
-def brief_lines(ctx: Context) -> List[str]:
+def brief_lines(ctx: Context) -> list[str]:
     """Resumen corto (≤ 15 líneas) para hooks de arranque de sesión."""
     try:
         rows = op_list(ctx, epic=None, agent=None, include_done=False)
@@ -172,7 +172,7 @@ def brief_lines(ctx: Context) -> List[str]:
     return lines[:BRIEF_MAX_LINES]
 
 
-def op_next(ctx: Context, agent: str, epic: Optional[str]) -> Optional[Task]:
+def op_next(ctx: Context, agent: str, epic: str | None) -> Task | None:
     backlog = ctx.backlog()
     state = load_state(ctx.repo)
     candidates = [t for t in backlog.tasks if (not epic or t.epic == epic) and is_available(t, state, agent)]
@@ -182,8 +182,8 @@ def op_next(ctx: Context, agent: str, epic: Optional[str]) -> Optional[Task]:
 
 
 def op_claim(
-    ctx: Context, task_id: str, agent: str, branch: Optional[str], worktree: bool, force: bool
-) -> Dict[str, Any]:
+    ctx: Context, task_id: str, agent: str, branch: str | None, worktree: bool, force: bool
+) -> dict[str, Any]:
     task = ctx.backlog().find(validate_id(task_id))
     own_worktree = None if worktree else agent_worktree_of(ctx, agent)
     if own_worktree is not None:
@@ -215,7 +215,7 @@ def op_claim(
         return dict(entry, id=task.task_id, title=task.title, previous_owner=previous)
 
 
-def _owned(state: Dict[str, Any], agent: str, task_id: Optional[str]) -> List[str]:
+def _owned(state: dict[str, Any], agent: str, task_id: str | None) -> list[str]:
     if task_id:
         entry = state["tasks"].get(task_id) or {}
         if entry.get("owner") != agent or entry.get("status") not in ACTIVE_STATES + (ST_BLOCKED,):
@@ -227,7 +227,7 @@ def _owned(state: Dict[str, Any], agent: str, task_id: Optional[str]) -> List[st
     ]
 
 
-def op_checkpoint(ctx: Context, agent: str, task_id: Optional[str], note: Optional[str]) -> List[str]:
+def op_checkpoint(ctx: Context, agent: str, task_id: str | None, note: str | None) -> list[str]:
     with state_lock(ctx.repo):
         state = load_state(ctx.repo)
         ids = _owned(state, agent, validate_id(task_id) if task_id else None)
@@ -243,12 +243,12 @@ def op_checkpoint(ctx: Context, agent: str, task_id: Optional[str], note: Option
         return ids
 
 
-def _auto_note(entry: Dict[str, Any]) -> str:
+def _auto_note(entry: dict[str, Any]) -> str:
     previous = entry.get("note") or "sin nota de progreso"
     return f"Relevo automático (fin de sesión). Última nota: {previous}"
 
 
-def write_handoff_file(ctx: Context, task: Task, entry: Dict[str, Any], agent: str, note: str) -> Path:
+def write_handoff_file(ctx: Context, task: Task, entry: dict[str, Any], agent: str, note: str) -> Path:
     folder = ctx.repo.quick_dir
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"HANDOFF_{task.task_id}.md"
@@ -281,10 +281,10 @@ def write_handoff_file(ctx: Context, task: Task, entry: Dict[str, Any], agent: s
 
 
 def op_handoff(
-    ctx: Context, agent: str, task_id: Optional[str], note: Optional[str], to: Optional[str]
-) -> List[Tuple[str, Path]]:
+    ctx: Context, agent: str, task_id: str | None, note: str | None, to: str | None
+) -> list[tuple[str, Path]]:
     backlog = ctx.backlog()
-    results: List[Tuple[str, Path]] = []
+    results: list[tuple[str, Path]] = []
     with state_lock(ctx.repo):
         state = load_state(ctx.repo)
         ids = _owned(state, agent, validate_id(task_id) if task_id else None)
@@ -308,13 +308,13 @@ def op_handoff(
     return results
 
 
-def op_transition(ctx: Context, task_id: str, agent: str, status: str, note: Optional[str], force: bool) -> None:
+def op_transition(ctx: Context, task_id: str, agent: str, status: str, note: str | None, force: bool) -> None:
     task = ctx.backlog().find(validate_id(task_id))
     with state_lock(ctx.repo):
         _transition_locked(ctx, task, agent, status, note, force)
 
 
-def _transition_locked(ctx: Context, task: Task, agent: str, status: str, note: Optional[str], force: bool) -> None:
+def _transition_locked(ctx: Context, task: Task, agent: str, status: str, note: str | None, force: bool) -> None:
     """Cambia el estado de ``task``; el llamador ya tiene ``state_lock``."""
     state = load_state(ctx.repo)
     entry = entry_for(state, task.task_id)
@@ -349,9 +349,9 @@ def mark_done_in_todo(path: Path, task: Task) -> bool:
     return True
 
 
-def op_done(ctx: Context, task_id: str, agent: str, note: Optional[str], archive: bool, force: bool) -> List[str]:
+def op_done(ctx: Context, task_id: str, agent: str, note: str | None, archive: bool, force: bool) -> list[str]:
     task_id = validate_id(task_id)
-    messages: List[str] = []
+    messages: list[str] = []
     # Estado, [x] en TODO.md y archivado bajo el mismo lock y en una sección corta;
     # el borrado del worktree (git, potencialmente lento) queda fuera. La tarea se
     # resuelve ya con el lock: otro ``done`` pudo reescribir TODO.md justo antes.

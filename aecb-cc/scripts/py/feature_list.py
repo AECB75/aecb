@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 from pathlib import Path
 import shlex
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -64,13 +65,13 @@ class FeatureListError(ValueError):
 class FeatureItem:
     id: str
     description: str
-    acceptance_criteria: Tuple[str, ...]
-    verify_cmd: Tuple[str, ...]
+    acceptance_criteria: tuple[str, ...]
+    verify_cmd: tuple[str, ...]
     passes: bool = False
     verified_at: str = ""
     evidence: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             K_ID: self.id,
             K_DESC: self.description,
@@ -88,9 +89,9 @@ class FeatureList:
     epic_id: str
     created_at: str
     updated_at: str
-    features: Tuple[FeatureItem, ...]
+    features: tuple[FeatureItem, ...]
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             K_SCHEMA: self.schema_version,
             K_EPIC: self.epic_id,
@@ -110,11 +111,11 @@ class VerifyResult:
 
 
 def utc_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def resolve_path(root: Path, override: Optional[Path] = None,
-                 environ: Optional[Mapping[str, str]] = None) -> Path:
+def resolve_path(root: Path, override: Path | None = None,
+                 environ: Mapping[str, str] | None = None) -> Path:
     repo_root = root.resolve()
     if override is not None:
         candidate = override if override.is_absolute() else (repo_root / override)
@@ -128,7 +129,7 @@ def resolve_path(root: Path, override: Optional[Path] = None,
     return resolved
 
 
-def parse_command(raw: Union[str, Sequence[str]]) -> Tuple[str, ...]:
+def parse_command(raw: str | Sequence[str]) -> tuple[str, ...]:
     if isinstance(raw, str):
         parts = tuple(shlex.split(raw, posix=(sys.platform != "win32")))
     elif isinstance(raw, Sequence):
@@ -172,7 +173,7 @@ def _parse_item(raw: Any) -> FeatureItem:
     )
 
 
-def load(path: Path) -> Optional[FeatureList]:
+def load(path: Path) -> FeatureList | None:
     if not path.is_file():
         return None
     try:
@@ -217,7 +218,7 @@ def init_list(path: Path, epic_id: str, force: bool = False) -> FeatureList:
 
 
 def add_feature(path: Path, feature_id: str, description: str,
-                criteria: Sequence[str], verify_cmd: Union[str, Sequence[str]]) -> FeatureList:
+                criteria: Sequence[str], verify_cmd: str | Sequence[str]) -> FeatureList:
     current = load(path)
     if current is None:
         raise FeatureListError(f"No existe '{path}'; inicializa primero con 'init'.")
@@ -235,7 +236,7 @@ def add_feature(path: Path, feature_id: str, description: str,
     return updated
 
 
-def _run_verify(cmd: Tuple[str, ...], root: Path, timeout_s: float) -> Tuple[bool, int, str]:
+def _run_verify(cmd: tuple[str, ...], root: Path, timeout_s: float) -> tuple[bool, int, str]:
     joined = " ".join(cmd)
     rejected = hook_safety.deny_reason(joined)
     if rejected:
@@ -272,11 +273,11 @@ def verify_feature(path: Path, feature_id: str, root: Path,
 
 
 def verify_all(path: Path, root: Path, only_failing: bool = True,
-               timeout_s: float = DEFAULT_TIMEOUT_S) -> List[VerifyResult]:
+               timeout_s: float = DEFAULT_TIMEOUT_S) -> list[VerifyResult]:
     current = load(path)
     if current is None:
         raise FeatureListError(f"No existe '{path}'.")
-    results: List[VerifyResult] = []
+    results: list[VerifyResult] = []
     for item in current.features:
         if only_failing and item.passes:
             continue
@@ -284,11 +285,11 @@ def verify_all(path: Path, root: Path, only_failing: bool = True,
     return results
 
 
-def pending_features(data: FeatureList) -> Tuple[FeatureItem, ...]:
+def pending_features(data: FeatureList) -> tuple[FeatureItem, ...]:
     return tuple(item for item in data.features if not item.passes)
 
 
-def summary_dict(data: FeatureList) -> Dict[str, Any]:
+def summary_dict(data: FeatureList) -> dict[str, Any]:
     pending = pending_features(data)
     total = len(data.features)
     return {
@@ -300,14 +301,14 @@ def summary_dict(data: FeatureList) -> Dict[str, Any]:
     }
 
 
-def _parse_features_map(text: str) -> Optional[Dict[str, Dict[str, Any]]]:
+def _parse_features_map(text: str) -> dict[str, dict[str, Any]] | None:
     try:
         data = json.loads(text)
     except ValueError:
         return None
     if not isinstance(data, dict) or not isinstance(data.get(K_FEATURES), list):
         return None
-    mapped: Dict[str, Dict[str, Any]] = {}
+    mapped: dict[str, dict[str, Any]] = {}
     for entry in data[K_FEATURES]:
         if not isinstance(entry, dict) or not isinstance(entry.get(K_ID), str) or not entry[K_ID].strip():
             return None
@@ -318,11 +319,11 @@ def _parse_features_map(text: str) -> Optional[Dict[str, Dict[str, Any]]]:
     return mapped
 
 
-def _check_existing_item(fid: str, old_item: Dict[str, Any], new_map: Dict[str, Dict[str, Any]]) -> List[str]:
+def _check_existing_item(fid: str, old_item: dict[str, Any], new_map: dict[str, dict[str, Any]]) -> list[str]:
     if fid not in new_map:
         return [f"feature '{fid}' eliminada"]
     new_item = new_map[fid]
-    issues: List[str] = []
+    issues: list[str] = []
     if (
         str(old_item.get(K_DESC) or "") != str(new_item.get(K_DESC) or "")
         or list(old_item.get(K_CRITERIA) or []) != list(new_item.get(K_CRITERIA) or [])
@@ -334,7 +335,7 @@ def _check_existing_item(fid: str, old_item: Dict[str, Any], new_map: Dict[str, 
     return issues
 
 
-def detect_tampering(old_text: str, new_text: str) -> List[str]:
+def detect_tampering(old_text: str, new_text: str) -> list[str]:
     new_map = _parse_features_map(new_text)
     if new_map is None:
         return [f"{ERR_PREFIX} o edición directa no permitida"]
@@ -344,7 +345,7 @@ def detect_tampering(old_text: str, new_text: str) -> List[str]:
     old_map = _parse_features_map(old_text)
     if old_map is None:
         return []
-    violations: List[str] = []
+    violations: list[str] = []
     for fid, old_item in old_map.items():
         violations.extend(_check_existing_item(fid, old_item, new_map))
     for fid, new_item in new_map.items():
@@ -353,7 +354,7 @@ def detect_tampering(old_text: str, new_text: str) -> List[str]:
     return violations
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Manifiesto verificable feature_list.json.")
     sub = parser.add_subparsers(dest="action", required=True)
 
@@ -395,7 +396,7 @@ def _handle_verify(args: argparse.Namespace, path: Path, root: Path) -> int:
     return 0 if all(r.passed for r in results) else 1
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     root = args.repo.resolve()
     try:

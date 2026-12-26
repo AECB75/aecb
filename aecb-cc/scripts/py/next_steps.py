@@ -18,7 +18,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -41,7 +42,7 @@ _SHORTSTAT_INS_RE = re.compile(r"(\d+)\s+insertions?\(\+\)")
 _SHORTSTAT_DEL_RE = re.compile(r"(\d+)\s+deletions?\(-\)")
 
 
-def _run_git(repo_root: Path, args: Sequence[str]) -> Tuple[int, str]:
+def _run_git(repo_root: Path, args: Sequence[str]) -> tuple[int, str]:
     try:
         proc = subprocess.run(  # noqa: S603
             ["git", "-C", str(repo_root), *args],
@@ -52,7 +53,7 @@ def _run_git(repo_root: Path, args: Sequence[str]) -> Tuple[int, str]:
     return proc.returncode, (proc.stdout or "").strip()
 
 
-def _valid_base_ref(base: str) -> Optional[str]:
+def _valid_base_ref(base: str) -> str | None:
     clean = (base or "").strip()
     if not clean:
         return None
@@ -61,14 +62,14 @@ def _valid_base_ref(base: str) -> Optional[str]:
     return clean
 
 
-def _parse_shortstat(stat_text: str) -> Tuple[int, int, int]:
+def _parse_shortstat(stat_text: str) -> tuple[int, int, int]:
     fm = _SHORTSTAT_FILES_RE.search(stat_text)
     im = _SHORTSTAT_INS_RE.search(stat_text)
     dm = _SHORTSTAT_DEL_RE.search(stat_text)
     return (int(fm.group(1)) if fm else 0, int(im.group(1)) if im else 0, int(dm.group(1)) if dm else 0)
 
 
-def collect_diff_summary(repo_root: Path, base: str = "") -> Dict[str, Any]:
+def collect_diff_summary(repo_root: Path, base: str = "") -> dict[str, Any]:
     """Recoge ficheros cambiados, shortstat y riesgo PR sin shell=True."""
     root = Path(repo_root).resolve()
     ref = _valid_base_ref(base)
@@ -95,7 +96,7 @@ def collect_diff_summary(repo_root: Path, base: str = "") -> Dict[str, Any]:
     }
 
 
-def _next_backlog_task(repo_root: Path) -> Optional[Dict[str, Any]]:
+def _next_backlog_task(repo_root: Path) -> dict[str, Any] | None:
     try:
         repo = backlog.locate_repo(repo_root)
         if not repo.todo_path.is_file():
@@ -108,8 +109,8 @@ def _next_backlog_task(repo_root: Path) -> Optional[Dict[str, Any]]:
     return {"id": task.task_id, "title": task.title, "issue": task.issue, "epic": task.epic}
 
 
-def _build_suggestions(next_task: Optional[Dict[str, Any]], diff: Dict[str, Any]) -> List[str]:
-    actions: List[str] = []
+def _build_suggestions(next_task: dict[str, Any] | None, diff: dict[str, Any]) -> list[str]:
+    actions: list[str] = []
     if next_task:
         ref = f"#{next_task['issue']}" if next_task.get("issue") else next_task["id"]
         actions.append(f"Continuar tarea {ref}: python3 scripts/py/backlog.py claim {next_task['id']}")
@@ -122,7 +123,7 @@ def _build_suggestions(next_task: Optional[Dict[str, Any]], diff: Dict[str, Any]
 
 def suggest_next_steps(
     repo_root: Path, task_hint: str = "", base: str = "", top_n: int = DEFAULT_TOP_N,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Combina backlog siguiente, skill_router y resumen compacto de diff."""
     root = Path(repo_root).resolve()
     diff = collect_diff_summary(root, base=base)
@@ -136,11 +137,11 @@ def suggest_next_steps(
     }
 
 
-def format_diff_oneline(summary: Dict[str, Any]) -> str:
+def format_diff_oneline(summary: dict[str, Any]) -> str:
     return f"diff: {summary['file_count']}f +{summary[_K_INS]}/-{summary[_K_DEL]} risk={summary[_K_RISK]}"
 
 
-def format_oneline(payload: Dict[str, Any]) -> str:
+def format_oneline(payload: dict[str, Any]) -> str:
     task = payload.get(_K_TASK)
     task_label = (f"#{task['issue']}" if task.get("issue") else str(task["id"])) if isinstance(task, dict) else "none"
     skills = ",".join(payload.get(_K_SKILLS) or ()) or "none"
@@ -159,7 +160,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         if args.mode == CMD_DIFF:

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, List
+from typing import Any
 
 import pytest
 
@@ -25,7 +25,7 @@ import bookmarks  # noqa: E402
 class _RunnableFakeAgent(fakes.FakeAgent):
     def __init__(self, config: Any = None) -> None:
         super().__init__(config=config, sandbox_status={"available": True, "enabled": True})
-        self.prompts: List[str] = []
+        self.prompts: list[str] = []
         self.conversation = fakes.FakeConversation(
             last_turn_usage=fakes.FakeUsage(prompt_tokens=10, completion_tokens=5, total_tokens=15),
             total_usage=fakes.FakeUsage(prompt_tokens=20, completion_tokens=12, total_tokens=32),
@@ -43,7 +43,7 @@ class _RunnableFakeAgent(fakes.FakeAgent):
 
 def test_agy_sdk_runner_security_usage_and_persistence(tmp_path: Path) -> None:
     sdk = fakes.build_fake_sdk("0.1.24")
-    created_agents: List[_RunnableFakeAgent] = []
+    created_agents: list[_RunnableFakeAgent] = []
 
     def _make_agent(cfg: Any) -> _RunnableFakeAgent:
         ag = _RunnableFakeAgent(cfg)
@@ -83,7 +83,7 @@ def test_agy_sdk_runner_rejects_short_conversation_id(tmp_path: Path) -> None:
 
 
 def test_agy_cli_runner_json_and_stream_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: List[Any] = []
+    calls: list[Any] = []
 
     def fake_run(cmd, cwd, input, capture_output, text, encoding, errors, timeout, check):
         calls.append((list(cmd), input))
@@ -221,7 +221,7 @@ def test_validate_workflow_source_rules() -> None:
 
 
 def test_run_periodic_trigger_uses_bookmarks_cursor(tmp_path: Path) -> None:
-    hits: List[int] = []
+    hits: list[int] = []
 
     first = ar.run_periodic_trigger("watch-docs", 60.0, tmp_path, lambda: hits.append(1) or "ran-1", now=1000.0)
     assert first["ran"] is True

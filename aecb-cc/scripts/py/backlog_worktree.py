@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -44,7 +44,7 @@ def worktree_path(repo: Repo, task_id: str) -> Path:
     return root.parent / f"{root.name}{WORKTREE_SUFFIX}" / task_id
 
 
-def entry_cwd(entry: Dict[str, Any], fallback: Path) -> Path:
+def entry_cwd(entry: dict[str, Any], fallback: Path) -> Path:
     """Carpeta en la que trabaja la tarea: su worktree (por tarea o de agente) o la actual."""
     for key in (K_WORKTREE, K_AGENT_WORKTREE):
         if entry.get(key) and Path(entry[key]).is_dir():
@@ -52,7 +52,7 @@ def entry_cwd(entry: Dict[str, Any], fallback: Path) -> Path:
     return fallback
 
 
-def agent_worktree_of(ctx: Context, agent: str) -> Optional[Path]:
+def agent_worktree_of(ctx: Context, agent: str) -> Path | None:
     """Worktree fijo del agente si la carpeta actual es ese worktree (agent_worktree.py), o None."""
     if not ctx.repo.is_git or agent not in ("claude", "agy"):
         return None
@@ -67,7 +67,7 @@ def agent_worktree_of(ctx: Context, agent: str) -> Optional[Path]:
     return layout.worktrees[agent]
 
 
-def _recycle_if_merged(ctx: Context, agent: str) -> List[str]:
+def _recycle_if_merged(ctx: Context, agent: str) -> list[str]:
     try:
         import agent_worktree  # noqa: PLC0415
 
@@ -105,7 +105,7 @@ def _switch_agent_worktree(path: Path, branch: str) -> None:
         raise BacklogError(f"No se pudo poner {path} en la rama {branch} (¿está abierta en otro worktree?).")
 
 
-def _detach_agent_worktree(entry: Dict[str, Any]) -> Optional[str]:
+def _detach_agent_worktree(entry: dict[str, Any]) -> str | None:
     path = entry.get(K_AGENT_WORKTREE)
     if not path or not Path(path).is_dir():
         return None
@@ -130,7 +130,7 @@ def _ensure_worktree(repo: Repo, task_id: str, branch: str) -> Path:
     return path
 
 
-def _cleanup_worktree(ctx: Context, task_id: str) -> List[str]:
+def _cleanup_worktree(ctx: Context, task_id: str) -> list[str]:
     entry = load_state(ctx.repo)["tasks"].get(task_id) or {}
     path = entry.get(K_WORKTREE)
     if not path or not Path(path).is_dir():

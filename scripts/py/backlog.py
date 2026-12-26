@@ -17,7 +17,8 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -252,7 +253,7 @@ def _print(args: argparse.Namespace, payload: Any, lines: Sequence[str]) -> None
             print(line)
 
 
-def _render_rows(rows: Sequence[Dict[str, Any]]) -> List[str]:
+def _render_rows(rows: Sequence[dict[str, Any]]) -> list[str]:
     if not rows:
         return ["No hay tareas que mostrar."]
     out = []
@@ -265,7 +266,7 @@ def _render_rows(rows: Sequence[Dict[str, Any]]) -> List[str]:
     return out
 
 
-def _dispatch_simple(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[str]]:
+def _dispatch_simple(args: argparse.Namespace, ctx: Context) -> tuple[Any, list[str]]:
     cmd = args.cmd
     if cmd == "init":
         created = op_init(ctx)
@@ -309,13 +310,13 @@ def _dispatch_simple(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[
     raise KeyError(cmd)
 
 
-def _dispatch_epic(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[str]]:
+def _dispatch_epic(args: argparse.Namespace, ctx: Context) -> tuple[Any, list[str]]:
     if args.epic_cmd == "add":
         epic_id = op_epic_add(ctx, args.title, args.objective)
         return {"id": epic_id}, [f"Épica creada: {epic_id}"]
     if args.epic_cmd == "sync":
         summary = op_epic_sync(ctx, args.id)
-        lines: List[str] = []
+        lines: list[str] = []
         for item in summary:
             counts = ", ".join(f"{k}={v}" for k, v in sorted(item["counts"].items())) or "sin tareas"
             lines.append(f"Épica {item['id']}: {item['title']} ({item['total']} tareas: {counts})")
@@ -325,7 +326,7 @@ def _dispatch_epic(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[st
     return messages, messages
 
 
-def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[str]]:
+def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> tuple[Any, list[str]]:
     agent = validate_agent(args.agent)
     cmd = args.cmd
     if cmd == "next":
@@ -362,18 +363,18 @@ def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[s
     return {"id": args.id, "status": status}, [f"{args.id}: {status}"]
 
 
-def _sync_status_issue(ctx: Context, args: argparse.Namespace, agent: str, task_id: str, status: str, note: Optional[str]) -> None:
+def _sync_status_issue(ctx: Context, args: argparse.Namespace, agent: str, task_id: str, status: str, note: str | None) -> None:
     """Con --gh, refleja el estado en los labels status:* de la issue vinculada."""
     if getattr(args, "gh", False):
         sync_gh_status(ctx.cwd, ctx.backlog().find(validate_id(task_id)).issue, agent, status, note)
 
 
-def _sync_handoff_issues(ctx: Context, args: argparse.Namespace, agent: str, results: List[Tuple[str, Path]]) -> None:
+def _sync_handoff_issues(ctx: Context, args: argparse.Namespace, agent: str, results: list[tuple[str, Path]]) -> None:
     for tid, path in results:
         _sync_status_issue(ctx, args, agent, tid, ST_HANDOFF, f"{args.note or ''} Relevo en `{path}`.".strip())
 
 
-def _claim_lines(entry: Dict[str, Any]) -> List[str]:
+def _claim_lines(entry: dict[str, Any]) -> list[str]:
     lines = [f"Reclamada: {entry['id']} ({entry['title']}) en la rama {entry['branch']}."]
     if entry.get("previous_owner") and entry["previous_owner"] != entry.get("owner"):
         lines.append(f"Viene de {entry['previous_owner']}. Nota: {entry.get('note') or '-'}")
@@ -386,7 +387,7 @@ def _claim_lines(entry: Dict[str, Any]) -> List[str]:
     return lines
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     cwd = args.repo.resolve()
     ctx = Context(repo=locate_repo(cwd, store=getattr(args, "store", None)), cwd=cwd)

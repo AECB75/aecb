@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import subprocess
-from typing import FrozenSet, Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Iterable, Sequence
 from urllib.parse import quote, urlparse
 
 ENCODING = "utf-8"
@@ -49,23 +49,23 @@ class RepoLinkContext:
     """Contexto inmutable del repositorio para construir enlaces HTTPS sin 404."""
 
     root: Path
-    base_url: Optional[str]
+    base_url: str | None
     branch: str
-    tracked_files: FrozenSet[str]
+    tracked_files: frozenset[str]
 
 
 @dataclass(frozen=True)
 class TaskDetails:
     """Secciones extraídas del bloque de una tarea en TODO.md y su épica."""
 
-    motivation: Optional[str]
-    acceptance: Optional[str]
-    parity: Optional[str]
-    artifacts: Tuple[str, ...]
-    epic_docs: Tuple[str, ...]
+    motivation: str | None
+    acceptance: str | None
+    parity: str | None
+    artifacts: tuple[str, ...]
+    epic_docs: tuple[str, ...]
 
 
-def _run_git(cwd: Path, *args: str) -> Optional[str]:
+def _run_git(cwd: Path, *args: str) -> str | None:
     try:
         proc = subprocess.run(
             ["git", *args],
@@ -84,7 +84,7 @@ def _run_git(cwd: Path, *args: str) -> Optional[str]:
     return proc.stdout
 
 
-def _clean_repo_slug(raw_path: str) -> Optional[str]:
+def _clean_repo_slug(raw_path: str) -> str | None:
     slug = raw_path.strip().strip("/")
     if slug.endswith(".git"):
         slug = slug[:-4]
@@ -94,7 +94,7 @@ def _clean_repo_slug(raw_path: str) -> Optional[str]:
     return f"{parts[0]}/{parts[1]}"
 
 
-def sanitize_github_remote(raw_url: str) -> Optional[str]:
+def sanitize_github_remote(raw_url: str) -> str | None:
     """Convierte un remoto HTTPS/SSH de GitHub en `https://github.com/owner/repo` sin credenciales."""
     text = (raw_url or "").strip()
     if not text:
@@ -122,7 +122,7 @@ def resolve_repo_link_context(repo_root: Path) -> RepoLinkContext:
     return RepoLinkContext(root=root, base_url=base_url, branch=branch or DEFAULT_BRANCH, tracked_files=tracked)
 
 
-def _normalize_rel_path(raw_path: str, root: Optional[Path]) -> Optional[str]:
+def _normalize_rel_path(raw_path: str, root: Path | None) -> str | None:
     cleaned = raw_path.strip().strip("`").strip().replace("\\", "/")
     if not cleaned or any(ch in cleaned for ch in _GLOB_CHARS):
         return None
@@ -141,8 +141,8 @@ def _normalize_rel_path(raw_path: str, root: Optional[Path]) -> Optional[str]:
 
 def format_repo_path(
     raw_path: str,
-    ctx: Optional[RepoLinkContext],
-    line_no: Optional[int] = None,
+    ctx: RepoLinkContext | None,
+    line_no: int | None = None,
 ) -> str:
     """Formatea una ruta como enlace GitHub si está versionada, o como código si es futura/insegura."""
     display = raw_path.strip().strip("`").strip()
@@ -166,7 +166,7 @@ def format_repo_path(
     return f"`{display}`"
 
 
-def _find_epic_header(lines: Sequence[str], task_line_no: int) -> Optional[int]:
+def _find_epic_header(lines: Sequence[str], task_line_no: int) -> int | None:
     for idx in range(task_line_no - 1, -1, -1):
         if _EPIC_HEADER_RE.match(lines[idx]):
             return idx
@@ -175,11 +175,11 @@ def _find_epic_header(lines: Sequence[str], task_line_no: int) -> Optional[int]:
     return None
 
 
-def _extract_epic_docs(lines: Sequence[str], task_line_no: int) -> Tuple[str, ...]:
+def _extract_epic_docs(lines: Sequence[str], task_line_no: int) -> tuple[str, ...]:
     epic_idx = _find_epic_header(lines, task_line_no)
     if epic_idx is None:
         return ()
-    found: List[str] = []
+    found: list[str] = []
     for idx in range(epic_idx + 1, task_line_no):
         line = lines[idx].strip()
         if not line:
@@ -193,7 +193,7 @@ def _extract_epic_docs(lines: Sequence[str], task_line_no: int) -> Tuple[str, ..
     return tuple(found)
 
 
-def _split_artifact_items(raw_value: str) -> Tuple[str, ...]:
+def _split_artifact_items(raw_value: str) -> tuple[str, ...]:
     backticked = [m.group(1).strip() for m in _BACKTICK_RE.finditer(raw_value) if m.group(1).strip()]
     if backticked:
         return tuple(dict.fromkeys(backticked))
@@ -237,7 +237,7 @@ def extract_task_details(todo_text: str, task_line_no: int) -> TaskDetails:
     )
 
 
-def _dedupe(items: Iterable[str]) -> List[str]:
+def _dedupe(items: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(item for item in items if item))
 
 
@@ -253,14 +253,14 @@ def build_issue_body(
     todo_rel: str,
     todo_text: str,
     task_line_no: int,
-    link_ctx: Optional[RepoLinkContext] = None,
+    link_ctx: RepoLinkContext | None = None,
 ) -> str:
     """Construye el cuerpo de GitHub Issue con las 4 secciones comunes y enlaces al repo."""
     details = extract_task_details(todo_text, task_line_no)
     todo_name = Path(todo_rel).name
     motivation = details.motivation or f"Tarea `{task_id}` de `{todo_name}`."
 
-    criteria_lines: List[str] = []
+    criteria_lines: list[str] = []
     if details.acceptance:
         criteria_lines.append(_format_checkbox(details.acceptance))
     if "ci_local.py" not in (details.acceptance or ""):
@@ -290,7 +290,7 @@ def has_placeholder_artifacts(body: str) -> bool:
 def format_artifact_list_item(
     path: Path,
     repo_root: Path,
-    link_ctx: Optional[RepoLinkContext] = None,
+    link_ctx: RepoLinkContext | None = None,
 ) -> str:
     """Formatea un fichero local de lifecycle como enlace GitHub si está versionado o como código."""
     try:

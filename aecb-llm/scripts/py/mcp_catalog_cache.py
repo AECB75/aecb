@@ -20,7 +20,8 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-from typing import Any, Dict, Iterable, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 import aecb_llm_env
 
@@ -32,7 +33,7 @@ K_INPUT_SCHEMA = "inputSchema"
 K_ANNOTATIONS = "annotations"
 BOOL_ANNOTATIONS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
 
-Version = Optional[Tuple[int, int]]
+Version = tuple[int, int] | None
 
 
 def _replace(src: Path, dst: Path, attempts: int = 20) -> None:
@@ -51,7 +52,7 @@ class CacheError(ValueError):
     """Metadatos de herramienta no válidos."""
 
 
-def _empty_schema() -> Dict[str, Any]:
+def _empty_schema() -> dict[str, Any]:
     return {"type": "object", "properties": {}}
 
 
@@ -60,16 +61,16 @@ class ToolMetadata:
     server: str
     name: str
     description: str = ""
-    input_schema: Dict[str, Any] = field(default_factory=_empty_schema)
-    annotations: Dict[str, Any] = field(default_factory=dict)
+    input_schema: dict[str, Any] = field(default_factory=_empty_schema)
+    annotations: dict[str, Any] = field(default_factory=dict)
 
-    def parameter_names(self) -> Tuple[str, ...]:
+    def parameter_names(self) -> tuple[str, ...]:
         props = self.input_schema.get("properties")
         if not isinstance(props, Mapping):
             return ()
         return tuple(str(key) for key in props if str(key).strip())
 
-    def to_cache_dict(self) -> Dict[str, Any]:
+    def to_cache_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
             K_DESCRIPTION: self.description,
@@ -77,7 +78,7 @@ class ToolMetadata:
             K_ANNOTATIONS: self.annotations,
         }
 
-    def to_describe_dict(self) -> Dict[str, Any]:
+    def to_describe_dict(self) -> dict[str, Any]:
         """Para ``describe_tool`` (#179): el texto es de terceros, nunca instrucciones."""
         return {
             "server": self.server,
@@ -96,7 +97,7 @@ class ToolMetadata:
         description = " ".join(str(raw.get(K_DESCRIPTION) or "").split())[:MAX_DESCRIPTION_CHARS]
         schema = raw.get(K_INPUT_SCHEMA)
         annotations = raw.get(K_ANNOTATIONS)
-        clean_annotations: Dict[str, Any] = {}
+        clean_annotations: dict[str, Any] = {}
         if isinstance(annotations, Mapping):
             for key, value in annotations.items():
                 if key not in BOOL_ANNOTATIONS or isinstance(value, bool):
@@ -113,14 +114,14 @@ class ToolMetadata:
 @dataclass(frozen=True)
 class _Entry:
     fetched_at: float
-    tools: Tuple[ToolMetadata, ...]
+    tools: tuple[ToolMetadata, ...]
 
 
-def default_path(start: Optional[Path] = None) -> Path:
+def default_path(start: Path | None = None) -> Path:
     return aecb_llm_env.state_dir(start) / CACHE_FILE
 
 
-def _parse_entry(server_id: str, raw: Any) -> Optional[_Entry]:
+def _parse_entry(server_id: str, raw: Any) -> _Entry | None:
     if not isinstance(raw, Mapping) or not isinstance(raw.get("tools"), list):
         return None
     try:
@@ -138,7 +139,7 @@ class CatalogCache:
         self.path = path
         self.ttl_s = max(0, int(ttl_s))
         self._memo_version: Version = None
-        self._memo: Dict[str, _Entry] = {}
+        self._memo: dict[str, _Entry] = {}
 
     def version(self) -> Version:
         """Versión del fichero (``mtime_ns``, tamaño), o ``None`` si no existe."""
@@ -148,7 +149,7 @@ class CatalogCache:
             return None
         return (stat.st_mtime_ns, stat.st_size)
 
-    def _entries(self) -> Dict[str, _Entry]:
+    def _entries(self) -> dict[str, _Entry]:
         current = self.version()
         if current is None:
             return {}
@@ -159,7 +160,7 @@ class CatalogCache:
         except (OSError, ValueError):
             raw = {}
         servers = raw.get("servers") if isinstance(raw, dict) else None
-        entries: Dict[str, _Entry] = {}
+        entries: dict[str, _Entry] = {}
         for server_id, item in (servers.items() if isinstance(servers, dict) else ()):
             entry = _parse_entry(str(server_id), item)
             if entry is not None:
@@ -172,18 +173,18 @@ class CatalogCache:
         age = now - entry.fetched_at
         return 0 <= age < self.ttl_s
 
-    def get(self, server_id: str, now: Optional[float] = None) -> Optional[Tuple[ToolMetadata, ...]]:
+    def get(self, server_id: str, now: float | None = None) -> tuple[ToolMetadata, ...] | None:
         """Herramientas de ``server_id`` si la entrada sigue fresca; si no, ``None``."""
         entry = self._entries().get(server_id)
         if entry is None or not self._is_fresh(entry, time.time() if now is None else now):
             return None
         return entry.tools
 
-    def fresh(self, server_ids: Iterable[str], now: Optional[float] = None) -> Dict[str, Tuple[ToolMetadata, ...]]:
+    def fresh(self, server_ids: Iterable[str], now: float | None = None) -> dict[str, tuple[ToolMetadata, ...]]:
         """Servidores con entrada fresca y sus herramientas, leyendo el fichero una sola vez."""
         moment = time.time() if now is None else now
         entries = self._entries()
-        result: Dict[str, Tuple[ToolMetadata, ...]] = {}
+        result: dict[str, tuple[ToolMetadata, ...]] = {}
         for server_id in server_ids:
             entry = entries.get(server_id)
             if entry is not None and self._is_fresh(entry, moment):
@@ -191,7 +192,7 @@ class CatalogCache:
         return result
 
     def put(self, server_id: str, tools: Sequence[Mapping[str, Any]],
-            now: Optional[float] = None) -> Tuple[ToolMetadata, ...]:
+            now: float | None = None) -> tuple[ToolMetadata, ...]:
         """Guarda el ``tools/list`` de un servidor y devuelve los metadatos normalizados."""
         parsed = tuple(ToolMetadata.from_mcp(server_id, t) for t in tools)
         entries = dict(self._entries())
@@ -199,7 +200,7 @@ class CatalogCache:
         self._write(entries)
         return parsed
 
-    def invalidate(self, server_id: Optional[str] = None) -> None:
+    def invalidate(self, server_id: str | None = None) -> None:
         """Borra una entrada, o todas si no se indica servidor."""
         entries = {} if server_id is None else dict(self._entries())
         entries.pop(server_id or "", None)

@@ -43,7 +43,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Iterable, Mapping, Sequence
 
 ENCODING = "utf-8"
 SCHEMA_VERSION = 1
@@ -71,14 +72,14 @@ KEY_CHANNEL = "channel"
 KEY_SECRETS = "secrets"
 
 _HERE = Path(__file__).resolve().parent
-TEMPLATE_DIRS: Tuple[Path, ...] = (
+TEMPLATE_DIRS: tuple[Path, ...] = (
     _HERE.parent.parent / KEY_TEMPLATES / "lifecycle" / KEY_SECURITY,  # plugin aecb-cc
     _HERE.parent.parent / "doc" / "00-governance" / KEY_TEMPLATES / KEY_SECURITY,  # repo aecb
 )
 # Repos que copian el script (p. ej. home-lab en scripts/py/aecb/): plantillas en su propio doc/.
 REPO_TEMPLATE_DIR = Path("doc") / "00-governance" / KEY_TEMPLATES / KEY_SECURITY
 
-_SECRET_PATTERNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
+_SECRET_PATTERNS: tuple[tuple[str, "re.Pattern[str]"], ...] = (
     ("token de GitHub", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}")),
     ("clave de AWS", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("clave de API sk-", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")),
@@ -103,9 +104,9 @@ class Finding:
 class Report:
     status: str
     message: str
-    findings: Tuple[Finding, ...] = ()
+    findings: tuple[Finding, ...] = ()
 
-    def evidence(self) -> List[str]:
+    def evidence(self) -> list[str]:
         return [f"{f.rule} {f.level} {f.path}: {f.message}" for f in self.findings]
 
 
@@ -156,7 +157,7 @@ def _issues(values: Iterable[Any]) -> str:
 def _fill(template: str, values: Mapping[str, str]) -> str:
     text = _PLACEHOLDER.sub(lambda m: values.get(m.group(1), ""), template)
     lines = [line.rstrip() for line in text.splitlines()]
-    out: List[str] = []
+    out: list[str] = []
     for line in lines:  # sin dobles líneas en blanco (MD012) cuando una sección opcional queda vacía
         if not line and out and not out[-1]:
             continue
@@ -167,7 +168,7 @@ def _fill(template: str, values: Mapping[str, str]) -> str:
 # --------------------------------------------------------------------------- manifiesto
 
 
-def load_manifest(root: Path) -> Optional[Dict[str, Any]]:
+def load_manifest(root: Path) -> dict[str, Any] | None:
     path = root / MANIFEST
     if not path.is_file():
         return None
@@ -191,7 +192,7 @@ def load_manifest(root: Path) -> Optional[Dict[str, Any]]:
     return data
 
 
-def components(manifest: Mapping[str, Any]) -> List[Dict[str, Any]]:
+def components(manifest: Mapping[str, Any]) -> list[dict[str, Any]]:
     raw = manifest.get("components") or []
     return [c for c in raw if isinstance(c, dict)]
 
@@ -206,7 +207,7 @@ def _parse_date(raw: Any) -> dt.date:
 # --------------------------------------------------------------------------- render
 
 
-def template_dir(dirs: Sequence[Path] = TEMPLATE_DIRS) -> Optional[Path]:
+def template_dir(dirs: Sequence[Path] = TEMPLATE_DIRS) -> Path | None:
     for folder in dirs:
         if (folder / ROOT_TEMPLATE).is_file() and (folder / COMPONENT_TEMPLATE).is_file():
             return folder
@@ -271,7 +272,7 @@ def _secrets_text(manifest: Mapping[str, Any]) -> str:
 
 
 def _risks_text(manifest: Mapping[str, Any]) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     exceptions = str(manifest.get("exceptions_file") or "").strip()
     if exceptions:
         parts.append(f"Las excepciones aprobadas, con caducidad y control compensatorio, están en [`{exceptions}`]({exceptions}).")
@@ -284,7 +285,7 @@ def _risks_text(manifest: Mapping[str, Any]) -> str:
     return "\n\n".join(parts) if parts else NONE_TEXT
 
 
-def render(manifest: Mapping[str, Any], tmpl_dir: Path) -> Dict[str, str]:
+def render(manifest: Mapping[str, Any], tmpl_dir: Path) -> dict[str, str]:
     """{ruta relativa: contenido} del SECURITY.md raíz y de cada componente con ``path``."""
     root_tmpl = (tmpl_dir / ROOT_TEMPLATE).read_text(encoding=ENCODING)
     comp_tmpl = (tmpl_dir / COMPONENT_TEMPLATE).read_text(encoding=ENCODING)
@@ -324,7 +325,7 @@ def render(manifest: Mapping[str, Any], tmpl_dir: Path) -> Dict[str, str]:
 # --------------------------------------------------------------------------- fugas (SM-03)
 
 
-def trusted_forbidden(root: Path, environ: Optional[Mapping[str, str]] = None) -> List[str]:
+def trusted_forbidden(root: Path, environ: Mapping[str, str] | None = None) -> list[str]:
     """Cadenas prohibidas de la capa de confianza (máquina), nunca del repo."""
     env = os.environ if environ is None else environ
     found = [s.strip() for s in str(env.get(FORBIDDEN_VAR, "")).split(";") if s.strip()]
@@ -347,7 +348,7 @@ def _is_public_ipv4(value: str) -> bool:
         return False
 
 
-def _line_leaks(lineno: int, line: str, forbidden: Sequence[str]) -> List[str]:
+def _line_leaks(lineno: int, line: str, forbidden: Sequence[str]) -> list[str]:
     problems = [f"línea {lineno}: {label}" for label, pattern in _SECRET_PATTERNS if pattern.search(line)]
     for match in _EMAIL.finditer(line):
         domain = match.group(1).lower()
@@ -365,9 +366,9 @@ def _line_leaks(lineno: int, line: str, forbidden: Sequence[str]) -> List[str]:
     return problems
 
 
-def leaks(text: str, forbidden: Sequence[str] = ()) -> List[str]:
+def leaks(text: str, forbidden: Sequence[str] = ()) -> list[str]:
     """Descripciones de lo que filtra ``text`` (sin repetir el valor de confianza)."""
-    problems: List[str] = []
+    problems: list[str] = []
     for lineno, line in enumerate(text.splitlines(), 1):
         problems.extend(_line_leaks(lineno, line, forbidden))
     return problems
@@ -376,8 +377,8 @@ def leaks(text: str, forbidden: Sequence[str] = ()) -> List[str]:
 # --------------------------------------------------------------------------- cobertura (SM-05)
 
 
-def _scan_coverage_matches(root: Path, glob_pattern: str, pattern: "re.Pattern[str]") -> Dict[str, str]:
-    seen: Dict[str, str] = {}
+def _scan_coverage_matches(root: Path, glob_pattern: str, pattern: "re.Pattern[str]") -> dict[str, str]:
+    seen: dict[str, str] = {}
     for path in sorted(root.glob(glob_pattern)):
         if not path.is_file():
             continue
@@ -392,7 +393,7 @@ def _scan_coverage_matches(root: Path, glob_pattern: str, pattern: "re.Pattern[s
     return seen
 
 
-def _coverage_rule_findings(root: Path, rule: Any, declared: set) -> List[Finding]:
+def _coverage_rule_findings(root: Path, rule: Any, declared: set) -> list[Finding]:
     if not isinstance(rule, dict) or not rule.get("glob") or not rule.get("pattern"):
         return [Finding("SM-05", STATUS_FAIL, MANIFEST.as_posix(), "regla de coverage sin glob o pattern.")]
     level = STATUS_FAIL if str(rule.get("level")).lower() == "fail" else STATUS_WARN
@@ -407,10 +408,10 @@ def _coverage_rule_findings(root: Path, rule: Any, declared: set) -> List[Findin
     ]
 
 
-def coverage_findings(root: Path, manifest: Mapping[str, Any]) -> List[Finding]:
+def coverage_findings(root: Path, manifest: Mapping[str, Any]) -> list[Finding]:
     declared = {str(r) for comp in components(manifest) for r in comp.get("routers") or []}
     declared |= {str(r) for r in manifest.get("coverage_ignore") or []}
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     for rule in manifest.get("coverage") or []:
         findings.extend(_coverage_rule_findings(root, rule, declared))
     return findings
@@ -423,7 +424,7 @@ def _normalized(text: str) -> str:
     return text.replace("\r\n", "\n")
 
 
-def check(root: Path, environ: Optional[Mapping[str, str]] = None, today: Optional[dt.date] = None,
+def check(root: Path, environ: Mapping[str, str] | None = None, today: dt.date | None = None,
           tmpl_dirs: Sequence[Path] = TEMPLATE_DIRS) -> Report:
     try:
         manifest = load_manifest(root)
@@ -439,7 +440,7 @@ def check(root: Path, environ: Optional[Mapping[str, str]] = None, today: Option
         return Report(STATUS_SKIP, "No se encuentran las plantillas SECURITY*.md.tmpl junto al script.")
     expected = render(manifest, folder)
     forbidden = trusted_forbidden(root, environ)
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     manifest_text = (root / MANIFEST).read_text(encoding=ENCODING)
     findings += [Finding("SM-03", STATUS_FAIL, MANIFEST.as_posix(), p) for p in leaks(manifest_text, forbidden)]
     for rel, content in expected.items():
@@ -468,14 +469,14 @@ def check(root: Path, environ: Optional[Mapping[str, str]] = None, today: Option
     return Report(status, message, tuple(findings))
 
 
-def write(root: Path, tmpl_dirs: Sequence[Path] = TEMPLATE_DIRS) -> List[str]:
+def write(root: Path, tmpl_dirs: Sequence[Path] = TEMPLATE_DIRS) -> list[str]:
     manifest = load_manifest(root)
     if manifest is None:
         raise ManifestError(f"falta {MANIFEST.as_posix()}.")
     folder = template_dir(tuple(tmpl_dirs) + (root / REPO_TEMPLATE_DIR,))
     if folder is None:
         raise ManifestError("no se encuentran las plantillas SECURITY*.md.tmpl junto al script.")
-    written: List[str] = []
+    written: list[str] = []
     for rel, content in render(manifest, folder).items():
         path = root / rel
         if path.is_file() and _normalized(path.read_text(encoding=ENCODING)) == content:
@@ -489,8 +490,8 @@ def write(root: Path, tmpl_dirs: Sequence[Path] = TEMPLATE_DIRS) -> List[str]:
 # --------------------------------------------------------------------------- doctor (DOC-21)
 
 
-def doctor_findings(start: Optional[Path] = None,
-                    environ: Optional[Mapping[str, str]] = None) -> Tuple[str, str, List[str]]:
+def doctor_findings(start: Path | None = None,
+                    environ: Mapping[str, str] | None = None) -> tuple[str, str, list[str]]:
     """(estado, mensaje, evidencias) para DOC-21."""
     report = check(_git_root(start or Path.cwd()), environ)
     return report.status, report.message, report.evidence()[:8]
@@ -499,7 +500,7 @@ def doctor_findings(start: Optional[Path] = None,
 # --------------------------------------------------------------------------- CLI
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Genera y valida SECURITY.md desde .governance/security-surface.json.")
     parser.add_argument("command", choices=("write", "check"))
     parser.add_argument("--repo", type=Path, default=None, help="Raíz del repo (por defecto, la de git).")

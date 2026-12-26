@@ -20,7 +20,8 @@ from dataclasses import dataclass
 import json
 import re
 import ssl
-from typing import Any, Dict, Mapping, Optional
+from typing import Any
+from collections.abc import Mapping
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -82,7 +83,7 @@ def token_env_problem(token_env: str, environ: Mapping[str, str]) -> str:
     return ""
 
 
-def auth_headers(token_env: str, environ: Mapping[str, str]) -> Dict[str, str]:
+def auth_headers(token_env: str, environ: Mapping[str, str]) -> dict[str, str]:
     """Cabecera Bearer leída de la variable ``token_env``. Sin nombre, sin cabecera."""
     problem = token_env_problem(token_env, environ)
     if problem:
@@ -93,7 +94,7 @@ def auth_headers(token_env: str, environ: Mapping[str, str]) -> Dict[str, str]:
     return {HEADER_AUTH: f"Bearer {environ[name].strip()}"}
 
 
-def ssl_context(ca_bundle: str) -> Optional[ssl.SSLContext]:
+def ssl_context(ca_bundle: str) -> ssl.SSLContext | None:
     """Contexto TLS con la CA indicada; ``None`` usa las CA del sistema."""
     path = (ca_bundle or "").strip()
     if not path:
@@ -104,7 +105,7 @@ def ssl_context(ca_bundle: str) -> Optional[ssl.SSLContext]:
         raise HttpError(f"No se puede cargar ca_bundle {path}: {type(exc).__name__}") from None
 
 
-def _opener(context: Optional[ssl.SSLContext]) -> urllib.request.OpenerDirector:
+def _opener(context: ssl.SSLContext | None) -> urllib.request.OpenerDirector:
     handlers: list = [_NoRedirect()]
     if context is not None:
         handlers.append(urllib.request.HTTPSHandler(context=context))
@@ -116,17 +117,17 @@ class Response:
     """Respuesta cruda: tipo de contenido, cabeceras (en minúsculas) y cuerpo."""
 
     content_type: str
-    headers: Dict[str, str]
+    headers: dict[str, str]
     body: bytes
 
 
 def request(
     url: str,
-    payload: Optional[Mapping[str, Any]],
+    payload: Mapping[str, Any] | None,
     timeout: float,
-    headers: Optional[Mapping[str, str]] = None,
+    headers: Mapping[str, str] | None = None,
     token_env: str = "",
-    environ: Optional[Mapping[str, str]] = None,
+    environ: Mapping[str, str] | None = None,
     ca_bundle: str = "",
 ) -> Response:
     """GET (sin ``payload``) o POST JSON con cabeceras extra. Ninguna redirección se sigue."""
@@ -156,12 +157,12 @@ def request(
 
 def request_json(
     url: str,
-    payload: Optional[Mapping[str, Any]],
+    payload: Mapping[str, Any] | None,
     timeout: float,
     token_env: str = "",
-    environ: Optional[Mapping[str, str]] = None,
+    environ: Mapping[str, str] | None = None,
     ca_bundle: str = "",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """GET (sin ``payload``) o POST JSON. Devuelve el JSON de la respuesta."""
     response = request(url, payload, timeout, token_env=token_env, environ=environ, ca_bundle=ca_bundle)
     try:

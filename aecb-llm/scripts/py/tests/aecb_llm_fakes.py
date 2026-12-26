@@ -7,7 +7,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
 import threading
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any
+from collections.abc import Callable
 
 MODEL = "fake-model:1b"
 CODE_MODEL = "fake-coder:1b"
@@ -16,15 +17,15 @@ CODE_MODEL = "fake-coder:1b"
 class FakeOpenAI(BaseHTTPRequestHandler):
     """``GET /v1/models`` y ``POST /v1/chat/completions``. ``reply`` decide el contenido."""
 
-    requests: List[Dict[str, Any]] = []
-    models: List[str] = [MODEL, CODE_MODEL]
-    reply: Optional[Callable[[Dict[str, Any]], str]] = None
+    requests: list[dict[str, Any]] = []
+    models: list[str] = [MODEL, CODE_MODEL]
+    reply: Callable[[dict[str, Any]], str] | None = None
     usage = True
 
     def log_message(self, *_args: Any) -> None:
         return
 
-    def _send(self, payload: Dict[str, Any]) -> None:
+    def _send(self, payload: dict[str, Any]) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -48,13 +49,13 @@ class FakeOpenAI(BaseHTTPRequestHandler):
             user = payload["messages"][1]["content"]
             json_mode = payload.get("response_format", {}).get("type") == "json_object"
             content = json.dumps({"ok": len(user)}) if json_mode else f"OK:{len(user)}"
-        body: Dict[str, Any] = {"choices": [{"message": {"role": "assistant", "content": content}}]}
+        body: dict[str, Any] = {"choices": [{"message": {"role": "assistant", "content": content}}]}
         if type(self).usage:
             body["usage"] = {"prompt_tokens": 11, "completion_tokens": 7}
         self._send(body)
 
 
-def start_fake() -> Tuple[HTTPServer, type, str]:
+def start_fake() -> tuple[HTTPServer, type, str]:
     handler = type("Fake", (FakeOpenAI,), {"requests": [], "models": [MODEL, CODE_MODEL], "reply": None,
                                            "usage": True})
     server = HTTPServer(("127.0.0.1", 0), handler)
@@ -62,8 +63,8 @@ def start_fake() -> Tuple[HTTPServer, type, str]:
     return server, handler, f"http://127.0.0.1:{server.server_port}/v1"
 
 
-def make_repo(tmp_path: Path, project: Optional[Dict[str, Any]] = None, env: Optional[Dict[str, Any]] = None
-              ) -> Tuple[Path, Dict[str, str]]:
+def make_repo(tmp_path: Path, project: dict[str, Any] | None = None, env: dict[str, Any] | None = None
+              ) -> tuple[Path, dict[str, str]]:
     """Repo git vacío con capa de proyecto y de entorno. Devuelve (raíz, entorno)."""
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)

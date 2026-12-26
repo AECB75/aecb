@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -36,10 +37,10 @@ ENCODING_UTF8 = "utf-8"
 K_SUB_ISSUE = "sub_issue"
 
 PHASE_DAFO_PLAN = "DAFO_PLAN"
-VALID_PHASES: Tuple[str, ...] = ("ALL", "IDEAS", "REQ", "PLAN", "TODO", "DOCS", "REVIEW", "DAFO", PHASE_DAFO_PLAN)
-BRANCH_TYPES: Tuple[str, ...] = ("feat", "fix", "refactor", "infra", "chore", "docs", "test")
+VALID_PHASES: tuple[str, ...] = ("ALL", "IDEAS", "REQ", "PLAN", "TODO", "DOCS", "REVIEW", "DAFO", PHASE_DAFO_PLAN)
+BRANCH_TYPES: tuple[str, ...] = ("feat", "fix", "refactor", "infra", "chore", "docs", "test")
 
-PHASE_TEMPLATES: List[Tuple[str, str]] = [
+PHASE_TEMPLATES: list[tuple[str, str]] = [
     ("REQ", "01_TOMA_REQUISITOS_E_IMPACTO.md"),
     ("PLAN", "02_PLAN_ACCION_ARQUITECTURA.md"),
     ("DOCS", "03_DOCUMENTACION_Y_RELEASE_NOTES.md"),
@@ -48,7 +49,7 @@ PHASE_TEMPLATES: List[Tuple[str, str]] = [
     (PHASE_DAFO_PLAN, "TEMPLATE_DAFO_PLAN.md"),
 ]
 
-PHASE_SLICES: Dict[str, Tuple[str, ...]] = {
+PHASE_SLICES: dict[str, tuple[str, ...]] = {
     "ALL": ("REQ", "PLAN", "DOCS", "REVIEW"),
     "REQ": ("REQ", "PLAN", "DOCS", "REVIEW"),
     "PLAN": ("PLAN", "DOCS", "REVIEW"),
@@ -82,10 +83,10 @@ def slugify_task_id(task_id: str) -> str:
     return slug.replace("-", "_") if slug else "task"
 
 
-DEFAULT_ISSUE_LABELS: Tuple[str, ...] = ("type:feat",)
+DEFAULT_ISSUE_LABELS: tuple[str, ...] = ("type:feat",)
 
 
-def _infer_type_and_project(labels: Sequence[str]) -> Tuple[str, str]:
+def _infer_type_and_project(labels: Sequence[str]) -> tuple[str, str]:
     lowered = {lbl.lower() for lbl in labels}
     b_type = "feat"
     typed = sorted(lbl.split(":", 1)[1] for lbl in lowered if lbl.startswith("type:"))
@@ -113,7 +114,7 @@ def parse_issue_metadata(
     title: str,
     labels: Sequence[str],
     url: str = "",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Construye metadatos y rama canónica <type>/<project>/gh-<N>-<slug> desde una GitHub Issue."""
     if issue_number <= 0:
         raise ValueError(f"Número de issue inválido: {issue_number}")
@@ -149,7 +150,7 @@ def parse_issue_metadata(
     }
 
 
-def fetch_github_issue(issue_number: int, repo_root: Path) -> Dict[str, Any]:
+def fetch_github_issue(issue_number: int, repo_root: Path) -> dict[str, Any]:
     """Consulta una issue con `gh issue view` y devuelve sus metadatos normalizados."""
     proc = subprocess.run(
         ["gh", "issue", "view", str(issue_number), "--json", "number,title,labels,url"],
@@ -212,8 +213,8 @@ def bind_github_issue(
     issue_number: int,
     repo_root: Path,
     dry_run: bool = False,
-    explicit_task_id: Optional[str] = None,
-) -> Dict[str, Any]:
+    explicit_task_id: str | None = None,
+) -> dict[str, Any]:
     """Lee la issue, auto-asigna @me, crea la rama gh-<N> y registra .governance/active-issue.json."""
     meta = fetch_github_issue(issue_number, repo_root)
     if explicit_task_id and explicit_task_id.strip():
@@ -245,7 +246,7 @@ def bind_github_issue(
     return meta
 
 
-def _fetch_issue_node_id(issue_number: int, repo_root: Path) -> Optional[str]:
+def _fetch_issue_node_id(issue_number: int, repo_root: Path) -> str | None:
     proc = subprocess.run(
         ["gh", "issue", "view", str(issue_number), "--json", "id"],
         cwd=str(repo_root),
@@ -270,7 +271,7 @@ def create_sub_issue(
     repo_root: Path,
     labels: Sequence[str] = DEFAULT_ISSUE_LABELS,
     dry_run: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Crea una sub-issue en GitHub y la enlaza a la issue padre mediante GraphQL addSubIssue."""
     if parent_issue <= 0:
         raise ValueError(f"Número de issue padre inválido: {parent_issue}")
@@ -329,9 +330,9 @@ def create_sub_issue(
     return {"parent_issue": parent_issue, K_SUB_ISSUE: sub_num, "url": url, "linked": linked}
 
 
-def _extract_criteria_and_mermaid(artifacts: Sequence[Path]) -> Tuple[List[str], List[str]]:
-    criteria: List[str] = []
-    mermaids: List[str] = []
+def _extract_criteria_and_mermaid(artifacts: Sequence[Path]) -> tuple[list[str], list[str]]:
+    criteria: list[str] = []
+    mermaids: list[str] = []
     mermaid_re = re.compile(r"```mermaid\s+.*?```", re.DOTALL)
     for path in artifacts:
         if not path.is_file():
@@ -404,7 +405,7 @@ def render_template_content(content: str, task_id: str, date_str: str) -> str:
     return rendered.replace("YYYY-MM-DD", date_str)
 
 
-def _scaffold_idea_entry(task_id: str, slug: str, dmap: DocsMap, dry_run: bool) -> List[Path]:
+def _scaffold_idea_entry(task_id: str, slug: str, dmap: DocsMap, dry_run: bool) -> list[Path]:
     """Registra una nueva entrada estructurada en IDEAS.md desde el punto de entrada IDEAS."""
     ideas_path = dmap.resolve("ideas")
     existing = ideas_path.read_text(encoding=ENCODING_UTF8) if ideas_path.is_file() else "# Catálogo de Propuestas e Ideas de Ingeniería (`IDEAS.md`)\n"
@@ -442,12 +443,12 @@ def _backlog_id(slug: str) -> str:
 def _scaffold_todo_quick_entry(
     ctx: ScaffoldContext,
     dmap: DocsMap,
-) -> List[Path]:
+) -> list[Path]:
     """Registra la tarea en TODO.md y crea la nota QUICK_<slug>.md con las secciones comunes."""
     todo_path = dmap.resolve("todo")
     quick_dir = dmap.resolve("quick")
     quick_path = quick_dir / f"QUICK_{ctx.slug}.md"
-    created: List[Path] = []
+    created: list[Path] = []
 
     existing_todo = todo_path.read_text(encoding=ENCODING_UTF8) if todo_path.is_file() else "# PROTOCOLO DE EJECUCIÓN Y BACKLOG MAESTRO\n"
     task_marker = f"**{ctx.task_id}**"
@@ -487,7 +488,7 @@ def _scaffold_todo_quick_entry(
     return created
 
 
-def _scaffold_phase_templates(ctx: ScaffoldContext, phase_key: str) -> List[Path]:
+def _scaffold_phase_templates(ctx: ScaffoldContext, phase_key: str) -> list[Path]:
     """Instancia las plantillas de las fases seleccionadas hacia `output_dir`."""
     if not ctx.templates_dir.exists() and not any(d.is_dir() for d in doc_templates.PLUGIN_TEMPLATE_DIRS):
         raise FileNotFoundError(f"Directorio de plantillas no encontrado: {ctx.templates_dir}")
@@ -496,7 +497,7 @@ def _scaffold_phase_templates(ctx: ScaffoldContext, phase_key: str) -> List[Path
         ctx.output_dir.mkdir(parents=True, exist_ok=True)
 
     selected_prefixes = PHASE_SLICES[phase_key]
-    created_files: List[Path] = []
+    created_files: list[Path] = []
 
     for prefix, tmpl_filename in PHASE_TEMPLATES:
         if prefix not in selected_prefixes:
@@ -530,12 +531,12 @@ def _scaffold_phase_templates(ctx: ScaffoldContext, phase_key: str) -> List[Path
 def scaffold_lifecycle_task(
     task_id: str,
     repo_root: Path,
-    templates_rel: Optional[str] = None,
-    output_rel: Optional[str] = None,
+    templates_rel: str | None = None,
+    output_rel: str | None = None,
     force: bool = False,
     dry_run: bool = False,
     phase: str = "ALL",
-) -> List[Path]:
+) -> list[Path]:
     """Genera los artefactos del ciclo de vida según el punto de entrada `phase`."""
     phase_key = phase.strip().upper()
     if phase_key not in VALID_PHASES:
@@ -543,7 +544,7 @@ def scaffold_lifecycle_task(
 
     dmap = load_docs_map(repo_root)
     slug = slugify_task_id(task_id)
-    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    date_str = datetime.now(UTC).strftime("%Y-%m-%d")
 
     if phase_key == "IDEAS":
         return _scaffold_idea_entry(task_id, slug, dmap, dry_run)
@@ -590,7 +591,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Punto de entrada CLI para la instanciación de tareas del ciclo de vida."""
     parser = build_parser()
     args = parser.parse_args(argv)

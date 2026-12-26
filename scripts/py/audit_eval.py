@@ -18,7 +18,8 @@ import re
 import subprocess
 import sys
 import tempfile
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -88,12 +89,12 @@ def estimate_tokens(text: str) -> int:
     return (len(text) + _CHARS_PER_TOKEN - 1) // _CHARS_PER_TOKEN if text else 0
 
 
-def _measure_instruction_tokens(root: Path) -> Dict[str, int]:
+def _measure_instruction_tokens(root: Path) -> dict[str, int]:
     targets = {
         "rules_agents_md": root / "rules" / "AGENTS.md",
         "template_claude_md": root / "aecb-cc" / "project-template" / "CLAUDE.md",
     }
-    sizes: Dict[str, int] = {}
+    sizes: dict[str, int] = {}
     for key, path in targets.items():
         if path.is_file():
             sizes[key] = estimate_tokens(path.read_text(encoding=UTF8, errors="replace"))
@@ -103,7 +104,7 @@ def _measure_instruction_tokens(root: Path) -> Dict[str, int]:
     return sizes
 
 
-def _eval_prompt_audit_fixture(root: Path) -> Dict[str, Any]:
+def _eval_prompt_audit_fixture(root: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         sample = tmp_path / "noisy.md"
@@ -122,7 +123,7 @@ def _eval_prompt_audit_fixture(root: Path) -> Dict[str, Any]:
     }
 
 
-def _eval_harness_audit_fixture(root: Path) -> Dict[str, Any]:
+def _eval_harness_audit_fixture(root: Path) -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         hooks_dir = tmp_path / "aecb-cc" / "packs" / "mods" / "hooks"
@@ -170,7 +171,7 @@ def _check_autonomous_loop_contract(root: Path) -> ContractCheck:
 
 
 def _check_hook_pretool_contract() -> ContractCheck:
-    def _boom(_payload: Dict[str, Any], _raw: str, _fmt: str, _agent: str) -> Optional[Any]:
+    def _boom(_payload: dict[str, Any], _raw: str, _fmt: str, _agent: str) -> Any | None:
         raise RuntimeError("fallo simulado")
 
     orig = hook_pretool.GUARDS["safety"]
@@ -195,7 +196,7 @@ def _check_hook_pretool_contract() -> ContractCheck:
     )
 
 
-def _resolve_bank_path(repo_root: Path, bank_path: Optional[Path] = None) -> Path:
+def _resolve_bank_path(repo_root: Path, bank_path: Path | None = None) -> Path:
     root = Path(repo_root).resolve()
     if bank_path is None:
         return (root / EVAL_BANK_REL).resolve()
@@ -203,7 +204,7 @@ def _resolve_bank_path(repo_root: Path, bank_path: Optional[Path] = None) -> Pat
     return candidate.resolve() if candidate.is_absolute() else (root / candidate).resolve()
 
 
-def _safe_repo_target(repo_root: Path, raw_rel: str) -> Optional[Path]:
+def _safe_repo_target(repo_root: Path, raw_rel: str) -> Path | None:
     cleaned = str(raw_rel or "").strip().replace("\\", "/")
     if not cleaned or "\x00" in cleaned:
         return None
@@ -219,10 +220,10 @@ def _safe_repo_target(repo_root: Path, raw_rel: str) -> Optional[Path]:
 
 
 def _now_utc_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def load_eval_bank(repo_root: Path, bank_path: Optional[Path] = None) -> Dict[str, Any]:
+def load_eval_bank(repo_root: Path, bank_path: Path | None = None) -> dict[str, Any]:
     """Carga el banco de evals ($0) o devuelve una estructura vacía si no existe."""
     target = _resolve_bank_path(repo_root, bank_path)
     if not target.is_file():
@@ -246,11 +247,11 @@ def _normalize_assertions(
     raw_assertions: Sequence[Mapping[str, Any]],
     postmortem: str,
     affected_files: Sequence[str],
-) -> List[Dict[str, str]]:
-    out: List[Dict[str, str]] = []
-    seen: set[Tuple[str, str, str]] = set()
+) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
 
-    def _add(entry: Dict[str, str]) -> None:
+    def _add(entry: dict[str, str]) -> None:
         key = (entry["type"], entry[_K_PATH], entry.get(_K_PATTERN, ""))
         if key not in seen:
             seen.add(key)
@@ -274,8 +275,8 @@ def _normalize_assertions(
 def register_regression_case(
     repo_root: Path,
     case: Mapping[str, Any],
-    bank_path: Optional[Path] = None,
-) -> Dict[str, Any]:
+    bank_path: Path | None = None,
+) -> dict[str, Any]:
     """Registra o actualiza (idempotente) un caso de regresión incidente/revert en el banco $0."""
     case_id = str(case.get("id", "")).strip()
     kind = str(case.get(_K_KIND, _KIND_INCIDENT)).strip().lower()
@@ -288,7 +289,7 @@ def register_regression_case(
     postmortem = str(case.get(_K_POSTMORTEM, "")).strip().replace("\\", "/")
     affected = [str(f).strip().replace("\\", "/") for f in (case.get(_K_AFFECTED) or []) if str(f).strip()]
     assertions = _normalize_assertions(repo_root, case.get(_K_ASSERTIONS) or (), postmortem, affected)
-    entry: Dict[str, Any] = {
+    entry: dict[str, Any] = {
         "id": case_id,
         _K_KIND: kind,
         _K_SOURCE: source,
@@ -315,10 +316,10 @@ def register_regression_case(
 def register_from_postmortem(
     repo_root: Path,
     pm_path: Path,
-    bank_path: Optional[Path] = None,
+    bank_path: Path | None = None,
     kind: str = _KIND_INCIDENT,
     extra_assertions: Sequence[Mapping[str, Any]] = (),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Extrae metadatos de un postmortem 5W y lo registra como caso de regresión."""
     root = Path(repo_root).resolve()
     resolved_pm = pm_path.resolve() if pm_path.is_absolute() else (root / pm_path).resolve()
@@ -356,10 +357,10 @@ def register_from_postmortem(
 def register_from_git_revert(
     repo_root: Path,
     rev: str = "HEAD",
-    bank_path: Optional[Path] = None,
+    bank_path: Path | None = None,
     postmortem: str = "",
     extra_assertions: Sequence[Mapping[str, Any]] = (),
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Registra un commit (o revert) de git como caso de regresión en el banco $0."""
     root = Path(repo_root).resolve()
     meta_proc = subprocess.run(
@@ -392,7 +393,7 @@ def register_from_git_revert(
     )
 
 
-def _eval_assertion(repo_root: Path, item: Mapping[str, Any]) -> Tuple[bool, str]:
+def _eval_assertion(repo_root: Path, item: Mapping[str, Any]) -> tuple[bool, str]:
     atype = str(item.get("type", "")).strip()
     raw_rel = str(item.get(_K_PATH, "")).strip()
     if atype not in VALID_ASSERTION_TYPES:
@@ -413,7 +414,7 @@ def _eval_assertion(repo_root: Path, item: Mapping[str, Any]) -> Tuple[bool, str
     return (True, "") if pattern not in text else (False, f"regresión detectada en {raw_rel}: reapareció '{pattern}'")
 
 
-def evaluate_regression_bank(repo_root: Path, bank_path: Optional[Path] = None) -> Dict[str, Any]:
+def evaluate_regression_bank(repo_root: Path, bank_path: Path | None = None) -> dict[str, Any]:
     """Evalúa todos los casos registrados en .governance/eval-bank.json a coste 0 $."""
     target = _resolve_bank_path(repo_root, bank_path)
     if not target.is_file():
@@ -424,7 +425,7 @@ def evaluate_regression_bank(repo_root: Path, bank_path: Optional[Path] = None) 
         err_case = {"id": "eval-bank", _K_STATUS: _CHECK_FAIL, "failures": [str(exc)]}
         return {"total": 1, "passed": 0, "failed": 1, _K_CASES: [err_case], "ok": False}
 
-    results: List[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for case in bank[_K_CASES]:
         cid = str(case.get("id", "?"))
         assertions = case.get(_K_ASSERTIONS) or []
@@ -473,7 +474,7 @@ def check_proxy_fidelity(
     proxy_scores: Sequence[float],
     eval_scores: Sequence[float],
     min_tau: float = 0.5,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Evalúa fidelidad del proxy estilo DuoDiscover exigiendo Kendall tau >= min_tau."""
     tau = kendall_tau(proxy_scores, eval_scores)
     drift = tau < min_tau
@@ -486,7 +487,7 @@ def check_proxy_fidelity(
     }
 
 
-def run_agy_sdk_eval(repo_root: Path, sdk: Any = None) -> Dict[str, Any]:
+def run_agy_sdk_eval(repo_root: Path, sdk: Any = None) -> dict[str, Any]:
     """Ejecuta evaluación opcional ``.eval()`` del SDK; sin SDK devuelve ``SKIP`` limpio (ok=True)."""
     try:
         import agy_sdk_adapter as adapter  # noqa: PLC0415 - carga perezosa
@@ -509,12 +510,12 @@ def run_agy_sdk_eval(repo_root: Path, sdk: Any = None) -> Dict[str, Any]:
 
 def run_eval(
     repo_root: Path,
-    bank_path: Optional[Path] = None,
+    bank_path: Path | None = None,
     with_agy_sdk: bool = False,
     sdk: Any = None,
     held_out_ratio: float = eval_split.DEFAULT_HELD_OUT_RATIO,
-    baseline: Optional[Mapping[str, Any]] = None,
-) -> Dict[str, Any]:
+    baseline: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     root = Path(repo_root).resolve()
     tokens = _measure_instruction_tokens(root)
     prompt_eval = _eval_prompt_audit_fixture(root)
@@ -536,7 +537,7 @@ def run_eval(
         and regression["ok"]
         and (sdk_eval is None or bool(sdk_eval["ok"]))
     )
-    report: Dict[str, Any] = {
+    report: dict[str, Any] = {
         "ok": all_ok,
         "tokens": tokens,
         "prompt_audit": prompt_eval,
@@ -551,8 +552,8 @@ def run_eval(
     return report
 
 
-def _parse_pattern_specs(specs: Sequence[str], kind: str) -> List[Dict[str, str]]:
-    out: List[Dict[str, str]] = []
+def _parse_pattern_specs(specs: Sequence[str], kind: str) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
     for spec in specs:
         if "::" not in spec:
             raise ValueError(f"Usa el formato 'ruta::patrón' en '{spec}'.")
@@ -594,7 +595,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _handle_register(args: argparse.Namespace, root: Path) -> Optional[Dict[str, Any]]:
+def _handle_register(args: argparse.Namespace, root: Path) -> dict[str, Any] | None:
     assertions = (
         [{"type": _ASSERT_FILE_EXISTS, _K_PATH: f} for f in args.file]
         + _parse_pattern_specs(args.pattern_present, _ASSERT_PATTERN_PRESENT)
@@ -636,7 +637,7 @@ def _render_case_list(bank: Mapping[str, Any], as_json: bool) -> None:
         print(f"- {case['id']} [{case.get(_K_KIND, _KIND_INCIDENT)}] ({case.get(_K_SOURCE, '')}): {case.get(_K_SUMMARY, '')}")
 
 
-def _render_regressions(reg: Mapping[str, Any], as_json: bool, splits: Optional[Mapping[str, Any]] = None) -> None:
+def _render_regressions(reg: Mapping[str, Any], as_json: bool, splits: Mapping[str, Any] | None = None) -> None:
     if as_json:
         payload = dict(reg) if splits is None else {**reg, _K_SPLITS: splits, _K_OVERFIT: splits[_K_OVERFIT]}
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -690,7 +691,7 @@ def _render_eval_report(report: Mapping[str, Any], as_json: bool) -> None:
         print(f"- [{se[_K_STATUS]}] {_K_AGY_SDK_EVAL}: {detail}")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     root = Path(args.repo).resolve()
     try:

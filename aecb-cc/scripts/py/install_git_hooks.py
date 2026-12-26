@@ -16,10 +16,10 @@ import shutil
 import stat
 import subprocess
 import sys
-from typing import Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 ENCODING = "utf-8"
-HOOK_NAMES: Tuple[str, ...] = ("pre-commit", "commit-msg", "pre-push")
+HOOK_NAMES: tuple[str, ...] = ("pre-commit", "commit-msg", "pre-push")
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
@@ -42,7 +42,7 @@ def resolve_hooks_dir(repo_root: Path) -> Path:
     return candidate if candidate.is_absolute() else (repo_root / candidate)
 
 
-def stamp_python_shebang(source_text: str, python_executable: Optional[str] = None) -> str:
+def stamp_python_shebang(source_text: str, python_executable: str | None = None) -> str:
     """Reemplaza la línea shebang inicial por ``#!<python_executable>`` (ruta POSIX)."""
     exe = Path(python_executable or sys.executable).as_posix()
     lines = source_text.replace("\r\n", "\n").split("\n")
@@ -72,7 +72,7 @@ def uninstall_hooks(hooks_dir: Path) -> int:
     return 0
 
 
-def install_hooks(repo_root: Path, force: bool = False, python_executable: Optional[str] = None) -> int:
+def install_hooks(repo_root: Path, force: bool = False, python_executable: str | None = None) -> int:
     """Instala los hooks Python en la carpeta efectiva de Git de ``repo_root``."""
     hooks_dir = resolve_hooks_dir(repo_root)
     source_dir = repo_root / "scripts" / "py" / "hooks"
@@ -102,7 +102,7 @@ def install_hooks(repo_root: Path, force: bool = False, python_executable: Optio
     return 0
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Instala o desinstala los Git hooks Python de aecb.")
     parser.add_argument("--uninstall", "-u", action="store_true", help="Elimina los hooks instalados por aecb.")
     parser.add_argument("--force", "-f", action="store_true", help="Sobrescribe hooks existentes sin crear .bak.")
@@ -110,7 +110,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     repo_root = args.repo.resolve()
     hooks_dir = resolve_hooks_dir(repo_root)

@@ -7,7 +7,6 @@ Cumple con SonarQube Quality Gate A (S3776 <= 15, S1192 sin duplicados).
 
 import os
 import shutil
-from typing import Tuple, List
 
 DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
@@ -120,7 +119,7 @@ def purge_agents(root_dir: str) -> int:
     return count
 
 
-def _parse_frontmatter_lines(lines: List[str], skill_name: str) -> Tuple[List[str], str]:
+def _parse_frontmatter_lines(lines: list[str], skill_name: str) -> tuple[list[str], str]:
     """Extrae y normaliza líneas del frontmatter para reducir complejidad."""
     new_lines = []
     desc = ""
@@ -175,7 +174,7 @@ def optimize_skills(root_dir: str) -> int:
     return count
 
 
-def run_sweep() -> Tuple[int, int]:
+def run_sweep() -> tuple[int, int]:
     """Ejecuta el barrido y retorna total de skills y agentes resultantes."""
     purge_skills(".")
     purge_agents(".")

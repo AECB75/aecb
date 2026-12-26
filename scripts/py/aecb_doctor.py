@@ -29,7 +29,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -38,19 +38,19 @@ if str(_HERE) not in sys.path:
 import harness_registry  # noqa: E402
 
 HARNESS_ALL = "all"
-DEFAULT_HARNESSES: Tuple[str, ...] = ("agy", "claude")
+DEFAULT_HARNESSES: tuple[str, ...] = ("agy", "claude")
 CLAUDE_MARKERS = ("CLAUDE_PLUGIN_ROOT", "CLAUDECODE")
 EXIT_INTERNAL = 2
 
 
-def _repo_root() -> Optional[Path]:
+def _repo_root() -> Path | None:
     for directory in (_HERE, *_HERE.parents):
         if (directory / harness_registry.REGISTRY_FILE).is_file():
             return directory
     return None
 
 
-def known_harnesses(repo_root: Optional[Path]) -> Tuple[str, ...]:
+def known_harnesses(repo_root: Path | None) -> tuple[str, ...]:
     if repo_root is None:
         return DEFAULT_HARNESSES
     try:
@@ -59,10 +59,10 @@ def known_harnesses(repo_root: Optional[Path]) -> Tuple[str, ...]:
         return DEFAULT_HARNESSES
 
 
-def doctor_path(harness_id: str, repo_root: Optional[Path]) -> Optional[Path]:
+def doctor_path(harness_id: str, repo_root: Path | None) -> Path | None:
     """doctor_<id>.py junto a este script (plugin instalado) o en su carpeta del repo."""
     name = f"doctor_{harness_id}.py"
-    candidates: List[Path] = [_HERE / name]
+    candidates: list[Path] = [_HERE / name]
     if repo_root is not None:
         candidates.append(repo_root / "scripts" / "py" / name)
         try:
@@ -74,7 +74,7 @@ def doctor_path(harness_id: str, repo_root: Optional[Path]) -> Optional[Path]:
     return next((path for path in candidates if path.is_file()), None)
 
 
-def current_harness(environ: Optional[Dict[str, str]] = None) -> str:
+def current_harness(environ: dict[str, str] | None = None) -> str:
     environ = dict(os.environ) if environ is None else environ
     if any(environ.get(marker) for marker in CLAUDE_MARKERS):
         return "claude"
@@ -83,10 +83,10 @@ def current_harness(environ: Optional[Dict[str, str]] = None) -> str:
     return "agy"
 
 
-def split_args(argv: Sequence[str]) -> Tuple[Optional[str], List[str]]:
+def split_args(argv: Sequence[str]) -> tuple[str | None, list[str]]:
     """Separa --harness <id> (o --harness=<id>) del resto de argumentos."""
-    rest: List[str] = []
-    harness: Optional[str] = None
+    rest: list[str] = []
+    harness: str | None = None
     items = list(argv)
     index = 0
     while index < len(items):
@@ -103,15 +103,15 @@ def split_args(argv: Sequence[str]) -> Tuple[Optional[str], List[str]]:
     return harness, rest
 
 
-def _run(path: Path, args: Sequence[str], capture: bool) -> Tuple[int, str]:
+def _run(path: Path, args: Sequence[str], capture: bool) -> tuple[int, str]:
     proc = subprocess.run([sys.executable, str(path), *args], capture_output=capture, text=True, check=False)
     return proc.returncode, (proc.stdout if capture else "")
 
 
-def run_all(targets: Sequence[str], repo_root: Optional[Path], args: Sequence[str]) -> int:
+def run_all(targets: Sequence[str], repo_root: Path | None, args: Sequence[str]) -> int:
     as_json = "--json" in args
     worst = 0
-    combined: Dict[str, object] = {}
+    combined: dict[str, object] = {}
     for harness_id in targets:
         path = doctor_path(harness_id, repo_root)
         if path is None:
@@ -133,7 +133,7 @@ def run_all(targets: Sequence[str], repo_root: Optional[Path], args: Sequence[st
     return worst
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     harness, rest = split_args(sys.argv[1:] if argv is None else argv)
     repo_root = _repo_root()
     known = known_harnesses(repo_root)

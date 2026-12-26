@@ -24,7 +24,8 @@ import re
 import shlex
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -69,7 +70,7 @@ AGY_TERMINAL_STOP_REASONS = frozenset({"ERROR", "USER_CANCELED", "MAX_TOKEN_BUDG
 _SAFE_CONV_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
-def resolve_stop_block_cap(environ: Optional[Mapping[str, str]] = None) -> int:
+def resolve_stop_block_cap(environ: Mapping[str, str] | None = None) -> int:
     """Devuelve el máximo de bloqueos consecutivos en Stop (default 8 ante ausencia o valor inválido)."""
     env = os.environ if environ is None else environ
     raw = str(env.get(ENV_STOP_BLOCK_CAP, "")).strip()
@@ -87,10 +88,10 @@ class GateResult:
     decision: str
     strict: bool
     reason: str
-    pending_ids: Tuple[str, ...]
-    progress_path: Optional[Path]
+    pending_ids: tuple[str, ...]
+    progress_path: Path | None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["pending_ids"] = list(self.pending_ids)
         data["progress_path"] = str(self.progress_path) if self.progress_path else None
@@ -108,7 +109,7 @@ def _git_output(root: Path, *args: str) -> str:
         return ""
 
 
-def _backlog_state_path(root: Path) -> Optional[Path]:
+def _backlog_state_path(root: Path) -> Path | None:
     common = _git_output(root, "rev-parse", "--git-common-dir")
     if common:
         base = Path(common) if Path(common).is_absolute() else (root / common)
@@ -136,8 +137,8 @@ def _has_active_backlog_epic(root: Path) -> bool:
     )
 
 
-def has_active_epic(root: Path, loaded: Optional[fl.FeatureList] = None,
-                    environ: Optional[Mapping[str, str]] = None) -> bool:
+def has_active_epic(root: Path, loaded: fl.FeatureList | None = None,
+                    environ: Mapping[str, str] | None = None) -> bool:
     env = dict(environ) if environ is not None else dict(os.environ)
     raw_env = env.get(ENV_EPIC_ACTIVE, "").strip().lower()
     if raw_env in TRUE_VALUES:
@@ -155,12 +156,12 @@ def has_active_epic(root: Path, loaded: Optional[fl.FeatureList] = None,
     return _has_active_backlog_epic(root)
 
 
-def is_strict(root: Path, loaded: Optional[fl.FeatureList] = None,
-              environ: Optional[Mapping[str, str]] = None) -> bool:
+def is_strict(root: Path, loaded: fl.FeatureList | None = None,
+              environ: Mapping[str, str] | None = None) -> bool:
     return workflow_mode.is_auto(root, environ) or has_active_epic(root, loaded, environ)
 
 
-def _run_stop_check(root: Path, environ: Optional[Mapping[str, str]]) -> str:
+def _run_stop_check(root: Path, environ: Mapping[str, str] | None) -> str:
     try:
         raw = aecb_config.load(root, environ).get(CONFIG_STOP_CHECK)
     except (aecb_config.ConfigError, OSError, ValueError):
@@ -189,12 +190,12 @@ def _run_stop_check(root: Path, environ: Optional[Mapping[str, str]]) -> str:
         return f"stop_check_cmd falló: {exc}"
 
 
-def _build_progress_lines(root: Path, loaded: Optional[fl.FeatureList],
-                          check_error: str, extra_note: str) -> List[str]:
+def _build_progress_lines(root: Path, loaded: fl.FeatureList | None,
+                          check_error: str, extra_note: str) -> list[str]:
     branch = _git_output(root, "rev-parse", "--abbrev-ref", "HEAD") or "(sin rama git)"
     commit = _git_output(root, "log", "-1", "--oneline") or "(sin commits)"
     status_lines = _git_output(root, "status", "--short").splitlines()[:15]
-    lines: List[str] = [
+    lines: list[str] = [
         "# Handoff de Sesión (`progress.md`)",
         "",
         f"- **Actualizado (UTC)**: `{fl.utc_iso()}`",
@@ -219,7 +220,7 @@ def _build_progress_lines(root: Path, loaded: Optional[fl.FeatureList],
     return lines
 
 
-def write_progress(root: Path, loaded: Optional[fl.FeatureList],
+def write_progress(root: Path, loaded: fl.FeatureList | None,
                    check_error: str = "", extra_note: str = "") -> Path:
     repo_root = root.resolve()
     target = repo_root / PROGRESS_REL
@@ -238,9 +239,9 @@ def _one_line(text: str) -> str:
 
 
 def evaluate(root: Path, write_handoff: bool = True,
-             environ: Optional[Mapping[str, str]] = None, extra_note: str = "") -> GateResult:
+             environ: Mapping[str, str] | None = None, extra_note: str = "") -> GateResult:
     repo_root = root.resolve()
-    loaded: Optional[fl.FeatureList] = None
+    loaded: fl.FeatureList | None = None
     fl_error = ""
     try:
         fl_path = fl.resolve_path(repo_root, environ=environ)
@@ -275,7 +276,7 @@ def evaluate(root: Path, write_handoff: bool = True,
     )
 
 
-def _read_hook_stdin() -> Dict[str, Any]:
+def _read_hook_stdin() -> dict[str, Any]:
     try:
         raw = sys.stdin.read() if sys.stdin is not None and not sys.stdin.isatty() else ""
         data = json.loads(raw) if raw.strip() else {}
@@ -284,7 +285,7 @@ def _read_hook_stdin() -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Compuerta Stop anti-victoria prematura y handoff.")
     parser.add_argument("action", nargs="?", choices=("check", "handoff"), default="check")
     parser.add_argument("--repo", type=Path, default=None, help="Raíz del repositorio.")
@@ -414,7 +415,7 @@ def evaluate_team_event(
     root: Path,
     event: str,
     payload: Mapping[str, Any],
-    environ: Optional[Mapping[str, str]] = None,
+    environ: Mapping[str, str] | None = None,
 ) -> GateResult:
     """Evalúa TeammateIdle o TaskCompleted para Agent Teams sin modificar progress.md."""
     env = os.environ if environ is None else environ
@@ -465,7 +466,7 @@ def _run_hook(args: argparse.Namespace) -> int:
     return _run_hook_agy(repo, res, payload)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     if args.hook:
         return _run_hook(args)

@@ -5,7 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from types import SimpleNamespace
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Sequence
 
 
 class BuiltinTools(Enum):
@@ -15,7 +16,7 @@ class BuiltinTools(Enum):
     LIST_DIR = "list_dir"
 
     @classmethod
-    def default(cls) -> List["BuiltinTools"]:
+    def default(cls) -> list["BuiltinTools"]:
         return [cls.RUN_COMMAND, cls.VIEW_FILE, cls.WRITE_FILE, cls.LIST_DIR]
 
 
@@ -42,9 +43,9 @@ class ToolExecutionError(RuntimeError):
 @dataclass(frozen=True)
 class PolicyRule:
     kind: str
-    target: Optional[str] = None
-    workspaces: Tuple[str, ...] = field(default_factory=tuple)
-    when: Optional[Callable[[Dict[str, Any]], bool]] = None
+    target: str | None = None
+    workspaces: tuple[str, ...] = field(default_factory=tuple)
+    when: Callable[[dict[str, Any]], bool] | None = None
     reason: str = ""
 
 
@@ -57,7 +58,7 @@ class FakePolicyNamespace:
     def deny(
         target: str,
         *,
-        when: Optional[Callable[[Dict[str, Any]], bool]] = None,
+        when: Callable[[dict[str, Any]], bool] | None = None,
         reason: str = "",
     ) -> PolicyRule:
         return PolicyRule(kind="deny", target=target, when=when, reason=reason)
@@ -76,12 +77,12 @@ class RunCommandConfig:
 
 @dataclass(frozen=True)
 class CapabilitiesConfig:
-    run_command_config: Optional[RunCommandConfig] = None
+    run_command_config: RunCommandConfig | None = None
 
 
 @dataclass
 class SubagentCapabilities:
-    enabled_tools: Optional[List[BuiltinTools]] = None
+    enabled_tools: list[BuiltinTools] | None = None
 
     def __post_init__(self) -> None:
         if self.enabled_tools is None:
@@ -94,7 +95,7 @@ class SubagentConfig:
     name: str
     description: str = ""
     system_instructions: str = ""
-    capabilities: Optional[SubagentCapabilities] = None
+    capabilities: SubagentCapabilities | None = None
 
 
 @dataclass(frozen=True)
@@ -112,9 +113,9 @@ class QuestionResponse:
 class HookResult:
     allow: bool = True
     reason: str = ""
-    modified_args: Optional[Dict[str, Any]] = None
-    overwrite_result: Optional[str] = None
-    decision: Optional[StopDecision] = None
+    modified_args: dict[str, Any] | None = None
+    overwrite_result: str | None = None
+    decision: StopDecision | None = None
     message: str = ""
 
 
@@ -133,21 +134,21 @@ class DeprecatedStep:
 
 @dataclass
 class FakeConversation:
-    last_turn_usage: Optional[FakeUsage] = None
-    total_usage: Optional[FakeUsage] = None
-    trajectory_usages: Optional[List[FakeUsage]] = None
-    steps: List[DeprecatedStep] = field(default_factory=list)
+    last_turn_usage: FakeUsage | None = None
+    total_usage: FakeUsage | None = None
+    trajectory_usages: list[FakeUsage] | None = None
+    steps: list[DeprecatedStep] = field(default_factory=list)
 
 
 @dataclass
 class FakeResponse:
     text: str = ""
-    usage_metadata: Optional[FakeUsage] = None
+    usage_metadata: FakeUsage | None = None
 
 
 class _BaseAgentConfig:
     def __init__(self, **kwargs: Any) -> None:
-        self.fields: Dict[str, Any] = dict(kwargs)
+        self.fields: dict[str, Any] = dict(kwargs)
         for key, value in kwargs.items():
             setattr(self, key, value)
 
@@ -172,7 +173,7 @@ class FakeAgent:
 
 class FakeHooksNamespace:
     def __init__(self) -> None:
-        self.registered: Dict[str, Callable[..., Any]] = {}
+        self.registered: dict[str, Callable[..., Any]] = {}
 
     def _register(self, name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -181,34 +182,34 @@ class FakeHooksNamespace:
 
         return decorator
 
-    def on_session_start(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def on_session_start(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("on_session_start")
 
-    def on_session_end(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def on_session_end(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("on_session_end")
 
-    def pre_turn(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def pre_turn(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("pre_turn")
 
-    def post_turn(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def post_turn(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("post_turn")
 
-    def pre_tool_call_decide(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def pre_tool_call_decide(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("pre_tool_call_decide")
 
-    def post_tool_call(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def post_tool_call(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("post_tool_call")
 
-    def on_tool_error(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def on_tool_error(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("on_tool_error")
 
-    def on_interaction(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def on_interaction(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("on_interaction")
 
-    def on_compaction(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def on_compaction(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("on_compaction")
 
-    def stop(self, fn: Optional[Callable[..., Any]] = None) -> Any:
+    def stop(self, fn: Callable[..., Any] | None = None) -> Any:
         return fn if fn is not None else self._register("stop")
 
 

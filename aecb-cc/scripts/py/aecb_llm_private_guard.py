@@ -29,7 +29,8 @@ from pathlib import Path
 import re
 import shlex
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -61,11 +62,11 @@ _WILDCARD = re.compile(r"[*?\[]")
 @dataclass
 class Targets:
     """Lo que la herramienta va a leer: ficheros concretos y carpetas en las que busca contenido."""
-    files: List[str] = field(default_factory=list)
-    search_dirs: List[str] = field(default_factory=list)
+    files: list[str] = field(default_factory=list)
+    search_dirs: list[str] = field(default_factory=list)
 
 
-def _shell_words(command: str) -> List[str]:
+def _shell_words(command: str) -> list[str]:
     try:
         words = shlex.split(command, posix=False)
     except ValueError:
@@ -92,7 +93,7 @@ def shell_targets(command: str) -> Targets:
     return targets
 
 
-def targets_of(payload: Dict[str, Any], fmt: str) -> Targets:
+def targets_of(payload: dict[str, Any], fmt: str) -> Targets:
     if fmt == FMT_AGY:
         args = (payload.get("toolCall") or {}).get("args") or {}
         if args.get("CommandLine"):
@@ -112,14 +113,14 @@ def targets_of(payload: Dict[str, Any], fmt: str) -> Targets:
     return Targets()
 
 
-def target_of(payload: Dict[str, Any], fmt: str) -> Optional[str]:
+def target_of(payload: dict[str, Any], fmt: str) -> str | None:
     """Compatibilidad: el primer fichero que se va a leer, o None."""
     found = targets_of(payload, fmt)
     return found.files[0] if found.files else None
 
 
 def _static_prefix(pattern: str) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     for part in pattern.replace("\\", "/").split("/"):
         if _WILDCARD.search(part):
             break
@@ -155,12 +156,12 @@ def search_reaches_private(raw: str, globs: Sequence[str], cwd: Path) -> bool:
     return False
 
 
-def reason_for(target: str, cwd: Path, environ: Optional[Dict[str, str]] = None) -> Tuple[Optional[str], str]:
+def reason_for(target: str, cwd: Path, environ: dict[str, str] | None = None) -> tuple[str | None, str]:
     """Compatibilidad: motivo para un único fichero."""
     return reason_for_targets(Targets(files=[target]), cwd, environ)
 
 
-def advice(cfg: Any, environ: Optional[Mapping[str, str]] = None) -> str:
+def advice(cfg: Any, environ: Mapping[str, str] | None = None) -> str:
     """Qué hacer con el fichero según haya ``llm`` y adónde apunte ``llm.url``."""
     if locate.find(environ) is None:
         return "no lo pegues en el contexto; con el addon llm y un modelo local podrías delegarlo con llm_run"
@@ -172,8 +173,8 @@ def advice(cfg: Any, environ: Optional[Mapping[str, str]] = None) -> str:
     return f"usa llm_run(task, paths=[...]) del servidor llm para que el contenido {where}"
 
 
-def reason_for_targets(targets: Targets, cwd: Path, environ: Optional[Dict[str, str]] = None
-                       ) -> Tuple[Optional[str], str]:
+def reason_for_targets(targets: Targets, cwd: Path, environ: dict[str, str] | None = None
+                       ) -> tuple[str | None, str]:
     cfg = aecb_config.load(cwd, environ)
     globs = private.merged_globs(cfg)
     if not globs:
@@ -188,7 +189,7 @@ def reason_for_targets(targets: Targets, cwd: Path, environ: Optional[Dict[str, 
     return message, private.strictest_policy(cfg)
 
 
-def response(reason: Optional[str], fmt: str, policy: str = "ask") -> Dict[str, Any]:
+def response(reason: str | None, fmt: str, policy: str = "ask") -> dict[str, Any]:
     is_block = policy == "block"
     if fmt == FMT_AGY:
         if not reason:
@@ -207,7 +208,7 @@ def response(reason: Optional[str], fmt: str, policy: str = "ask") -> Dict[str, 
     }}
 
 
-def handle(payload: Dict[str, Any], fmt: str) -> Dict[str, Any]:
+def handle(payload: dict[str, Any], fmt: str) -> dict[str, Any]:
     targets = targets_of(payload, fmt)
     if not targets.files and not targets.search_dirs:
         return response(None, fmt)
@@ -216,7 +217,7 @@ def handle(payload: Dict[str, Any], fmt: str) -> Dict[str, Any]:
     return response(reason, fmt, policy)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Guarda de ficheros privados (PreToolUse).")
     parser.add_argument("--format", choices=(FMT_CLAUDE, FMT_AGY), default=FMT_CLAUDE)
     args = parser.parse_args(argv)

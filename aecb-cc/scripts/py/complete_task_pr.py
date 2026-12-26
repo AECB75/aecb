@@ -38,7 +38,7 @@ import re
 import shlex
 import subprocess
 import sys
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Callable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -67,7 +67,7 @@ _REVIEW_MD_FILE = "REVIEW.md"
 _SECTION_ROLLBACK = "## 6. Rollback"
 _MULTI_FILE_THRESHOLD = 4
 
-_HIGH_RISK_RULES: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+_HIGH_RISK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("hooks/", re.compile(r"(?:^|/)(?:hooks/.*|hooks\.json|hook_[^/]+\.py|\.git/hooks/.*)$")),
     (
         "seguridad",
@@ -112,7 +112,7 @@ _MEDIUM_CONFIG_RE = re.compile(
     r"package-lock\.json|go\.mod|pom\.xml|requirements[^/]*\.txt|\.governance/[^/]+\.json|\.claude/rules/[^/]+\.md)$"
 )
 _CORE_SCRIPT_RE = re.compile(r"(?:^|/)scripts/(?:py|ps1|sh)/[^/]+$")
-_RISK_RECOMMENDATIONS: Dict[str, str] = {
+_RISK_RECOMMENDATIONS: dict[str, str] = {
     RISK_HIGH: (
         "Revisión humana obligatoria enfocada en invariantes de seguridad, autorización, migraciones/hooks, "
         "tests de regresión y plan de rollback (< 2 min)."
@@ -125,10 +125,10 @@ _RISK_RECOMMENDATIONS: Dict[str, str] = {
     ),
 }
 
-Runner = Callable[[Sequence[str], Path], Tuple[int, str]]
+Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 
 
-def default_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+def default_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str]:
     """Ejecuta un comando y devuelve (código, stdout); la salida de error va a la consola."""
     try:
         proc = subprocess.run(list(argv), cwd=str(cwd), stdout=subprocess.PIPE, text=True,  # noqa: S603
@@ -138,7 +138,7 @@ def default_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
     return proc.returncode, (proc.stdout or "").strip()
 
 
-def passthrough_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+def passthrough_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str]:
     """Como default_runner, pero con la salida en la consola (gates largos)."""
     try:
         return subprocess.call(list(argv), cwd=str(cwd)), ""  # noqa: S603
@@ -149,10 +149,10 @@ def passthrough_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
 @dataclass(frozen=True)
 class RiskAssessment:
     level: str
-    categories: Tuple[str, ...] = ()
-    matched_paths: Tuple[str, ...] = ()
+    categories: tuple[str, ...] = ()
+    matched_paths: tuple[str, ...] = ()
     recommendation: str = _RISK_RECOMMENDATIONS[RISK_LOW]
-    review_docs: Tuple[str, ...] = ()
+    review_docs: tuple[str, ...] = ()
 
 
 @dataclass
@@ -163,7 +163,7 @@ class Plan:
     body: str
     issue: int = 0
     completed_todos: bool = False
-    changes: List[str] = field(default_factory=list)
+    changes: list[str] = field(default_factory=list)
     risk: RiskAssessment = field(default_factory=lambda: RiskAssessment(level=RISK_LOW))
 
 
@@ -217,7 +217,7 @@ def with_closes(body: str, issue: int) -> str:
     return f"{body.rstrip()}\n\n## 2. Issues\n\n- Closes #{issue}\n"
 
 
-def _todo_path(root: Path) -> Optional[Path]:
+def _todo_path(root: Path) -> Path | None:
     try:
         from docs_map import resolve_doc_path  # noqa: PLC0415
 
@@ -242,7 +242,7 @@ def _parse_status_path(line: str) -> str:
     return _normalize_rel(raw)
 
 
-def collect_changed_paths(root: Path, run: Runner, target: str = "main") -> List[str]:
+def collect_changed_paths(root: Path, run: Runner, target: str = "main") -> list[str]:
     """Recopila rutas únicas tocadas en la rama (diff frente a target + cambios locales)."""
     code, diff_out = run(["git", "diff", "--name-only", f"{target}...HEAD"], root)
     if code != 0 and not target.startswith("origin/"):
@@ -253,7 +253,7 @@ def collect_changed_paths(root: Path, run: Runner, target: str = "main") -> List
     return sorted({p for p in paths if p})
 
 
-def find_applicable_review_docs(root: Path, paths: Sequence[str]) -> List[str]:
+def find_applicable_review_docs(root: Path, paths: Sequence[str]) -> list[str]:
     """Localiza contratos REVIEW.md desde cada directorio tocado hasta la raíz."""
     found: set[str] = set()
     root_resolved = root.resolve()
@@ -275,7 +275,7 @@ def find_applicable_review_docs(root: Path, paths: Sequence[str]) -> List[str]:
     return sorted(found)
 
 
-def _classify_single_path(norm: str) -> Tuple[str, Tuple[str, ...]]:
+def _classify_single_path(norm: str) -> tuple[str, tuple[str, ...]]:
     low = norm.lower()
     leaf = low.rsplit("/", 1)[-1]
     if leaf == "review.md":
@@ -294,9 +294,9 @@ def _classify_single_path(norm: str) -> Tuple[str, Tuple[str, ...]]:
 
 def classify_pr_risk(paths: Sequence[str], review_docs: Sequence[str] = ()) -> RiskAssessment:
     """Clasifica determinísticamente el riesgo de una PR (bajo|medio|alto) según rutas tocadas."""
-    high_cats: List[str] = []
-    med_cats: List[str] = []
-    high_paths: List[str] = []
+    high_cats: list[str] = []
+    med_cats: list[str] = []
+    high_paths: list[str] = []
     code_count = 0
 
     for raw in paths:
@@ -376,7 +376,7 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
                 risk=risk)
 
 
-def review_lines(plan: Plan) -> List[str]:
+def review_lines(plan: Plan) -> list[str]:
     cats = ", ".join(plan.risk.categories) if plan.risk.categories else "estándar"
     lines = [
         "=======================================================",
@@ -395,7 +395,7 @@ def review_lines(plan: Plan) -> List[str]:
     return lines
 
 
-def declared_checks(root: Path) -> List[List[str]]:
+def declared_checks(root: Path) -> list[list[str]]:
     """``checks`` de docs-map.json: comandos de pre-merge propios del repo (RF-15)."""
     try:
         data = json.loads((root / DOCS_MAP_REL).read_text(encoding=ENCODING))
@@ -427,7 +427,7 @@ def prepare_tree(plan: Plan, root: Path, run: Runner) -> None:
             raise PhaseError("git commit falló (revisa los hooks de pre-commit).")
 
 
-def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> List[str]:
+def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> list[str]:
     if plan.issue <= 0:
         return []
     code, raw = run(["gh", "issue", "view", str(plan.issue), "--json", "labels,milestone,projectItems"], root)
@@ -435,7 +435,7 @@ def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> List[str]:
         meta = json.loads(raw) if code == 0 else {}
     except ValueError:
         meta = {}
-    args: List[str] = []
+    args: list[str] = []
     for label in meta.get("labels") or []:
         args += ["--label", str(label.get("name"))]
     if (meta.get("milestone") or {}).get("title"):
@@ -448,7 +448,7 @@ def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> List[str]:
 def _sync_gh_projects(plan: Plan, number: str, status_key: str, root: Path, run: Runner) -> None:
     """Actualiza el estado de la issue/PR en GitHub Projects v2 (fail-open)."""
     try:
-        urls: List[str] = []
+        urls: list[str] = []
         if number:
             code, pr_url = run(["gh", "pr", "view", number, "--json", "url", "--jq", ".url"], root)
             if code == 0 and pr_url.startswith("http"):
@@ -511,7 +511,7 @@ def _run_steward_after_publish(
     plan: Plan,
     number: str,
     root: Path,
-    runners: Tuple[Runner, Runner, Callable[[str], str]],
+    runners: tuple[Runner, Runner, Callable[[str], str]],
 ) -> int:
     import pr_steward  # noqa: PLC0415
     import pr_steward_ops  # noqa: PLC0415
@@ -519,7 +519,7 @@ def _run_steward_after_publish(
     run, gate_run, ask = runners
     auto = workflow_mode.is_auto(root)
     auto_merge = bool(args.merge or (auto and not args.skip_gate))
-    overrides: Dict[str, object] = {"auto_merge": auto_merge, "base_branch": plan.target}
+    overrides: dict[str, object] = {"auto_merge": auto_merge, "base_branch": plan.target}
     if getattr(args, "steward_max_iters", 0) > 0:
         overrides["max_iters"] = args.steward_max_iters
     if getattr(args, "steward_spend_cap", -1.0) >= 0.0:
@@ -536,7 +536,7 @@ def _run_steward_after_publish(
     return 0
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fase 4: revisión, gate, commit, push y PR (merge según el modo).")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--title", default="")
@@ -585,7 +585,7 @@ def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: 
     return 0
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     try:

@@ -15,14 +15,15 @@ Solo stdlib. Se espeja en aecb-cc/scripts/py/ mediante sync_harness.py.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 import os
 from pathlib import Path
 import re
 import shlex
 import sys
-from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -56,7 +57,7 @@ _FORBIDDEN_CHARS = ("\x00", "\r", "\n")
 
 
 def _utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
 def _normalize_rel(raw_path: str) -> str:
@@ -88,7 +89,7 @@ def is_tracked_config_change(payload: Mapping[str, Any]) -> bool:
     return bool(_SETTINGS_RE.search(norm) or _SKILLS_RE.search(norm))
 
 
-def _sanitize_field(value: Any, max_len: int = MAX_FIELD_LEN) -> Tuple[str, int]:
+def _sanitize_field(value: Any, max_len: int = MAX_FIELD_LEN) -> tuple[str, int]:
     text = str(value or "").strip()
     if not text:
         return "", 0
@@ -98,7 +99,7 @@ def _sanitize_field(value: Any, max_len: int = MAX_FIELD_LEN) -> Tuple[str, int]
     return redacted, count
 
 
-def build_config_record(payload: Mapping[str, Any]) -> Dict[str, Any]:
+def build_config_record(payload: Mapping[str, Any]) -> dict[str, Any]:
     """Construye un registro JSONL acotado y redactado para ConfigChange."""
     total_redactions = 0
     source, n_src = _sanitize_field(payload.get("source") or "")
@@ -107,7 +108,7 @@ def build_config_record(payload: Mapping[str, Any]) -> Dict[str, Any]:
     summary, n_sum = _sanitize_field(summary_raw)
     total_redactions = n_src + n_path + n_sum
 
-    record: Dict[str, Any] = {
+    record: dict[str, Any] = {
         "ts": _utc_iso(),
         "event": LABEL_CONFIG_CHANGE,
         "source": source,
@@ -119,7 +120,7 @@ def build_config_record(payload: Mapping[str, Any]) -> Dict[str, Any]:
     return record
 
 
-def record_config_change(repo_root: Path, payload: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+def record_config_change(repo_root: Path, payload: Mapping[str, Any]) -> dict[str, Any] | None:
     """Persiste el evento ConfigChange en .agents/config-changes.jsonl si es relevante."""
     if not is_tracked_config_change(payload):
         return None
@@ -133,7 +134,7 @@ def record_config_change(repo_root: Path, payload: Mapping[str, Any]) -> Optiona
     return record
 
 
-def format_env_export(key: str, value: str) -> Optional[str]:
+def format_env_export(key: str, value: str) -> str | None:
     """Devuelve 'export KEY=...' escapado con shlex.quote, o None si es inseguro."""
     if not _SAFE_ENV_KEY_RE.match(key):
         return None
@@ -161,8 +162,8 @@ def write_claude_env(env_file: Path, vars_map: Mapping[str, str]) -> int:
 
 def handle_cwd_changed(
     payload: Mapping[str, Any],
-    env_file: Optional[Path] = None,
-    environ: Optional[Mapping[str, str]] = None,
+    env_file: Path | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> int:
     """Maneja CwdChanged exportando AECB_CWD de forma segura en CLAUDE_ENV_FILE."""
     env = os.environ if environ is None else environ
@@ -178,7 +179,7 @@ def handle_cwd_changed(
     return write_claude_env(Path(raw_env_file), {ENV_AECB_CWD: str(cwd_path.resolve())})
 
 
-def _read_stdin_json() -> Dict[str, Any]:
+def _read_stdin_json() -> dict[str, Any]:
     try:
         raw = sys.stdin.read() if sys.stdin is not None and not sys.stdin.isatty() else ""
         data = json.loads(raw) if raw.strip() else {}
@@ -187,7 +188,7 @@ def _read_stdin_json() -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Auditor de ConfigChange y helper seguro de CwdChanged.")
     parser.add_argument("--event", choices=EVENT_CHOICES, default=EVENT_CONFIG_CHANGE)
     parser.add_argument("--repo", type=Path, default=None, help="Raíz del repositorio.")
@@ -196,7 +197,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     payload = _read_stdin_json()
     try:

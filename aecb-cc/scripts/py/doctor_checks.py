@@ -13,7 +13,8 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Sequence
 
 _HERE = str(Path(__file__).resolve().parent)
 if _HERE not in sys.path:
@@ -21,14 +22,14 @@ if _HERE not in sys.path:
 
 import doctor_core as core  # noqa: E402
 
-_DEFAULT_ADDONS: Tuple[str, ...] = ("aecb-llm", "aecb-secdev")
+_DEFAULT_ADDONS: tuple[str, ...] = ("aecb-llm", "aecb-secdev")
 _DIR_PLUGINS = "plugins"
 _KEY_INSTALL_PATH = "installPath"
 
 
 def check_data_and_legacy(target: Path, legacy: Sequence[str], check_id: str = "DOC-12") -> core.CheckResult:
     """DOC-12 común: directorio de datos escribible y sin restos heredados."""
-    problems: List[str] = []
+    problems: list[str] = []
     fix = None
     if not core.writable_dir(target):
         problems.append(f"El directorio de datos {target} no es escribible.")
@@ -85,12 +86,12 @@ def check_security_md(project_dir: Path, check_id: str = "DOC-21") -> core.Check
     return core.result(check_id, status, message, *evidence)
 
 
-def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], harness_version: str = "",
-              check_id: str = "DOC-16", home: Optional[Path] = None) -> core.CheckResult:
+def check_llm(project_dir: Path | None, registered: Callable[[Path], str], harness_version: str = "",
+              check_id: str = "DOC-16", home: Path | None = None) -> core.CheckResult:
     """DOC-16 de los dos doctores: delega en ``aecb_llm.py doctor`` del addon opcional; sin él, SKIP."""
     import aecb_llm_locate as locate  # noqa: PLC0415 - solo al ejecutar DOC-16
 
-    env: Optional[Dict[str, str]] = None
+    env: dict[str, str] | None = None
     if home is not None:
         env = dict(os.environ)
         env["HOME"] = str(home)
@@ -116,7 +117,7 @@ def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], ha
     return core.result(check_id, status, message, *evidence)
 
 
-def _addon_ids(repo_root: Optional[Path]) -> Tuple[str, ...]:
+def _addon_ids(repo_root: Path | None) -> tuple[str, ...]:
     if repo_root is not None:
         reg = core.load_json_dict(repo_root / "harnesses.json")
         addons = reg.get("addons") if reg else None
@@ -125,7 +126,7 @@ def _addon_ids(repo_root: Optional[Path]) -> Tuple[str, ...]:
     return _DEFAULT_ADDONS
 
 
-def _find_claude_addon(addon_id: str, claude_home: Path) -> Optional[Path]:
+def _find_claude_addon(addon_id: str, claude_home: Path) -> Path | None:
     plugins_dir = claude_home / _DIR_PLUGINS
     reg = core.load_json_dict(plugins_dir / "installed_plugins.json") or {}
     plugins = reg.get(_DIR_PLUGINS)
@@ -142,8 +143,8 @@ def _find_claude_addon(addon_id: str, claude_home: Path) -> Optional[Path]:
     return matches[0] if matches else None
 
 
-def _find_installed_addon(addon_id: str, harness_id: str, home: Optional[Path],
-                          claude_home: Optional[Path]) -> Optional[Path]:
+def _find_installed_addon(addon_id: str, harness_id: str, home: Path | None,
+                          claude_home: Path | None) -> Path | None:
     base_home = home or Path.home()
     if harness_id == "claude":
         return _find_claude_addon(addon_id, claude_home or (base_home / ".claude"))
@@ -151,7 +152,7 @@ def _find_installed_addon(addon_id: str, harness_id: str, home: Optional[Path],
     return candidate if candidate.is_dir() else None
 
 
-def _inspect_addon(addon_id: str, path: Path, manifest_rel: str) -> Tuple[str, Optional[str], Tuple[str, ...]]:
+def _inspect_addon(addon_id: str, path: Path, manifest_rel: str) -> tuple[str, str | None, tuple[str, ...]]:
     manifest = core.load_json_dict(path / manifest_rel)
     if not manifest:
         return "", f"{addon_id}: falta o es inválido '{manifest_rel}'.", ()
@@ -167,8 +168,8 @@ def _inspect_addon(addon_id: str, path: Path, manifest_rel: str) -> Tuple[str, O
     return f"{addon_id} v{manifest.get('version', '?')} ({path})", None, tuple(warnings)
 
 
-def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optional[Path] = None,
-                 claude_home: Optional[Path] = None, check_id: str = "DOC-20") -> core.CheckResult:
+def check_addons(repo_root: Path | None, harness_id: str = "agy", home: Path | None = None,
+                 claude_home: Path | None = None, check_id: str = "DOC-20") -> core.CheckResult:
     """DOC-20: addons opcionales instalados (aecb-llm, aecb-secdev...). Sin ellos, SKIP."""
     addon_ids = _addon_ids(repo_root)
     manifest_rel = ".claude-plugin/plugin.json" if harness_id == "claude" else "plugin.json"
@@ -176,9 +177,9 @@ def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optio
                  if (p := _find_installed_addon(aid, harness_id, home, claude_home)) is not None}
     if not installed:
         return core.result(check_id, core.STATUS_SKIP, f"Sin addons opcionales instalados ({', '.join(addon_ids)}).")
-    problems: List[str] = []
-    warnings: List[str] = []
-    evidence: List[str] = []
+    problems: list[str] = []
+    warnings: list[str] = []
+    evidence: list[str] = []
     for addon_id, path in sorted(installed.items()):
         ev, err, warns = _inspect_addon(addon_id, path, manifest_rel)
         if ev:
@@ -195,12 +196,12 @@ def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optio
 
 
 def run_doctor_main(
-    args: Optional[Sequence[str]],
-    parse_args_fn: Callable[[Optional[Sequence[str]]], Any],
+    args: Sequence[str] | None,
+    parse_args_fn: Callable[[Sequence[str] | None], Any],
     build_context_fn: Callable[[Any], Any],
-    registry: Dict[str, core.CheckFunc],
+    registry: dict[str, core.CheckFunc],
     target_name: str,
-    report_meta_fn: Callable[[Any], Tuple[str, str]],
+    report_meta_fn: Callable[[Any], tuple[str, str]],
 ) -> int:
     """Bucle CLI común para doctor_agy.py y doctor_claude.py."""
     core.configure_stdout()
@@ -226,7 +227,7 @@ _ERR_YAML_MALFORMED = "frontmatter YAML malformado"
 _ERR_TAB_INDENT = "indentación con tabulador en frontmatter YAML"
 
 
-def _strip_yaml_quotes(raw: str) -> Optional[str]:
+def _strip_yaml_quotes(raw: str) -> str | None:
     val = raw.strip()
     if not val:
         return ""
@@ -240,10 +241,10 @@ def _strip_yaml_quotes(raw: str) -> Optional[str]:
     return "" if clean.lower() in ("null", "~") else clean
 
 
-def _split_yaml_inline_items(inner: str) -> Optional[List[str]]:
-    items: List[str] = []
-    buf: List[str] = []
-    quote: Optional[str] = None
+def _split_yaml_inline_items(inner: str) -> list[str] | None:
+    items: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
     braces = 0
     for ch in inner:
         if quote:
@@ -268,7 +269,7 @@ def _split_yaml_inline_items(inner: str) -> Optional[List[str]]:
     return items
 
 
-def _parse_inline_paths(raw: str) -> Tuple[Optional[List[str]], Optional[str]]:
+def _parse_inline_paths(raw: str) -> tuple[list[str] | None, str | None]:
     trimmed = raw.strip()
     if not trimmed.startswith("["):
         return None, "'paths:' debe ser una lista YAML de globs"
@@ -280,7 +281,7 @@ def _parse_inline_paths(raw: str) -> Tuple[Optional[List[str]], Optional[str]]:
     tokens = _split_yaml_inline_items(inner)
     if tokens is None:
         return None, _ERR_YAML_MALFORMED
-    parsed: List[str] = []
+    parsed: list[str] = []
     for tok in tokens:
         cleaned = _strip_yaml_quotes(tok)
         if cleaned is None:
@@ -291,8 +292,8 @@ def _parse_inline_paths(raw: str) -> Tuple[Optional[List[str]], Optional[str]]:
     return parsed, None
 
 
-def _parse_block_paths(lines: Sequence[str], start_idx: int) -> Tuple[Optional[List[str]], Optional[str]]:
-    items: List[str] = []
+def _parse_block_paths(lines: Sequence[str], start_idx: int) -> tuple[list[str] | None, str | None]:
+    items: list[str] = []
     for raw_line in lines[start_idx + 1:]:
         line = raw_line.rstrip("\r")
         if not line.strip() or line.lstrip().startswith("#"):
@@ -318,7 +319,7 @@ def _parse_block_paths(lines: Sequence[str], start_idx: int) -> Tuple[Optional[L
 
 
 def _strip_inline_comment(raw: str) -> str:
-    quote: Optional[str] = None
+    quote: str | None = None
     for idx, ch in enumerate(raw):
         if quote:
             if ch == quote:
@@ -330,7 +331,7 @@ def _strip_inline_comment(raw: str) -> str:
     return raw.strip()
 
 
-def _validate_frontmatter_syntax(lines: Sequence[str]) -> Optional[str]:
+def _validate_frontmatter_syntax(lines: Sequence[str]) -> str | None:
     for raw_line in lines:
         line = raw_line.rstrip("\r")
         if not line.strip() or line.lstrip().startswith("#"):
@@ -342,7 +343,7 @@ def _validate_frontmatter_syntax(lines: Sequence[str]) -> Optional[str]:
     return None
 
 
-def _validate_scoped_rule_file(path: Path, rel: str) -> List[str]:
+def _validate_scoped_rule_file(path: Path, rel: str) -> list[str]:
     text = core.read_text(path)
     if not text.strip():
         return [f"'{rel}': el fichero de regla está vacío."]
@@ -370,11 +371,11 @@ def _validate_scoped_rule_file(path: Path, rel: str) -> List[str]:
     return []
 
 
-def validate_scoped_rules(rules_dir: Path) -> List[str]:
+def validate_scoped_rules(rules_dir: Path) -> list[str]:
     """Valida reglas Markdown en ``rules_dir`` que declaran frontmatter ``paths:``."""
     if not rules_dir.is_dir():
         return []
-    problems: List[str] = []
+    problems: list[str] = []
     for rule_file in sorted(rules_dir.rglob("*.md")):
         rel = rule_file.relative_to(rules_dir).as_posix()
         problems.extend(_validate_scoped_rule_file(rule_file, rel))

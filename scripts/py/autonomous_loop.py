@@ -23,7 +23,8 @@ import shlex
 import subprocess
 import sys
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -73,7 +74,7 @@ _K_LAST_USAGE = "last_turn_usage"
 _K_TOTAL_USAGE = "total_usage"
 
 
-def _resolve_loop_defaults(root: Path, environ: Optional[Mapping[str, str]] = None) -> Tuple[int, float, str]:
+def _resolve_loop_defaults(root: Path, environ: Mapping[str, str] | None = None) -> tuple[int, float, str]:
     max_iters = DEFAULT_MAX_ITERS
     step_timeout = DEFAULT_TIMEOUT_S
     runner = DEFAULT_RUNNER
@@ -95,7 +96,7 @@ def _resolve_loop_defaults(root: Path, environ: Optional[Mapping[str, str]] = No
 
 def _timing_context(
     elapsed_s: float, max_seconds: float, iteration: int, max_iters: int,
-) -> Dict[str, str]:
+) -> dict[str, str]:
     rem_s = max(0.0, max_seconds - elapsed_s)
     return {
         _K_ELAPSED: f"{elapsed_s:.1f}",
@@ -114,15 +115,15 @@ class LoopConfig:
     max_iters: int = DEFAULT_MAX_ITERS
     max_minutes: float = DEFAULT_MAX_MINUTES
     max_consecutive_failures: int = DEFAULT_MAX_CONSECUTIVE_FAILURES
-    agent_cmd: Tuple[str, ...] = ()
+    agent_cmd: tuple[str, ...] = ()
     step_timeout_s: float = DEFAULT_TIMEOUT_S
     run_init_first: bool = True
-    feature_list_override: Optional[Path] = None
+    feature_list_override: Path | None = None
     runner: str = DEFAULT_RUNNER
     cli_backend: str = ar.BACKEND_AGY_CLI
     sdk: Any = None
     mode: str = DEFAULT_MODE
-    chaos: Optional[cl.ChaosOptions] = None
+    chaos: cl.ChaosOptions | None = None
 
 
 @dataclass(frozen=True)
@@ -133,9 +134,9 @@ class IterationLog:
     verified: bool
     verify_rc: int
     evidence: str
-    routing: Optional[Dict[str, Any]] = None
+    routing: dict[str, Any] | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -145,21 +146,21 @@ class LoopResult:
     iterations_run: int
     passed_count: int
     total_count: int
-    progress_path: Optional[str]
-    history: Tuple[IterationLog, ...]
+    progress_path: str | None
+    history: tuple[IterationLog, ...]
     detail: str = ""
     runner_used: str = DEFAULT_RUNNER
-    last_turn_usage: Optional[Dict[str, Any]] = None
-    total_usage: Optional[Dict[str, Any]] = None
-    chaos_report: Optional[Dict[str, Any]] = None
+    last_turn_usage: dict[str, Any] | None = None
+    total_usage: dict[str, Any] | None = None
+    chaos_report: dict[str, Any] | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["history"] = [item.to_dict() for item in self.history]
         return data
 
 
-def _counts(loaded: Optional[fl.FeatureList]) -> Tuple[int, int]:
+def _counts(loaded: fl.FeatureList | None) -> tuple[int, int]:
     if loaded is None:
         return 0, 0
     total = len(loaded.features)
@@ -168,10 +169,10 @@ def _counts(loaded: Optional[fl.FeatureList]) -> Tuple[int, int]:
 
 
 def _build_mapping(
-    item: Optional[fl.FeatureItem],
+    item: fl.FeatureItem | None,
     root: Path,
-    timing: Optional[Mapping[str, str]] = None,
-) -> Dict[str, str]:
+    timing: Mapping[str, str] | None = None,
+) -> dict[str, str]:
     ctx = dict(timing) if timing is not None else _timing_context(0.0, DEFAULT_MAX_MINUTES * 60.0, 1, DEFAULT_MAX_ITERS)
     return {
         "{feature_id}": item.id if item is not None else "",
@@ -190,12 +191,12 @@ def _expand_agent_cmd(
     template: Sequence[str],
     item: fl.FeatureItem,
     root: Path,
-    timing: Optional[Mapping[str, str]] = None,
-) -> List[str]:
+    timing: Mapping[str, str] | None = None,
+) -> list[str]:
     return cl.expand_tokens(template, _build_mapping(item, root, timing))
 
 
-def _build_subprocess_env(timing: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+def _build_subprocess_env(timing: Mapping[str, str] | None = None) -> dict[str, str]:
     env = _os.environ.copy()
     if timing is not None:
         env[_ENV_ELAPSED] = timing.get(_K_ELAPSED, "0.0")
@@ -210,8 +211,8 @@ def _run_agent_cmd(
     item: fl.FeatureItem,
     root: Path,
     timeout_s: float,
-    timing: Optional[Mapping[str, str]] = None,
-) -> Tuple[Optional[int], str]:
+    timing: Mapping[str, str] | None = None,
+) -> tuple[int | None, str]:
     if not template:
         return 0, ""
     cmd = _expand_agent_cmd(template, item, root, timing)
@@ -233,7 +234,7 @@ def _run_agent_cmd(
         return 127, ""
 
 
-def _format_usage_note(detail: str, last_usage: Optional[Dict[str, Any]], total_usage: Optional[Dict[str, Any]]) -> str:
+def _format_usage_note(detail: str, last_usage: dict[str, Any] | None, total_usage: dict[str, Any] | None) -> str:
     parts = [detail] if detail else []
     if last_usage:
         parts.append(f"{_K_LAST_USAGE}={json.dumps(last_usage, ensure_ascii=False, sort_keys=True)}")
@@ -246,16 +247,16 @@ def _format_usage_note(detail: str, last_usage: Optional[Dict[str, Any]], total_
 class _RunState:
     runner_used: str = DEFAULT_RUNNER
     runner_obj: Any = None
-    last_usage: Optional[Dict[str, Any]] = None
-    total_usage: Optional[Dict[str, Any]] = None
-    chaos_state: Optional[cl.ChaosState] = None
-    chaos_opts: Optional[cl.ChaosOptions] = None
+    last_usage: dict[str, Any] | None = None
+    total_usage: dict[str, Any] | None = None
+    chaos_state: cl.ChaosState | None = None
+    chaos_opts: cl.ChaosOptions | None = None
     timeout_s: float = DEFAULT_TIMEOUT_S
-    environ: Optional[Mapping[str, str]] = None
-    last_mapping: Optional[Mapping[str, str]] = None
+    environ: Mapping[str, str] | None = None
+    last_mapping: Mapping[str, str] | None = None
 
 
-def _finalize_chaos(stop_reason: str, root: Path, state: _RunState) -> Tuple[str, Optional[Dict[str, Any]]]:
+def _finalize_chaos(stop_reason: str, root: Path, state: _RunState) -> tuple[str, dict[str, Any] | None]:
     if state.chaos_state is None:
         return "", None
     mapping = dict(state.last_mapping or _build_mapping(None, root))
@@ -265,9 +266,9 @@ def _finalize_chaos(stop_reason: str, root: Path, state: _RunState) -> Tuple[str
     return cl.format_chaos_note(state.chaos_state), cl.build_report(state.chaos_state)
 
 
-def _finish(stop_reason: str, root: Path, loaded: Optional[fl.FeatureList],
+def _finish(stop_reason: str, root: Path, loaded: fl.FeatureList | None,
             history: Sequence[IterationLog], detail: str, check_error: str = "",
-            state: Optional[_RunState] = None) -> LoopResult:
+            state: _RunState | None = None) -> LoopResult:
     st = state or _RunState()
     chaos_note, chaos_report = _finalize_chaos(stop_reason, root, st)
     merged = " | ".join(part for part in (detail, chaos_note) if part)
@@ -280,7 +281,7 @@ def _finish(stop_reason: str, root: Path, loaded: Optional[fl.FeatureList],
     )
 
 
-def _feature_prompt(item: fl.FeatureItem, timing: Mapping[str, str], state: Optional[_RunState] = None) -> str:
+def _feature_prompt(item: fl.FeatureItem, timing: Mapping[str, str], state: _RunState | None = None) -> str:
     base = (
         f"Feature {item.id}: {item.description}. "
         f"iter={timing.get('iter', '1')}/{timing.get(_K_MAX_ITERS, str(DEFAULT_MAX_ITERS))} "
@@ -307,7 +308,7 @@ def _record_usage(state: _RunState, usage: Mapping[str, Any]) -> None:
 def _run_agent_step(
     item: fl.FeatureItem, cfg: LoopConfig, root: Path,
     timing: Mapping[str, str], state: _RunState,
-) -> Tuple[Optional[int], str]:
+) -> tuple[int | None, str]:
     if state.runner_obj is not None and state.runner_obj.backend == ar.BACKEND_AGY_SDK:
         res = state.runner_obj.run_turn(_feature_prompt(item, timing, state))
         if isinstance(res.usage, Mapping):
@@ -316,7 +317,7 @@ def _run_agent_step(
     return _run_agent_cmd(cfg.agent_cmd, item, root, cfg.step_timeout_s, timing)
 
 
-def _safe_route(task_text: str, root: Path) -> Optional[Dict[str, Any]]:
+def _safe_route(task_text: str, root: Path) -> dict[str, Any] | None:
     try:
         return skill_router.route_task(task_text, repo_root=root).to_dict()
     except Exception:  # noqa: BLE001 - routing fail-open en loop
@@ -326,7 +327,7 @@ def _safe_route(task_text: str, root: Path) -> Optional[Dict[str, Any]]:
 def _run_chaos_prelude(
     item: fl.FeatureItem, cfg: LoopConfig, root: Path,
     timing: Mapping[str, str], state: _RunState,
-) -> Optional[str]:
+) -> str | None:
     if state.chaos_state is None:
         return None
     mapping = _build_mapping(item, root, timing)
@@ -342,7 +343,7 @@ def _run_chaos_prelude(
 
 def _chaos_breach_after_agent(
     cfg: LoopConfig, root: Path, state: _RunState,
-) -> Optional[str]:
+) -> str | None:
     if state.chaos_state is None:
         return None
     agent_ran = bool(cfg.agent_cmd) or (state.runner_obj is not None and state.runner_obj.backend == ar.BACKEND_AGY_SDK)
@@ -353,7 +354,7 @@ def _chaos_breach_after_agent(
 
 def _execute_step(fl_path: Path, loaded: fl.FeatureList, item: fl.FeatureItem,
                   cfg: LoopConfig, root: Path, timing: Mapping[str, str],
-                  state: _RunState) -> Tuple[fl.FeatureList, IterationLog, Optional[str]]:
+                  state: _RunState) -> tuple[fl.FeatureList, IterationLog, str | None]:
     iteration = int(timing.get("iter", "1"))
     routing = _safe_route(f"{item.id} {item.description}", root)
     chaos_blocked = _run_chaos_prelude(item, cfg, root, timing, state)
@@ -382,7 +383,7 @@ def _execute_step(fl_path: Path, loaded: fl.FeatureList, item: fl.FeatureItem,
 MSG_ALL_PASSED = "Todos los criterios superados."
 
 
-def _init_runner_state(cfg: LoopConfig, root: Path, environ: Optional[Mapping[str, str]]) -> _RunState:
+def _init_runner_state(cfg: LoopConfig, root: Path, environ: Mapping[str, str] | None) -> _RunState:
     chaos_state = cl.ChaosState() if cfg.mode == cl.MODE_CHAOS else None
     chaos_opts = cfg.chaos if cfg.mode == cl.MODE_CHAOS else None
     if cfg.runner == ar.MODE_CLI:
@@ -405,8 +406,8 @@ def _init_runner_state(cfg: LoopConfig, root: Path, environ: Optional[Mapping[st
 def _run_iterations(fl_path: Path, loaded: fl.FeatureList, cfg: LoopConfig,
                     repo_root: Path, clock: Callable[[], float], state: _RunState) -> LoopResult:
     started = clock()
-    history: List[IterationLog] = []
-    failures: Dict[str, int] = {}
+    history: list[IterationLog] = []
+    failures: dict[str, int] = {}
     max_iters = max(1, cfg.max_iters)
     limit_fails = max(1, cfg.max_consecutive_failures)
     max_seconds = cfg.max_minutes * 60.0
@@ -439,8 +440,8 @@ def _run_iterations(fl_path: Path, loaded: fl.FeatureList, cfg: LoopConfig,
     return _finish(STOP_MAX_ITERS, repo_root, loaded, history, f"Tope de {max_iters} iteraciones alcanzado.", state=state)
 
 
-def run_loop(root: Path, config: Optional[LoopConfig] = None,
-             environ: Optional[Mapping[str, str]] = None,
+def run_loop(root: Path, config: LoopConfig | None = None,
+             environ: Mapping[str, str] | None = None,
              clock: Callable[[], float] = time.monotonic) -> LoopResult:
     repo_root = root.resolve()
     def_iters, def_timeout, def_runner = _resolve_loop_defaults(repo_root, environ)
@@ -481,11 +482,11 @@ def run_loop(root: Path, config: Optional[LoopConfig] = None,
     return _run_iterations(fl_path, loaded, cfg, repo_root, clock, state)
 
 
-def _split_cmd(raw: str) -> Tuple[str, ...]:
+def _split_cmd(raw: str) -> tuple[str, ...]:
     return tuple(shlex.split(raw, posix=(sys.platform != "win32"))) if raw.strip() else ()
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Runner de loop autónomo acotado (RF-12).")
     sub = parser.add_subparsers(dest="subcommand", required=True)
     p_run = sub.add_parser("run", help="Ejecuta el loop autónomo sobre feature_list.json.")

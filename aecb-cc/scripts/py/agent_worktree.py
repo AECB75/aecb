@@ -34,7 +34,8 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -117,10 +118,10 @@ def write_marker(layout: Layout, base: str) -> None:
     layout.marker.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding=ENCODING)
 
 
-def op_init(layout: Layout, install: bool = True, fetch: bool = True) -> List[str]:
+def op_init(layout: Layout, install: bool = True, fetch: bool = True) -> list[str]:
     config = load_config(layout.main)
     base = base_branch(layout.main)
-    messages: List[str] = []
+    messages: list[str] = []
     with worktree_lock(layout):
         if fetch:
             _fetch(layout, base)
@@ -140,14 +141,14 @@ def op_init(layout: Layout, install: bool = True, fetch: bool = True) -> List[st
     return messages
 
 
-def worktree_state(path: Path) -> Dict[str, Any]:
+def worktree_state(path: Path) -> dict[str, Any]:
     if not path.is_dir():
         return {"exists": False}
     return {"exists": True, "branch": current_branch(path), "head": short_head(path), "dirty": len(status_lines(path))}
 
 
-def op_status(layout: Layout) -> Dict[str, Any]:
-    data: Dict[str, Any] = {"active": layout.active, ROLE_MAIN: {"path": str(layout.main), **worktree_state(layout.main)}}
+def op_status(layout: Layout) -> dict[str, Any]:
+    data: dict[str, Any] = {"active": layout.active, ROLE_MAIN: {"path": str(layout.main), **worktree_state(layout.main)}}
     for agent, path in layout.worktrees.items():
         data[agent] = {"path": str(path), **worktree_state(path)}
     return data
@@ -159,15 +160,15 @@ def op_status(layout: Layout) -> Dict[str, Any]:
 @dataclass
 class PrInfo:
     state: str
-    head_oid: Optional[str]
-    number: Optional[int]
+    head_oid: str | None
+    number: int | None
 
     @property
     def label(self) -> str:
         return f"PR #{self.number} {self.state.lower()}"
 
 
-def pr_info(cwd: Path, branch: str) -> Optional[PrInfo]:
+def pr_info(cwd: Path, branch: str) -> PrInfo | None:
     """PR más reciente de la rama, o None si no hay PR. Sin gh lanza EXIT_NO_GH."""
     gh = shutil.which("gh")  # ruta completa: en Windows también encuentra gh.cmd (PATHEXT)
     if gh is None:
@@ -188,7 +189,7 @@ def pr_info(cwd: Path, branch: str) -> Optional[PrInfo]:
     return PrInfo(state=str(item.get("state") or "").upper(), head_oid=item.get("headRefOid"), number=item.get("number"))
 
 
-def wait_for_merge(cwd: Path, branch: str, seconds: int) -> Optional[PrInfo]:
+def wait_for_merge(cwd: Path, branch: str, seconds: int) -> PrInfo | None:
     deadline = time.monotonic() + max(0, seconds)
     pr = pr_info(cwd, branch)
     while pr is not None and pr.state == "OPEN" and time.monotonic() < deadline:
@@ -201,7 +202,7 @@ def _count(path: Path, rev_range: str) -> str:
     return git_out(path, G_REV_LIST, "--count", rev_range) or "0"
 
 
-def _unpushed(path: Path, branch: str, pr: Optional[PrInfo], base: str) -> List[str]:
+def _unpushed(path: Path, branch: str, pr: PrInfo | None, base: str) -> list[str]:
     if pr is not None and pr.state == MERGED:
         if not pr.head_oid or not git(path, "cat-file", "-e", f"{pr.head_oid}^{{commit}}").ok:
             return [f"No encuentro en local el último commit de la PR #{pr.number}; no puedo asegurar que no haya trabajo nuevo."]
@@ -212,7 +213,7 @@ def _unpushed(path: Path, branch: str, pr: Optional[PrInfo], base: str) -> List[
     return [f"{count} commit(s) sin push en {branch}."] if count != "0" else []
 
 
-def _detached_orphans(path: Path, base: str) -> List[str]:
+def _detached_orphans(path: Path, base: str) -> list[str]:
     if git(path, "merge-base", "--is-ancestor", "HEAD", _origin(base)).ok:
         return []
     if git_out(path, "branch", "-r", "--contains", "HEAD"):
@@ -220,9 +221,9 @@ def _detached_orphans(path: Path, base: str) -> List[str]:
     return ["HEAD desacoplado con commits que no están en ninguna rama remota."]
 
 
-def unsaved_work(path: Path, branch: Optional[str], pr: Optional[PrInfo], base: str) -> List[str]:
+def unsaved_work(path: Path, branch: str | None, pr: PrInfo | None, base: str) -> list[str]:
     """Lista legible de lo que se perdería al reciclar. Vacía = seguro."""
-    problems: List[str] = []
+    problems: list[str] = []
     lines = status_lines(path)
     if lines:
         problems.append(f"{len(lines)} fichero(s) sin commit: " + ", ".join(line[3:] for line in lines[:5]))
@@ -235,7 +236,7 @@ def unsaved_work(path: Path, branch: Optional[str], pr: Optional[PrInfo], base: 
     return problems + _unpushed(path, branch, pr, base)
 
 
-def _clean_in_place(path: Path, base: str) -> Tuple[bool, str]:
+def _clean_in_place(path: Path, base: str) -> tuple[bool, str]:
     for args in (("switch", G_DETACH, _origin(base)), ("reset", "--hard", _origin(base))):
         res = git(path, *args)
         if not res.ok:
@@ -273,14 +274,14 @@ def update_main(layout: Layout, base: str) -> str:
     return f"Checkout principal actualizado a {_origin(base)} ({short_head(layout.main) or '?'})."
 
 
-def _release_backlog(layout: Layout, path: Path, branch: Optional[str], agent: str) -> Optional[str]:
+def _release_backlog(layout: Layout, path: Path, branch: str | None, agent: str) -> str | None:
     try:
         import backlog  # noqa: PLC0415 - dependencia opcional del mismo directorio
     except ImportError:
         return None
     repo = backlog.locate_repo(layout.main)
     key = backlog.K_AGENT_WORKTREE
-    touched: List[str] = []
+    touched: list[str] = []
     try:
         with backlog.state_lock(repo):
             state = backlog.load_state(repo)
@@ -298,7 +299,7 @@ def _release_backlog(layout: Layout, path: Path, branch: Optional[str], agent: s
     return f"Backlog: liberado el worktree de {', '.join(touched)}." if touched else None
 
 
-def _check_merged(path: Path, branch: str, if_merged: bool, wait_s: int) -> Tuple[Optional[PrInfo], Optional[List[str]]]:
+def _check_merged(path: Path, branch: str, if_merged: bool, wait_s: int) -> tuple[PrInfo | None, list[str] | None]:
     """(PR, None) si se puede seguir; (None, mensajes) si hay que parar sin error."""
     pr = wait_for_merge(path, branch, wait_s) if wait_s else pr_info(path, branch)
     if pr is not None and pr.state == MERGED:
@@ -310,8 +311,8 @@ def _check_merged(path: Path, branch: str, if_merged: bool, wait_s: int) -> Tupl
     return None, [later] if wait_s else []
 
 
-def _reset_worktree(layout: Layout, path: Path, branch: Optional[str], base: str, hard_recreate: bool) -> List[str]:
-    messages: List[str] = []
+def _reset_worktree(layout: Layout, path: Path, branch: str | None, base: str, hard_recreate: bool) -> list[str]:
+    messages: list[str] = []
     ok, detail = (False, "") if hard_recreate else _clean_in_place(path, base)
     if not ok:
         if not hard_recreate:
@@ -326,7 +327,7 @@ def _reset_worktree(layout: Layout, path: Path, branch: Optional[str], base: str
     return messages
 
 
-def _is_clean_at_base(path: Path, branch: Optional[str], base: str) -> bool:
+def _is_clean_at_base(path: Path, branch: str | None, base: str) -> bool:
     head = git_out(path, G_REV_PARSE, "HEAD")
     return branch is None and head is not None and head == git_out(path, G_REV_PARSE, _origin(base))
 
@@ -338,14 +339,14 @@ def op_recycle(
     hard_recreate: bool = False,
     install: bool = True,
     wait_s: int = 0,
-) -> List[str]:
+) -> list[str]:
     config = load_config(layout.main)
     base = base_branch(layout.main)
     path = layout.worktrees[agent]
     if norm(path) not in registered_worktrees(layout):
         raise WorktreeError(f"{path} no es un worktree de {layout.main}. Ejecuta init.")
     branch = current_branch(path)
-    pr: Optional[PrInfo] = None
+    pr: PrInfo | None = None
     if branch:
         pr, stop = _check_merged(path, branch, if_merged, wait_s)
         if stop is not None:
@@ -374,9 +375,9 @@ def op_recycle(
 # --------------------------------------------------------------------------- doctor (DOC-15)
 
 
-def _layout_problems(layout: Layout, base: str) -> List[str]:
+def _layout_problems(layout: Layout, base: str) -> list[str]:
     registered = registered_worktrees(layout)
-    problems: List[str] = []
+    problems: list[str] = []
     for agent, path in layout.worktrees.items():
         entry = registered.get(norm(path))
         if entry is None:
@@ -391,7 +392,7 @@ def _layout_problems(layout: Layout, base: str) -> List[str]:
     return problems
 
 
-def doctor_findings(start: Path) -> Tuple[str, str, List[str]]:
+def doctor_findings(start: Path) -> tuple[str, str, list[str]]:
     """Estado (PASS/WARN/SKIP), mensaje y evidencias del check DOC-15 de los dos doctors."""
     layout = find_layout(start)
     if layout is None:
@@ -404,7 +405,7 @@ def doctor_findings(start: Path) -> Tuple[str, str, List[str]]:
     return "PASS", f"Worktrees de agente correctos: {', '.join(str(p) for p in layout.worktrees.values())}.", []
 
 
-def init_argv(start: Path) -> Tuple[str, ...]:
+def init_argv(start: Path) -> tuple[str, ...]:
     return (sys.executable or "python", str(Path(__file__).resolve()), "--repo", str(start), "init")
 
 
@@ -434,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _read_stdin_json() -> Dict[str, Any]:
+def _read_stdin_json() -> dict[str, Any]:
     if sys.stdin is None or sys.stdin.isatty():
         return {}
     try:
@@ -466,7 +467,7 @@ def _cmd_notice(args: argparse.Namespace, start: Path) -> int:
     return EXIT_OK
 
 
-def _print_status(data: Dict[str, Any]) -> None:
+def _print_status(data: dict[str, Any]) -> None:
     for key in (ROLE_MAIN, *AGENT_SUFFIXES):
         item = data[key]
         state = "no existe" if not item.get("exists") else (
@@ -476,7 +477,7 @@ def _print_status(data: Dict[str, Any]) -> None:
     print("Guarda activa." if data["active"] else "Guarda inactiva (ejecuta init).")
 
 
-def _run_command(args: argparse.Namespace, layout: Layout, start: Path) -> List[str]:
+def _run_command(args: argparse.Namespace, layout: Layout, start: Path) -> list[str]:
     if args.command == "init":
         return op_init(layout, install=not args.no_install, fetch=not args.no_fetch)
     if args.command == "where":
@@ -495,7 +496,7 @@ def _run_command(args: argparse.Namespace, layout: Layout, start: Path) -> List[
     )
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     start = Path(args.repo).resolve()
     if args.command == "guard":

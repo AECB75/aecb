@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
-from typing import Mapping, Optional
+from collections.abc import Mapping
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -37,7 +37,7 @@ MODES = (MODE_MANUAL, MODE_AUTO)
 TRUSTED_LAYERS = frozenset({aecb_config.LAYER_VAR, aecb_config.LAYER_ENV})
 
 
-def resolve(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> str:
+def resolve(start: Path | None = None, environ: Mapping[str, str] | None = None) -> str:
     """Modo efectivo: ``auto`` solo desde una capa de confianza y sin ``manual`` en el proyecto."""
     try:
         cfg = aecb_config.load(start, environ)
@@ -50,7 +50,7 @@ def resolve(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] =
     return MODE_AUTO if trusted and trusted[0] == MODE_AUTO else MODE_MANUAL
 
 
-def is_auto(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> bool:
+def is_auto(start: Path | None = None, environ: Mapping[str, str] | None = None) -> bool:
     return resolve(start, environ) == MODE_AUTO
 
 

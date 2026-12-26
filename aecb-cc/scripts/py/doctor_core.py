@@ -27,13 +27,13 @@ import shutil
 import subprocess
 import sys
 import threading
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Callable, Iterable, Sequence
 
 STATUS_PASS = "PASS"
 STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
 STATUS_SKIP = "SKIP"
-STATUSES: Tuple[str, ...] = (STATUS_PASS, STATUS_WARN, STATUS_FAIL, STATUS_SKIP)
+STATUSES: tuple[str, ...] = (STATUS_PASS, STATUS_WARN, STATUS_FAIL, STATUS_SKIP)
 
 SCOPE_INSTALL = "instalación"
 SCOPE_REPO = "repo"
@@ -81,7 +81,7 @@ class CheckSpec:
     min_timeout_s: float = 0.0
 
 
-DOC_CATALOG: Tuple[CheckSpec, ...] = (
+DOC_CATALOG: tuple[CheckSpec, ...] = (
     CheckSpec("DOC-01", "Runtime del harness", SCOPE_INSTALL),
     CheckSpec("DOC-02", "Plugin instalado", SCOPE_INSTALL),
     CheckSpec("DOC-03", "Manifiestos", SCOPE_INSTALL),
@@ -103,8 +103,8 @@ DOC_CATALOG: Tuple[CheckSpec, ...] = (
     CheckSpec("DOC-20", "Addons opcionales (aecb-*)", SCOPE_PROJECT),
     CheckSpec("DOC-21", "SECURITY.md del repo", SCOPE_PROJECT),
 )
-CATALOG_IDS: Tuple[str, ...] = tuple(spec.check_id for spec in DOC_CATALOG)
-_CATALOG_BY_ID: Dict[str, CheckSpec] = {spec.check_id: spec for spec in DOC_CATALOG}
+CATALOG_IDS: tuple[str, ...] = tuple(spec.check_id for spec in DOC_CATALOG)
+_CATALOG_BY_ID: dict[str, CheckSpec] = {spec.check_id: spec for spec in DOC_CATALOG}
 
 
 @dataclass(frozen=True)
@@ -114,11 +114,11 @@ class FixAction:
     muestra, pide confirmación y lo ejecuta. Un check nunca escribe en disco.
     """
     description: str
-    argv: Tuple[str, ...] = ()
-    func: Optional[Callable[[], None]] = field(default=None, compare=False, hash=False)
+    argv: tuple[str, ...] = ()
+    func: Callable[[], None] | None = field(default=None, compare=False, hash=False)
 
     @property
-    def key(self) -> Tuple[str, Tuple[str, ...]]:
+    def key(self) -> tuple[str, tuple[str, ...]]:
         return self.description, self.argv
 
     def display(self) -> str:
@@ -133,10 +133,10 @@ class CheckResult:
     check_id: str
     status: str
     message: str
-    evidence: Tuple[str, ...] = ()
-    fix: Optional[FixAction] = None
+    evidence: tuple[str, ...] = ()
+    fix: FixAction | None = None
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         spec = _CATALOG_BY_ID.get(self.check_id)
         return {
             "id": self.check_id,
@@ -155,15 +155,15 @@ class Report:
     target: str
     plugin_dir: str
     version: str
-    results: Tuple[CheckResult, ...]
+    results: tuple[CheckResult, ...]
 
-    def summary(self) -> Dict[str, int]:
+    def summary(self) -> dict[str, int]:
         counts = {status: 0 for status in STATUSES}
         for result in self.results:
             counts[result.status] = counts.get(result.status, 0) + 1
         return counts
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         return {
             "target": self.target,
             "plugin_dir": self.plugin_dir,
@@ -176,12 +176,12 @@ class Report:
 CheckFunc = Callable[[object], CheckResult]
 
 
-def result(check_id: str, status: str, message: str, *evidence: str, fix: Optional[FixAction] = None) -> CheckResult:
+def result(check_id: str, status: str, message: str, *evidence: str, fix: FixAction | None = None) -> CheckResult:
     """Atajo para construir un CheckResult con evidencias variables."""
     return CheckResult(check_id, status, message, tuple(e for e in evidence if e), fix)
 
 
-def validate_registry(registry: Dict[str, CheckFunc]) -> None:
+def validate_registry(registry: dict[str, CheckFunc]) -> None:
     """Exige que el doctor implemente exactamente los IDs del catálogo (paridad 1:1)."""
     missing = [cid for cid in CATALOG_IDS if cid not in registry]
     extra = sorted(cid for cid in registry if cid not in _CATALOG_BY_ID)
@@ -190,7 +190,7 @@ def validate_registry(registry: Dict[str, CheckFunc]) -> None:
 
 
 def _run_one(check_id: str, func: CheckFunc, ctx: object, timeout_s: float) -> CheckResult:
-    box: Dict[str, CheckResult] = {}
+    box: dict[str, CheckResult] = {}
 
     def target() -> None:
         try:
@@ -209,7 +209,7 @@ def _run_one(check_id: str, func: CheckFunc, ctx: object, timeout_s: float) -> C
     return outcome
 
 
-def select_ids(only: Sequence[str] = (), skip: Sequence[str] = ()) -> Tuple[str, ...]:
+def select_ids(only: Sequence[str] = (), skip: Sequence[str] = ()) -> tuple[str, ...]:
     """Filtra el catálogo con --only / --skip, conservando su orden."""
     wanted = {cid.strip().upper() for cid in only if cid.strip()}
     unwanted = {cid.strip().upper() for cid in skip if cid.strip()}
@@ -217,11 +217,11 @@ def select_ids(only: Sequence[str] = (), skip: Sequence[str] = ()) -> Tuple[str,
 
 
 def run_checks(
-    registry: Dict[str, CheckFunc],
+    registry: dict[str, CheckFunc],
     ctx: object,
-    ids: Optional[Sequence[str]] = None,
+    ids: Sequence[str] | None = None,
     timeout_s: float = DEFAULT_CHECK_TIMEOUT_S,
-) -> Tuple[CheckResult, ...]:
+) -> tuple[CheckResult, ...]:
     """Ejecuta los checks seleccionados en el orden del catálogo, cada uno con su límite de tiempo."""
     validate_registry(registry)
     selected = CATALOG_IDS if ids is None else tuple(ids)
@@ -286,10 +286,10 @@ def catalog_json() -> str:
 # --------------------------------------------------------------------------- #
 # Arreglos (--fix)
 # --------------------------------------------------------------------------- #
-def collect_fixes(results: Iterable[CheckResult]) -> List[FixAction]:
+def collect_fixes(results: Iterable[CheckResult]) -> list[FixAction]:
     """Arreglos de los WARN/FAIL, sin duplicados y en orden de aparición."""
     seen = set()
-    fixes: List[FixAction] = []
+    fixes: list[FixAction] = []
     for res in results:
         if res.fix is None or res.status not in (STATUS_WARN, STATUS_FAIL):
             continue
@@ -300,7 +300,7 @@ def collect_fixes(results: Iterable[CheckResult]) -> List[FixAction]:
     return fixes
 
 
-def _execute_fix(fix: FixAction, timeout_s: float) -> Tuple[bool, str]:
+def _execute_fix(fix: FixAction, timeout_s: float) -> tuple[bool, str]:
     if fix.func is not None:
         try:
             fix.func()
@@ -355,7 +355,7 @@ def apply_fixes(
 # --------------------------------------------------------------------------- #
 # Utilidades compartidas por los dos doctors
 # --------------------------------------------------------------------------- #
-def load_json(path: Path) -> Optional[object]:
+def load_json(path: Path) -> object | None:
     """JSON parseado, o None si no existe o es inválido."""
     try:
         return json.loads(path.read_text(encoding=ENCODING))
@@ -363,7 +363,7 @@ def load_json(path: Path) -> Optional[object]:
         return None
 
 
-def load_json_dict(path: Path) -> Optional[Dict[str, object]]:
+def load_json_dict(path: Path) -> dict[str, object] | None:
     data = load_json(path)
     return data if isinstance(data, dict) else None
 
@@ -375,7 +375,7 @@ def read_text(path: Path) -> str:
         return ""
 
 
-def frontmatter_value(content: str, key: str) -> Optional[str]:
+def frontmatter_value(content: str, key: str) -> str | None:
     """Valor de una clave del frontmatter YAML simple, o None."""
     match = FRONTMATTER_REGEX.match(content)
     if not match:
@@ -389,11 +389,11 @@ def normalized_bytes(path: Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
-def list_tree(base: Path) -> Dict[str, Path]:
+def list_tree(base: Path) -> dict[str, Path]:
     """Ficheros de un árbol (rutas relativas POSIX), sin cachés ni el manifiesto de instalación."""
     if not base.is_dir():
         return {}
-    files: Dict[str, Path] = {}
+    files: dict[str, Path] = {}
     for path in sorted(base.rglob("*")):
         rel = path.relative_to(base)
         ignored = any(part in IGNORED_TREE_NAMES for part in rel.parts) or path.suffix in IGNORED_TREE_SUFFIXES
@@ -404,9 +404,9 @@ def list_tree(base: Path) -> Dict[str, Path]:
 
 @dataclass(frozen=True)
 class TreeDiff:
-    missing: Tuple[str, ...]
-    changed: Tuple[str, ...]
-    extra: Tuple[str, ...]
+    missing: tuple[str, ...]
+    changed: tuple[str, ...]
+    extra: tuple[str, ...]
 
     @property
     def clean(self) -> bool:
@@ -415,13 +415,13 @@ class TreeDiff:
     def summary(self) -> str:
         return f"{len(self.missing)} faltan, {len(self.changed)} distintos, {len(self.extra)} sobrantes"
 
-    def sample(self, limit: int = 5) -> Tuple[str, ...]:
+    def sample(self, limit: int = 5) -> tuple[str, ...]:
         items = [f"falta {p}" for p in self.missing] + [f"distinto {p}" for p in self.changed]
         items += [f"sobra {p}" for p in self.extra]
         return tuple(items[:limit])
 
 
-def compare_trees(expected: Dict[str, Path], actual: Dict[str, Path]) -> TreeDiff:
+def compare_trees(expected: dict[str, Path], actual: dict[str, Path]) -> TreeDiff:
     """Compara dos mapas {ruta relativa: fichero} normalizando finales de línea."""
     missing = [rel for rel in expected if rel not in actual]
     changed = [
@@ -432,12 +432,12 @@ def compare_trees(expected: Dict[str, Path], actual: Dict[str, Path]) -> TreeDif
     return TreeDiff(tuple(sorted(missing)), tuple(sorted(changed)), tuple(sorted(extra)))
 
 
-def rules_budget_problems(rules_file: Path) -> List[str]:
+def rules_budget_problems(rules_file: Path) -> list[str]:
     """Problemas de presupuesto de un fichero de reglas (vacío, > 24 KB, > 16.000 tokens)."""
     text = read_text(rules_file)
     if not text.strip():
         return [f"'{rules_file.name}' falta o está vacío."]
-    problems: List[str] = []
+    problems: list[str] = []
     size = len(text.encode(ENCODING))
     if size > MAX_RULE_FILE_BYTES:
         problems.append(f"'{rules_file.name}' ocupa {size} bytes (> {MAX_RULE_FILE_BYTES}).")
@@ -447,9 +447,9 @@ def rules_budget_problems(rules_file: Path) -> List[str]:
     return problems
 
 
-def frontmatter_problems(skills_dir: Path, agents_dir: Path) -> List[str]:
+def frontmatter_problems(skills_dir: Path, agents_dir: Path) -> list[str]:
     """Skills sin SKILL.md o con descripción ausente/larga; agentes con descripción ausente/larga."""
-    problems: List[str] = []
+    problems: list[str] = []
     for skill in sorted(p for p in skills_dir.iterdir() if p.is_dir()) if skills_dir.is_dir() else []:
         desc = frontmatter_value(read_text(skill / SKILL_FILE), "description")
         if desc is None:
@@ -467,7 +467,7 @@ def frontmatter_problems(skills_dir: Path, agents_dir: Path) -> List[str]:
     return problems
 
 
-def which(name: str) -> Optional[str]:
+def which(name: str) -> str | None:
     return shutil.which(name)
 
 
@@ -477,13 +477,13 @@ def is_wsl_launcher(path: str) -> bool:
     return "\\system32\\" in low or "\\windowsapps\\" in low
 
 
-def posix_shell(name: str = "bash") -> Optional[str]:
+def posix_shell(name: str = "bash") -> str | None:
     """Ruta de un `bash`/`sh` POSIX real. En Windows descarta el lanzador de WSL, que puede ir antes en el PATH
     y no entiende rutas de Windows, y busca el de Git (CLAUDE_CODE_GIT_BASH_PATH o junto a git.exe)."""
     found = which(name)
     if sys.platform != "win32" or (found and not is_wsl_launcher(found)):
         return found
-    candidates: List[Path] = []
+    candidates: list[Path] = []
     env_bash = os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")
     if env_bash:
         candidates.append(Path(env_bash).with_name(f"{name}.exe"))
@@ -495,7 +495,7 @@ def posix_shell(name: str = "bash") -> Optional[str]:
     return next((str(c) for c in candidates if c.is_file()), None)
 
 
-def run_capture(argv: Sequence[str], stdin: str = "", timeout_s: float = 4.0, cwd: Optional[Path] = None) -> Tuple[int, str, str]:
+def run_capture(argv: Sequence[str], stdin: str = "", timeout_s: float = 4.0, cwd: Path | None = None) -> tuple[int, str, str]:
     """Ejecuta un comando con límite de tiempo. Devuelve (exit, stdout, stderr); -1 si no se pudo ejecutar."""
     try:
         proc = subprocess.run(
@@ -514,11 +514,11 @@ def run_capture(argv: Sequence[str], stdin: str = "", timeout_s: float = 4.0, cw
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-REQUIRED_GIT_HOOKS: Tuple[str, ...] = ("pre-commit", "commit-msg")
+REQUIRED_GIT_HOOKS: tuple[str, ...] = ("pre-commit", "commit-msg")
 MSG_NO_GIT_HOOKS = "Git hooks del repo no instalados (python3 scripts/py/install_git_hooks.py)."
 
 
-def git_hooks_dir(repo_root: Path) -> Optional[Path]:
+def git_hooks_dir(repo_root: Path) -> Path | None:
     """Carpeta de hooks que Git usa de verdad para repo_root (None si no es un repo).
 
     `git rev-parse --git-path hooks` respeta core.hooksPath y, en un worktree (donde
@@ -540,19 +540,19 @@ def git_hooks_installed(repo_root: Path) -> bool:
 _VERSION_REGEX = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 
 
-def parse_version(text: str) -> Optional[Tuple[int, int, int]]:
+def parse_version(text: str) -> tuple[int, int, int] | None:
     match = _VERSION_REGEX.search(text or "")
     if not match:
         return None
     return int(match.group(1)), int(match.group(2)), int(match.group(3) or 0)
 
 
-def interpreter_version(binary: str, flag: str = "--version") -> Optional[Tuple[int, int, int]]:
+def interpreter_version(binary: str, flag: str = "--version") -> tuple[int, int, int] | None:
     code, out, err = run_capture([binary, flag], timeout_s=4.0)
     return parse_version(out or err) if code == 0 else None
 
 
-def required_interpreter(names: Sequence[str], minimum: Tuple[int, int, int], label: str) -> Tuple[bool, str]:
+def required_interpreter(names: Sequence[str], minimum: tuple[int, int, int], label: str) -> tuple[bool, str]:
     for name in names:
         found = which(name)
         if not found or is_windows_store_stub(found):
@@ -584,7 +584,7 @@ def writable_dir(path: Path) -> bool:
     return probe.is_dir() and os.access(probe, os.W_OK)
 
 
-def find_repo_root(start: Path) -> Optional[Path]:
+def find_repo_root(start: Path) -> Path | None:
     """Sube desde start hasta encontrar el repo aecb (harnesses.json raíz + aecb-agy/ y aecb-cc/)."""
     for directory in (start, *start.parents):
         registry = load_json_dict(directory / "harnesses.json")
@@ -617,7 +617,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     return parser
 
 
-def split_ids(raw: str) -> List[str]:
+def split_ids(raw: str) -> list[str]:
     return [part for part in (raw or "").split(",") if part.strip()]
 
 
@@ -643,8 +643,8 @@ def finish(report: Report, args: argparse.Namespace) -> int:
     return exit_code(report, strict=args.strict)
 
 
-def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], harness_version: str = "",
-              check_id: str = "DOC-16", home: Optional[Path] = None) -> CheckResult:
+def check_llm(project_dir: Path | None, registered: Callable[[Path], str], harness_version: str = "",
+              check_id: str = "DOC-16", home: Path | None = None) -> CheckResult:
     """DOC-16: delega en doctor_checks.check_llm (mantiene API estable de doctor_core)."""
     import doctor_checks  # noqa: PLC0415
 
@@ -652,8 +652,8 @@ def check_llm(project_dir: Optional[Path], registered: Callable[[Path], str], ha
                                    check_id=check_id, home=home)
 
 
-def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optional[Path] = None,
-                 claude_home: Optional[Path] = None, check_id: str = "DOC-20") -> CheckResult:
+def check_addons(repo_root: Path | None, harness_id: str = "agy", home: Path | None = None,
+                 claude_home: Path | None = None, check_id: str = "DOC-20") -> CheckResult:
     """DOC-20: delega en doctor_checks.check_addons (mantiene API estable de doctor_core)."""
     import doctor_checks  # noqa: PLC0415
 
@@ -661,14 +661,14 @@ def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optio
                                       claude_home=claude_home, check_id=check_id)
 
 
-def validate_scoped_rules(rules_dir: Path) -> List[str]:
+def validate_scoped_rules(rules_dir: Path) -> list[str]:
     """Valida reglas Markdown en ``rules_dir`` que declaran frontmatter ``paths:``."""
     import doctor_checks  # noqa: PLC0415
 
     return doctor_checks.validate_scoped_rules(rules_dir)
 
 
-def audit_prompts(repo_root: Path) -> List[str]:
+def audit_prompts(repo_root: Path) -> list[str]:
     """Audita prompts y skills en ``repo_root`` devolviendo hallazgos HIGH (RF-05)."""
     try:
         import prompt_audit  # noqa: PLC0415

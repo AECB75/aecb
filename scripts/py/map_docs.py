@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 import sys
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -56,9 +56,9 @@ def _sanitize_inline_code(line: str) -> str:
     return INLINE_CODE_REGEX.sub(_replace, line)
 
 
-def extract_links_from_markdown(file_path: Path, content: str) -> List[DocLink]:
+def extract_links_from_markdown(file_path: Path, content: str) -> list[DocLink]:
     """Extrae enlaces relativos de un archivo Markdown, ignorando bloques y fragmentos de código."""
-    links: List[DocLink] = []
+    links: list[DocLink] = []
     in_fence = False
     for line_idx, line in enumerate(content.splitlines(), start=1):
         stripped = line.strip()
@@ -94,9 +94,9 @@ def _resolve_link_target(source_file: Path, target_path: str) -> bool:
     return resolved.exists()
 
 
-def validate_links(doc_root: Path) -> List[DocLink]:
+def validate_links(doc_root: Path) -> list[DocLink]:
     """Escanea y valida todos los enlaces relativos bajo doc_root."""
-    results: List[DocLink] = []
+    results: list[DocLink] = []
     if not doc_root.exists():
         return results
 
@@ -121,9 +121,9 @@ def validate_links(doc_root: Path) -> List[DocLink]:
 
 
 def generate_report(
-    links: List[DocLink],
-    docs_map_issues: Optional[Sequence[str]] = None,
-) -> Tuple[int, str]:
+    links: list[DocLink],
+    docs_map_issues: Sequence[str] | None = None,
+) -> tuple[int, str]:
     """Genera un reporte textual estructurado de los enlaces auditados."""
     total = len(links)
     broken = [lnk for lnk in links if not lnk.is_valid]
@@ -161,7 +161,7 @@ def generate_report(
     return total_failures, "\n".join(report_lines)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parsea argumentos de línea de comandos."""
     parser = argparse.ArgumentParser(description="Auditoría y validación de enlaces documentales relativos.")
     parser.add_argument("--repo-root", type=Path, default=Path("."), help="Raíz del repositorio.")
@@ -179,14 +179,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Punto de entrada principal."""
     args = parse_args(argv)
     repo_root = args.repo_root.resolve()
     doc_root = args.doc_root if args.doc_root is not None else resolve_doc_path(repo_root, "doc_root")
 
     links = validate_links(doc_root)
-    docs_map_issues: Optional[List[str]] = None
+    docs_map_issues: list[str] | None = None
     should_check_map = args.check_docs_map or (args.doc_root is None and (repo_root / DOCS_MAP_REL).is_file())
     if should_check_map:
         docs_map_issues = validate_docs_map_targets(repo_root)

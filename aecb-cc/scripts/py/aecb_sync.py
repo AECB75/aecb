@@ -20,7 +20,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
-from typing import Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Iterable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -50,10 +50,10 @@ PLUGIN_ROOT_TOKEN = "${AECB_PLUGIN_ROOT}"
 HARNESS_AGY = "agy"
 PHASE_STATUS = stack_profiles.PHASE_STATUS
 PHASE_ALL = stack_profiles.PHASE_ALL
-VALID_PHASES: Tuple[str, ...] = (PHASE_STATUS, *stack_profiles.ALL_PROFILE_NAMES, PHASE_ALL)
+VALID_PHASES: tuple[str, ...] = (PHASE_STATUS, *stack_profiles.ALL_PROFILE_NAMES, PHASE_ALL)
 
 
-def default_dest(home: Optional[Path] = None) -> Path:
+def default_dest(home: Path | None = None) -> Path:
     return (home or Path.home()) / DEFAULT_PLUGIN_SUBPATH
 
 
@@ -63,8 +63,8 @@ def _copy_dir(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst)
 
 
-def _stage_skills_and_agents(repo_root: Path, stage: Path, phase: str) -> List[str]:
-    notes: List[str] = []
+def _stage_skills_and_agents(repo_root: Path, stage: Path, phase: str) -> list[str]:
+    notes: list[str] = []
     skills_src = repo_root / DIR_SKILLS
     agents_src = repo_root / DIR_AGENTS
     skills_dst = stage / DIR_SKILLS
@@ -94,7 +94,7 @@ def _stage_all_catalog(
     skills_dst: Path,
     agents_dst: Path,
     repo_root: Path,
-) -> List[str]:
+) -> list[str]:
     notes = ["[+] Sincronizando catálogo completo optimizado..."]
     if skills_src.is_dir():
         for entry in sorted(skills_src.iterdir()):
@@ -113,8 +113,8 @@ def _stage_all_catalog(
     return notes
 
 
-def _stage_adapter_assets(repo_root: Path, stage: Path, dest: Path) -> List[str]:
-    notes: List[str] = []
+def _stage_adapter_assets(repo_root: Path, stage: Path, dest: Path) -> list[str]:
+    notes: list[str] = []
     adapter_skills_dir = repo_root / DIR_ADAPTER / DIR_SKILLS
     if adapter_skills_dir.is_dir():
         for entry in sorted(adapter_skills_dir.iterdir()):
@@ -152,7 +152,7 @@ def _stage_scripts_and_templates(repo_root: Path, stage: Path) -> None:
         _copy_dir(templates_src, stage / DIR_TEMPLATES_DST)
 
 
-def stage_plugin(repo_root: Path, stage: Path, dest: Path, phase: str) -> List[str]:
+def stage_plugin(repo_root: Path, stage: Path, dest: Path, phase: str) -> list[str]:
     """Prepara el árbol completo del plugin en ``stage`` para ``phase``."""
     for subdir in (DIR_SKILLS, DIR_AGENTS, DIR_RULES):
         (stage / subdir).mkdir(parents=True, exist_ok=True)
@@ -236,7 +236,7 @@ def sync_phase(
     return rc
 
 
-def _delegate_repo(repo: Path, aecb_root: Path, phase_opt: Optional[str], auto: bool) -> int:
+def _delegate_repo(repo: Path, aecb_root: Path, phase_opt: str | None, auto: bool) -> int:
     action = "status" if phase_opt == PHASE_STATUS else "install"
     argv = [action, "--repo", str(repo), "--aecb-root", str(aecb_root)]
     if auto and action == "install":
@@ -244,14 +244,14 @@ def _delegate_repo(repo: Path, aecb_root: Path, phase_opt: Optional[str], auto: 
     return repo_profiles.main(argv)
 
 
-def _normalize_positional(args: argparse.Namespace) -> Tuple[str, Path]:
+def _normalize_positional(args: argparse.Namespace) -> tuple[str, Path]:
     phase = args.phase or args.phase_pos or PHASE_STATUS
     dest_raw = args.dest or args.dest_pos
     dest = Path(dest_raw).expanduser() if dest_raw else default_dest()
     return phase, dest
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Sincronizador de aecb (100 % Python stdlib).")
     parser.add_argument("phase_pos", nargs="?", default=None, help="Fase opcional posicional (status, generic, all...).")
     parser.add_argument("dest_pos", nargs="?", default=None, help="Directorio destino opcional posicional.")
@@ -267,7 +267,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)
