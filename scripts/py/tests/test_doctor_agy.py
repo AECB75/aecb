@@ -264,6 +264,7 @@ def test_sync_fix_uses_python_aecb_sync(tmp_path: Path, repo: Path, plugin: Path
     assert fix.argv[1].endswith("aecb_sync.py")
     assert "--phase" in fix.argv and "generic" in fix.argv
     assert "--dest" in fix.argv and str(plugin) in fix.argv
+    assert "--clean" not in fix.argv
     monkeypatch.setattr(core, "which", lambda name: None)
     fix_fallback = doc.sync_fix(_ctx(tmp_path, plugin, repo))
     assert fix_fallback.argv[0] == sys.executable
