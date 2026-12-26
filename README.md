@@ -22,7 +22,7 @@ Los harnesses y addons se declaran en [`harnesses.json`](harnesses.json) (carpet
 flowchart TD
     subgraph Core["Motor agnóstico aecb (raíz genérica, no instalable)"]
         Root["rules/AGENTS.md, skills/, agents/, templates/"]
-        Scripts["scripts/{py,ps1,sh}/ (motores $0, sync_harness.py, DOC-18)"]
+        Scripts["scripts/py/ (motores $0, sync_harness.py, DOC-18)"]
         Registry["harnesses.json (registro de harnesses y addons)"]
         Docs["doc/ v2 + .governance/"]
     end
@@ -91,7 +91,7 @@ flowchart LR
 
 | Pieza | Qué contiene | Cómo llega al harness / distribución |
 | :--- | :--- | :--- |
-| **Raíz** | [`rules/AGENTS.md`](rules/AGENTS.md), perfil `generic` (15 skills y 12 subagentes), catálogo Tier 2 y motores Python `$0` en `scripts/py/` (`DOC-18` incluido). | No se instala por sí sola; gobierna la construcción y auditoría. |
+| **Raíz** | [`rules/AGENTS.md`](rules/AGENTS.md), perfil `generic` (15 skills y 13 subagentes), catálogo Tier 2 y motores Python `$0` en `scripts/py/` (`DOC-18` incluido). | No se instala por sí sola; gobierna la construcción y auditoría. |
 | **[`aecb-agy`](aecb-agy/)** | Adaptador de Antigravity: [`plugin.json`](aecb-agy/plugin.json), [`hooks.json`](aecb-agy/hooks.json) (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`) y skills propias (`aecb-doctor`, `aecb-ui`). | `aecb-sync` compone adaptador + raíz en `~/.gemini/config/plugins/aecb-agy`. |
 | **[`aecb-cc`](aecb-cc/README.md)** | Adaptador de Claude Code (`.claude-plugin/`, `hooks/`, `commands/`, [`project-template/`](aecb-cc/project-template/CLAUDE.md)) y espejo generado ([`sync_harness.py`](scripts/py/sync_harness.py)). | Marketplace `aecb`; 7 packs de stack `aecb-<perfil>` (`ADR-0009`). |
 | **[`aecb-llm`](aecb-llm/)** | Addon opcional de conector LLM y proxy MCP: servidor único [`aecb_llm_mcp.py`](aecb-llm/scripts/py/aecb_llm_mcp.py) (`aecb-llm`), conector HTTP remoto y telemetría. | Opcional (`python install.py aecb-llm`); los cores funcionan sin él. |
@@ -198,7 +198,7 @@ python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py bench
 
 - **Frontera y autonomía**: con el núcleo instalado enlaza `VERIFICATION_MATRIX.md` (`VC-04`, `VC-05`), `EXCEPTIONS.md` y `release-gate`; en solitario opera al 100 % emitiendo un aviso no bloqueante ante la ausencia de `security_governance.py`.
 - **Catálogo (`~264` tokens eager; `+0` bytes en `rules/AGENTS.md`)**: `6` skills lazy (`secdev-requirements-risk`, `secdev-appsec-controls`, `secdev-code-dast-triage`, `secdev-supply-chain-ops`, `secdev-privacy-logging`, `secdev-qa-release-gate`), `3` subagentes de solo lectura (`secdev-appsec-reviewer`, `secdev-privacy-architect`, `secdev-qa-evaluator`), `3` comandos `/secdev-*`, `5` plantillas y `6` módulos Python stdlib `$0` (`secdev_core_bridge.py`, `secdev_privacy_audit.py`, `secdev_log_schema_check.py`, `secdev_http_audit.py` 100 % pasivo, `secdev_supply_hygiene.py`, `secdev_report_scaffold.py`).
-- **Diagramas de arquitectura y verificación**: [`DGRM_aecb_secdev_frontier_and_flow.mmd`](doc/01-architecture/dgrms/DGRM_aecb_secdev_frontier_and_flow.mmd), [`DGRM_aecb_secdev_verification_gate_sequence.mmd`](doc/01-architecture/dgrms/DGRM_aecb_secdev_verification_gate_sequence.mmd) y [`DGRM_aecb_plugin_migration_lifecycle.mmd`](doc/01-architecture/dgrms/DGRM_aecb_plugin_migration_lifecycle.mmd).
+- **Diagramas de arquitectura y verificación**: [`DGRM_aecb_secdev_frontier_and_flow.mmd`](doc/01-architecture/dgrms/DGRM_aecb_secdev_frontier_and_flow.mmd) y [`DGRM_aecb_secdev_verification_gate_sequence.mmd`](doc/01-architecture/dgrms/DGRM_aecb_secdev_verification_gate_sequence.mmd).
 
 ```mermaid
 flowchart LR
@@ -293,7 +293,7 @@ La documentación sigue el estándar **`/doc` v2** gobernado por [`.governance/d
 - 🦙 **[`doc/00-governance/LLM_GOVERNANCE.md`](doc/00-governance/LLM_GOVERNANCE.md)**: Gobernanza del conector LLM (endpoint compatible con OpenAI, addon opcional [`aecb-llm`](aecb-llm/), privacidad `private_globs`, sesiones `.json` y *session sink* HTTP fail-open).
 - 🛠️ **[`doc/00-governance/MANUAL_WORKFLOW.md`](doc/00-governance/MANUAL_WORKFLOW.md)**: Guía de paridad manual 1-a-1 CLI $\leftrightarrow$ Plugin y puntos de entrada flexibles (`IDEAS` $\rightarrow$ `REQ` $\rightarrow$ `PLAN` $\rightarrow$ `TODO`).
 - 🏗️ **[`doc/01-architecture/`](doc/01-architecture/GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md)**: Arquitectura del harness Antigravity, manual de paridad [`MANUAL_aecb_claude_parity_and_migration.md`](doc/01-architecture/MANUAL_aecb_claude_parity_and_migration.md) y diagramas [`DGRM_aecb_multi_plugin_architecture.mmd`](doc/01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd).
-- 🏛️ **[`doc/02-adr/README.md`](doc/02-adr/README.md)**: Índice de Architecture Decision Records (`ADR-0001`..[`ADR-0009`](doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)).
+- 🏛️ **[`doc/02-adr/README.md`](doc/02-adr/README.md)**: Índice de Architecture Decision Records (`ADR-0001`..[`ADR-0010`](doc/02-adr/ADR_aecb_0010_branching_strategy_archetypes.md)).
 - 🔄 **[`doc/03-domain-and-flows/`](doc/03-domain-and-flows/)**: Flujos de dominio y diagramas PlantUML / BPMN2.
 - ⚙️ **[`doc/04-operations/`](doc/04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Runbooks operativos (incluyendo [`MANUAL_aecb_llm.md`](doc/04-operations/runbooks/MANUAL_aecb_llm.md) y [`MANUAL_aecb_secdev.md`](doc/04-operations/runbooks/MANUAL_aecb_secdev.md)) y guías de configuración.
 - 🩺 **[`doc/05-post-mortems/`](doc/05-post-mortems/PM_fix_aecb_sync_repo_default_install_20261203_215415.md)**: Autopsias SRE 5-Whys (*blameless*).

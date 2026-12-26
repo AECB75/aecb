@@ -59,9 +59,13 @@
   - **[`ADR-0001`](02-adr/ADR_aecb_0001_two_tier_global_plugin_and_project_scaffolding.md)**: Arquitectura Two-Tier (Plugin Global + Scaffolding por Proyecto).
   - **[`ADR-0002`](02-adr/ADR_aecb_0002_multi_harness_architecture_and_agent_runtime_design.md)**: Arquitectura Multi-Harness (`aecb-agy` vs `aecb-cc`).
   - **[`ADR-0003`](02-adr/ADR_aecb_0003_doc_structure_v2_and_manual_parity.md)**: Arquitectura documental `/doc` v2, `.governance/docs-map.json` parametrizado y paridad CLI manual.
+  - **[`ADR-0004`](02-adr/ADR_aecb_0004_stack_profiles_declared_by_consumer_repo.md)**: Perfiles de stack declarados por el repositorio consumidor (plugin desacoplado).
   - **[`ADR-0005`](02-adr/ADR_aecb_0005_shared_backlog_multi_harness.md)**: Backlog compartido entre Claude Code y Antigravity (`backlog.py`, relevos y épicas).
+  - **[`ADR-0006`](02-adr/ADR_aecb_0006_agent_worktrees.md)**: Un worktree fijo por agente y reciclado tras el merge.
+  - **[`ADR-0007`](02-adr/ADR_aecb_0007_rename_and_harness_registry.md)**: Rename a `aecb` y registro de harnesses (`harnesses.json`).
   - **[`ADR-0008`](02-adr/ADR_aecb_0008_aecb_llm_connector.md)**: Conector LLM genérico como addon opcional `aecb-llm` (opción C).
   - **[`ADR-0009`](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)**: Nomenclatura canónica `aecb-*` para los 4 plugins, distribución propia y contrato multi-addon (`accepted`).
+  - **[`ADR-0010`](02-adr/ADR_aecb_0010_branching_strategy_archetypes.md)**: Arquetipos de estrategia de ramas Git (`tbd-tags` / `tbd-env-ff`) y promoción fast-forward (`accepted`).
 
 ---
 
@@ -81,7 +85,8 @@
 - 🧠 **[`MANUAL_gemini_deep_ops_multimodal.md`](04-operations/runbooks/MANUAL_gemini_deep_ops_multimodal.md)**: Diagnósticos multimodales bajo demanda con Gemini MCP.
 - 📊 **[`MANUAL_session_token_telemetry.md`](04-operations/runbooks/MANUAL_session_token_telemetry.md)**: Telemetría de tokens en sesión y política de auto-compactación.
 - 🧹 **[`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)**: Arquitectura multi-runtime en `scripts/` y poda agresiva de reglas.
-- 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..20`, manifiesto `.aecb-install.json` y `--fix` con confirmación.
+- 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..21`, manifiesto `.aecb-install.json` y `--fix` con confirmación.
+- 🌳 **[`MANUAL_agent_worktrees.md`](04-operations/runbooks/MANUAL_agent_worktrees.md)**: Un worktree fijo por agente (`agent_worktree.py`), reciclado tras el merge y aislamiento entre Claude Code y Antigravity.
 - 🛡️ **[`MANUAL_aecb_secdev.md`](04-operations/runbooks/MANUAL_aecb_secdev.md)**: Addon opcional de desarrollo seguro `aecb-secdev` (frontera `search-first`, catálogo, scripts stdlib `$0`, modo autónomo y rollback seguro).
 - 🧬 **[`MANUAL_unified_self_improvement.md`](04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Motor unificado de autodescubrimiento, hook `Stop` pasivo, instintos a doble nivel y promoción con *budget gate*.
 
