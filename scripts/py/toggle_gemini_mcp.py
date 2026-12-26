@@ -67,7 +67,7 @@ def toggle(config_path: Path, enable: bool) -> bool:
 
     server_cfg = servers.setdefault(SERVER_NAME, {
         "command": "npx",
-        "args": ["-y", "@rlabs/gemini-mcp"],
+        "args": ["-y", "@rlabs/gemini-mcp@1.0.0"],
         "env": {"GEMINI_API_KEY": "${GEMINI_API_KEY}"},
     })
 

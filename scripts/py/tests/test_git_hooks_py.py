@@ -146,3 +146,47 @@ def test_pre_push_blocks_protected_and_invalid_branches_allows_ff_promote(tmp_pa
     env_ff = {**os.environ, "AECB_PROMOTE_FF": "1"}
     res_ff = subprocess.run([sys.executable, str(hook)], cwd=repo, env=env_ff, input=ff_sandbox, capture_output=True, text=True, check=False)
     assert res_ff.returncode == 0
+
+
+def test_commit_msg_bypass_logs_security_event(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    assert install_git_hooks.install_hooks(repo, force=True) == 0
+    hook = repo / ".git" / "hooks" / "commit-msg"
+    bad = tmp_path / "bad_msg.txt"
+    bad.write_text("wip", encoding="utf-8")
+
+    env = {**os.environ, "GIT_HOOKS_BYPASS": "1"}
+    res = subprocess.run([sys.executable, str(hook), str(bad)], cwd=repo, env=env, capture_output=True, text=True, check=False)
+    assert res.returncode == 0
+    events_file = repo / ".git" / "aecb-security" / "events.jsonl"
+    assert events_file.is_file()
+    record = json.loads(events_file.read_text(encoding="utf-8").splitlines()[-1])
+    assert record["source"] == "commit-msg" and record["action"] == "GIT_HOOKS_BYPASS=1"
+
+
+def test_pre_commit_checks_staged_python_syntax_and_security(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    shutil.copy2(_SCRIPTS_DIR / "security_audit.py", repo / "scripts" / "py" / "security_audit.py")
+    assert install_git_hooks.install_hooks(repo, force=True) == 0
+    hook = repo / ".git" / "hooks" / "pre-commit"
+
+    bad_syntax = repo / "broken.py"
+    bad_syntax.write_text("def broken(:\n    pass\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "broken.py"], check=True)
+    res_syntax = subprocess.run([sys.executable, str(hook)], cwd=repo, capture_output=True, text=True, check=False)
+    assert res_syntax.returncode == 1
+    assert "sintaxis" in res_syntax.stdout.lower()
+
+    bad_syntax.write_text("import os\nos.system('ls')\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "broken.py"], check=True)
+    res_sec = subprocess.run([sys.executable, str(hook)], cwd=repo, capture_output=True, text=True, check=False)
+    assert res_sec.returncode == 1
+    assert "SEC-INJECTION-SHELL" in res_sec.stdout
+
+    bad_syntax.write_text("def ok() -> int:\n    return 42\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "broken.py"], check=True)
+    res_ok = subprocess.run([sys.executable, str(hook)], cwd=repo, capture_output=True, text=True, check=False)
+    assert res_ok.returncode == 0
+

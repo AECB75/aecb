@@ -8,6 +8,7 @@ dejando traza en ``security_events.py``.
 
 from __future__ import annotations
 
+import ast
 import os
 from pathlib import Path
 import subprocess
@@ -45,7 +46,7 @@ def _scripts_dir(repo_root: Path) -> Optional[Path]:
     return local if local.is_dir() else None
 
 
-def _staged_markdown(repo_root: Path) -> List[Path]:
+def _staged_files(repo_root: Path) -> List[Path]:
     proc = subprocess.run(
         ["git", "-C", str(repo_root), "diff", "--cached", "--name-only", "--diff-filter=ACM", "-z"],
         capture_output=True,
@@ -57,7 +58,7 @@ def _staged_markdown(repo_root: Path) -> List[Path]:
         return []
     files: List[Path] = []
     for rel in proc.stdout.split("\0"):
-        if rel.endswith(".md"):
+        if rel:
             path = repo_root / rel
             if path.is_file():
                 files.append(path)
@@ -105,6 +106,42 @@ def _lint_staged_markdown(repo_root: Path, scripts_dir: Optional[Path], staged_m
     return 0
 
 
+def _load_security_audit(scripts_dir: Optional[Path]):
+    if scripts_dir is None or not (scripts_dir / "security_audit.py").is_file():
+        return None
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    import security_audit  # noqa: PLC0415
+    return security_audit
+
+
+def _check_staged_python(repo_root: Path, scripts_dir: Optional[Path], staged_py: List[Path]) -> int:
+    print("[PRE-COMMIT] Validando archivos Python en staging...")
+    sec_audit = _load_security_audit(scripts_dir)
+    failed = False
+    for path in staged_py:
+        rel = path.relative_to(repo_root).as_posix()
+        try:
+            content = path.read_text(encoding=ENCODING)
+            ast.parse(content, filename=rel)
+        except (OSError, UnicodeDecodeError, SyntaxError) as exc:
+            print(f"[PRE-COMMIT ERROR] Error de sintaxis Python en '{rel}': {exc}")
+            failed = True
+            continue
+        if sec_audit is not None:
+            findings = sec_audit.scan_secrets_in_content(rel, content) + sec_audit.scan_command_injections(rel, content)
+            high = [f for f in findings if f.severity == sec_audit.SEVERITY_HIGH]
+            if high:
+                print(f"[PRE-COMMIT ERROR] Hallazgos de seguridad en '{rel}':")
+                for finding in high[:5]:
+                    print(f"  {finding.file_path}:{finding.line} [{finding.rule_id}] {finding.message}")
+                failed = True
+    if failed:
+        print("\n[PRE-COMMIT REJECTED] Se rechazó el commit debido a errores en archivos Python.")
+        return 1
+    return 0
+
+
 def main() -> int:
     repo_root = _repo_root()
     scripts_dir = _scripts_dir(repo_root)
@@ -123,10 +160,15 @@ def main() -> int:
                 print("[PRE-COMMIT REJECTED] Corrige los hallazgos de seguridad antes de hacer commit.")
                 return 1
 
-    staged_md = _staged_markdown(repo_root)
-    if not staged_md:
-        return 0
-    return _lint_staged_markdown(repo_root, scripts_dir, staged_md)
+    staged = _staged_files(repo_root)
+    staged_md = [p for p in staged if p.suffix == ".md"]
+    staged_py = [p for p in staged if p.suffix == ".py"]
+    failed = False
+    if staged_md and _lint_staged_markdown(repo_root, scripts_dir, staged_md) != 0:
+        failed = True
+    if staged_py and _check_staged_python(repo_root, scripts_dir, staged_py) != 0:
+        failed = True
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
