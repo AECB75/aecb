@@ -327,3 +327,34 @@ def test_launcher_resolves_doctor_claude():
         capture_output=True, text=True, cwd=REPO_ROOT, check=False,
     )
     assert res.returncode == 0, f"aecb.py doctor-claude falló: {res.stderr}"
+
+
+def test_rejects_non_compliant_explicit_title(tmp_path):
+    with pytest.raises(ctp.PhaseError, match="title"):
+        ctp.build_plan(tmp_path, FakeRunner(), "Plain prose title without type prefix")
+    with pytest.raises(ctp.PhaseError, match="title"):
+        ctp.build_plan(tmp_path, FakeRunner(), "[unknown]-[aecb]: invalid type")
+
+
+def test_epic_flag_injects_refs_alongside_closes_and_attaches_stitch_and_area_labels(tmp_path):
+    run = FakeRunner(dirty=" M scripts/py/backlog.py\n M app/live-editor/main.go")
+    args = ctp.parse_args([
+        "--repo", str(tmp_path),
+        "--title", "[feat]-[home-lab]: sync live-editor backlog",
+        "--epic", "90",
+        "--agent", "stitch",
+        "--yes",
+        "--skip-gate",
+    ])
+    assert ctp.run_phase(args, run, run) == 0
+    create = next(c for c in run.calls if c[:3] == ["gh", "pr", "create"])
+    body = create[create.index("--body") + 1]
+    assert "Closes #42" in body
+    assert "Refs #90" in body
+    labels = [create[i + 1] for i, tok in enumerate(create) if tok == "--label"]
+    assert "agent:stitch" in labels
+    assert "type:feat" in labels
+    assert "area:scripts" in labels
+    assert "area:live-editor" in labels
+    assert len(labels) == len(set(labels))
+

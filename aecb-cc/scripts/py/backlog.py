@@ -33,17 +33,20 @@ from backlog_gh import (  # noqa: E402, F401
     _sync_import_open,
     _sync_update_placeholder_bodies,
     _todo_rel_path,
+    agent_label,
     issue_body_for,
     link_task_issue,
     op_add,
     op_epic_add,
     op_epic_close,
+    op_epic_gh_create,
     op_epic_sync,
     op_gh_check,
     op_gh_sync,
     parity_diff,
     sync_gh_claim,
     sync_gh_done,
+    sync_gh_labels,
     sync_gh_status,
     task_block,
 )
@@ -135,6 +138,7 @@ from backlog_store import (  # noqa: E402, F401
     record,
     resolve_doc_path,
     run_gh,
+    run_gh_result,
     run_git,
     save_state,
     slugify,
@@ -230,7 +234,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(CMD_SESSION_CONTEXT, help="Devuelve el contexto mínimo de una tarea para abrir nueva sesión.")
     p.add_argument("id")
 
-    epic = sub.add_parser("epic", help="Épicas: add, sync, close.")
+    epic = sub.add_parser("epic", help="Épicas: add, sync, close, gh-create.")
     esub = epic.add_subparsers(dest="epic_cmd", required=True)
     p = esub.add_parser("add")
     p.add_argument("title")
@@ -238,6 +242,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = esub.add_parser("sync")
     p.add_argument("id", nargs="?")
     p = with_agent(esub.add_parser("close"))
+    p.add_argument("id")
+    p = with_agent(esub.add_parser("gh-create", help="Crea o reutiliza la issue padre de la épica y vincula sub-issues."))
     p.add_argument("id")
     return parser
 
@@ -321,6 +327,16 @@ def _dispatch_epic(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[st
             lines.append(f"Épica {item['id']}: {item['title']} ({item['total']} tareas: {counts})")
             lines.extend(f"  [{label}] {tid}" for tid, label in item["tasks"])
         return summary, lines or ["No hay épicas."]
+    if args.epic_cmd == "gh-create":
+        res = op_epic_gh_create(ctx, args.id, getattr(args, "agent", None))
+        action = "creada" if res["created_epic"] else "reutilizada"
+        msg = (
+            f"Épica {res['epic_id']} (#{res['epic_issue']}, {action}): "
+            f"sub-issues creadas={len(res['created_children'])}, "
+            f"vinculadas={len(res['linked_sub_issues'])}, "
+            f"respaldo={len(res['fallback_children'])}"
+        )
+        return res, [msg]
     messages = op_epic_close(ctx, args.id, validate_agent(args.agent))
     return messages, messages
 

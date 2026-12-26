@@ -101,6 +101,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "new_lifecycle_task.py",
     "validate_branch.py",
     "complete_task_pr.py",
+    "pr_metadata_check.py",
     "pr_steward.py",
     "pr_steward_ops.py",
     "generate_postmortem.py",

@@ -27,7 +27,14 @@ def test_manifest_names_are_unique_and_prefixed() -> None:
         assert len(names) == len(set(names)), repo
         assert all(re.fullmatch(r"[0-9A-F]{6}", s.color) for s in sync_labels.load_specs(MANIFEST, repo))
     types = [s.name for s in sync_labels.load_specs(MANIFEST, "AECB75/aecb") if s.name.startswith("type:")]
-    assert types == [f"type:{t}" for t in ("feat", "fix", "refactor", "chore", "docs", "infra", "test")]
+    assert types == [f"type:{t}" for t in ("feat", "fix", "refactor", "chore", "docs", "infra", "test", "epic")]
+    common_names = {s.name for s in sync_labels.load_specs(MANIFEST, "AECB75/aecb")}
+    assert "agent:stitch" in common_names
+    assert "type:epic" in common_names
+    homelab_names = {s.name for s in sync_labels.load_specs(MANIFEST, "AECB75/home-lab")}
+    assert "area:live-editor" in homelab_names
+    assert "agent:stitch" in homelab_names
+    assert "type:epic" in homelab_names
 
 
 def test_plan_renames_alias_creates_missing_and_prunes_only_on_request() -> None:
@@ -99,4 +106,18 @@ def test_backlog_gh_status_labels(monkeypatch) -> None:
     backlog_gh.sync_gh_claim(Path("."), 7, "agy", "feat/aecb/x")
     assert ("issue", "edit", "7", "--add-label", "agent:agy") in calls
     assert ("issue", "edit", "7", "--remove-label", "status:handoff") in calls
+    assert backlog_gh.agent_label("stitch") == "agent:stitch"
     assert backlog_gh.agent_label("human") is None
+
+
+def test_check_exits_zero_when_all_three_repos_match_manifest() -> None:
+    def fake_gh(args: Sequence[str]) -> str:
+        repo_path = args[1].split("/labels")[0].removeprefix("repos/")
+        specs = sync_labels.load_specs(MANIFEST, repo_path)
+        return json.dumps([{"name": s.name, "color": s.color, "description": s.description} for s in specs])
+
+    rc = sync_labels.main(
+        ["--repo", "AECB75/aecb", "--repo", "AECB75/home-lab", "--repo", "AECB75/fractal", "--check"],
+        gh=fake_gh,
+    )
+    assert rc == 0

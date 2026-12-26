@@ -591,3 +591,139 @@ def test_sqlite_concurrent_claims_have_single_winner(repo: Path, monkeypatch: py
     owner = load_state(locate_repo(repo))["tasks"]["configurar-tls-en-el-proxy"]["owner"]
     assert set(winners) == {owner}
     assert errors
+
+
+# ----------------------------------------------------------------- GitHub Epics & Stitch
+
+
+def test_stitch_agent_supported_and_labeled():
+    assert "stitch" in backlog.AGENTS
+    assert backlog.agent_label("stitch") == "agent:stitch"
+    assert backlog.agent_label("claude") == "agent:claude"
+    assert backlog.agent_label("agy") == "agent:agy"
+    assert backlog.agent_label("human") is None
+
+
+def test_epic_gh_create_creates_parent_links_sub_issues_and_is_idempotent(repo: Path, monkeypatch: pytest.MonkeyPatch, capsys):
+    created_titles = []
+    api_calls = []
+    next_issue = {"num": 100}
+
+    def fake_run_gh(cwd: Path, *args: str):
+        if args[:2] == ("issue", "create"):
+            title_idx = args.index("--title") + 1
+            created_titles.append((args[title_idx], list(args)))
+            num = next_issue["num"]
+            next_issue["num"] += 1
+            return f"https://github.com/AECB75/aecb/issues/{num}"
+        return ""
+
+    def fake_run_gh_result(cwd: Path, *args: str):
+        api_calls.append(args)
+        if args[0] == "api" and "--jq" in args and ".id" in args:
+            child_num = int(args[1].rsplit("/", 1)[-1])
+            return 0, str(9000 + child_num), ""
+        if args[0] == "api" and "POST" in args and args[3].endswith("/sub_issues"):
+            return 0, "{}", ""
+        return 0, "", ""
+
+    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
+    monkeypatch.setattr(backlog, "run_gh_result", fake_run_gh_result)
+
+    assert main(["--repo", str(repo), "--json", "epic", "gh-create", "observabilidad", "--agent", "stitch"]) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["epic_issue"] == 100
+    assert first["created_epic"] is True
+    assert set(first["created_children"]) == {101, 102}
+    assert set(first["linked_sub_issues"]) == {101, 102}
+    assert first["fallback_used"] is False
+
+    parent_args = created_titles[0][1]
+    assert "type:epic" in parent_args
+    assert "agent:stitch" in parent_args
+
+    todo_text = locate_repo(repo).todo_path.read_text(encoding="utf-8")
+    assert "## Épica: Observabilidad (#100)" in todo_text
+    assert [e.epic_id for e in parse_backlog(todo_text).epics] == ["observabilidad"]
+    assert [e.issue for e in parse_backlog(todo_text).epics] == [100]
+
+    post_calls = [c for c in api_calls if "POST" in c and any(a.endswith("/issues/100/sub_issues") for a in c)]
+    assert len(post_calls) == 2
+    assert any("sub_issue_id=9101" in c for c in post_calls)
+    assert any("sub_issue_id=9102" in c for c in post_calls)
+
+    created_titles.clear()
+    assert main(["--repo", str(repo), "--json", "epic", "gh-create", "observabilidad", "--agent", "stitch"]) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["epic_issue"] == 100
+    assert second["created_epic"] is False
+    assert second["created_children"] == []
+    assert created_titles == []
+
+
+def test_epic_gh_create_falls_back_to_task_list_on_403_404(repo: Path, monkeypatch: pytest.MonkeyPatch, caplog):
+    edits = []
+    next_issue = {"num": 200}
+
+    def fake_run_gh(cwd: Path, *args: str):
+        if args[:2] == ("issue", "create"):
+            num = next_issue["num"]
+            next_issue["num"] += 1
+            return f"https://github.com/AECB75/aecb/issues/{num}"
+        if args[:2] == ("issue", "view"):
+            return "## 1. Motivación\n\nÉpica."
+        if args[:2] == ("issue", "edit"):
+            edits.append(args)
+            return ""
+        return ""
+
+    def fake_run_gh_result(cwd: Path, *args: str):
+        if "POST" in args and any(a.endswith("/sub_issues") for a in args):
+            return 1, "", "gh: Resource not accessible by integration (HTTP 403)"
+        return 0, "555", ""
+
+    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
+    monkeypatch.setattr(backlog, "run_gh_result", fake_run_gh_result)
+
+    with caplog.at_level("WARNING", logger="backlog"):
+        res = backlog.op_epic_gh_create(ctx_for(repo), "observabilidad", agent="stitch")
+
+    assert res["epic_issue"] == 200
+    assert res["linked_sub_issues"] == []
+    assert res["fallback_used"] is True
+    assert set(res["fallback_children"]) == {201, 202}
+    assert any("403/404" in rec.message for rec in caplog.records)
+    assert edits
+    body_arg = edits[-1][edits[-1].index("--body") + 1]
+    assert "- [ ] #201" in body_arg and "- [ ] #202" in body_arg
+
+
+def test_parity_diff_and_gh_sync_detect_missing_epic_issue_and_child_refs(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    todo_sample = (
+        "# Backlog\n\n"
+        "## Épica: Sin issue padre\n\n"
+        "- [ ] **Tarea A**\n"
+        "  <!-- aecb-task: id=tarea-a issue=11 -->\n\n"
+        "## Épica: Con issue padre (#20)\n\n"
+        "- [ ] **Tarea B sin ref**\n"
+        "  <!-- aecb-task: id=tarea-b issue=21 -->\n\n"
+        "- [ ] **Tarea C con ref**\n"
+        "  <!-- aecb-task: id=tarea-c issue=22 -->\n"
+    )
+    parsed = parse_backlog(todo_sample)
+    gh_issues = [
+        {"number": 11, "state": "OPEN", "body": "sin padre"},
+        {"number": 20, "state": "OPEN", "body": "## 1. Motivación\nÉpica 20"},
+        {"number": 21, "state": "OPEN", "body": "no menciona la épica"},
+        {"number": 22, "state": "OPEN", "body": "Refs #20"},
+    ]
+    diff = backlog.parity_diff(parsed, gh_issues)
+    assert diff["epic_without_open_issue"] == ["sin-issue-padre"]
+    assert diff["task_missing_epic_ref"] == ["tarea-b (#21 -> epic #20)"]
+
+    ctx = ctx_for(repo)
+    ctx.repo.todo_path.write_text(todo_sample, encoding="utf-8")
+    monkeypatch.setattr(backlog, "_fetch_gh_issues", lambda _cwd: gh_issues)
+    sync_res = backlog.op_gh_sync(ctx, sync_bodies=False)
+    assert sync_res["epic_without_open_issue"] == ["sin-issue-padre"]
+    assert sync_res["task_missing_epic_ref"] == ["tarea-b (#21 -> epic #20)"]
