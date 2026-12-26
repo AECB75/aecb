@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 import json
 from pathlib import Path
 import sys
@@ -324,3 +325,325 @@ def test_http_unreachable_is_pool_error() -> None:
         "id": "r", "description": "d", "transport": {"type": "http", "url": "http://127.0.0.1:9/mcp"}}]})
     with pytest.raises(pool.PoolError, match="no responde"):
         pool.MCPPool(registry, environ={}).call_tool("r", "x", {})
+
+
+# --- concurrencia stdio y http ---------------------------------------------------
+
+CONCURRENT_STDIO = r'''
+import json, os, sys, threading, time
+
+write_lock = threading.Lock()
+state_lock = threading.Lock()
+active = 0
+peak = 0
+
+def send(msg):
+    with write_lock:
+        sys.stdout.write(json.dumps(msg) + "\n")
+        sys.stdout.flush()
+
+def handle(msg):
+    global active, peak
+    method, rid = msg.get("method"), msg.get("id")
+    if rid is None:
+        return
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": rid, "result": {"protocolVersion": "2025-06-18"}})
+        return
+    if method != "tools/call":
+        return
+    name = msg["params"]["name"]
+    args = msg["params"]["arguments"]
+    if name == "crash":
+        os._exit(1)
+    if name == "hang":
+        time.sleep(30)
+        return
+    with state_lock:
+        active += 1
+        if active > peak:
+            peak = active
+    delay = float(args.get("delay", 0.0))
+    if delay > 0:
+        time.sleep(delay)
+    with state_lock:
+        active -= 1
+        cur_peak = peak
+    with write_lock:
+        sys.stdout.write("ruido no json\n")
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/message", "params": {}}) + "\n")
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": rid, "method": "roots/list"}) + "\n")
+        sys.stdout.flush()
+    if name == "fail":
+        send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32000, "message": "error concurrente"}})
+    else:
+        send({"jsonrpc": "2.0", "id": rid, "result": {"tag": args.get("tag"), "pid": os.getpid(), "peak": cur_peak}})
+
+for line in sys.stdin:
+    threading.Thread(target=handle, args=(json.loads(line),), daemon=True).start()
+'''
+
+
+@pytest.fixture()
+def concurrent_stdio_script(tmp_path: Path) -> Path:
+    script = tmp_path / "concurrent_mcp.py"
+    script.write_text(CONCURRENT_STDIO, encoding="utf-8")
+    return script
+
+
+@pytest.fixture()
+def concurrent_stdio_pool(concurrent_stdio_script: Path) -> Iterator[pool.MCPPool]:
+    registry = reg.parse_registry({"servers": [{
+        "id": "concurrent", "description": "Servidor concurrente",
+        "transport": {"type": "stdio", "command": sys.executable, "args": [str(concurrent_stdio_script)]},
+    }]}, reg.ProxyConfig(idle_timeout_s=10, call_timeout_s=5))
+    mcp = pool.MCPPool(registry, environ={})
+    yield mcp
+    mcp.close_all()
+
+
+def test_stdio_concurrent_out_of_order_responses(concurrent_stdio_pool: pool.MCPPool) -> None:
+    warm = concurrent_stdio_pool.call_tool("concurrent", "work", {"tag": "warm", "delay": 0.0})
+    specs = [("slow-0", 0.22), ("fast-1", 0.01), ("mid-2", 0.14), ("fast-3", 0.04)]
+    completed: List[str] = []
+    comp_lock = threading.Lock()
+
+    def invoke(spec: tuple[str, float]) -> Dict[str, Any]:
+        tag, delay = spec
+        res = concurrent_stdio_pool.call_tool("concurrent", "work", {"tag": tag, "delay": delay})
+        with comp_lock:
+            completed.append(tag)
+        return res
+
+    with ThreadPoolExecutor(max_workers=len(specs)) as ex:
+        results = list(ex.map(invoke, specs))
+
+    assert [r["tag"] for r in results] == [tag for tag, _ in specs]
+    assert all(r["pid"] == warm["pid"] for r in results)
+    assert max(r["peak"] for r in results) >= 2
+    assert completed.index("fast-1") < completed.index("slow-0")
+
+
+def test_stdio_child_crash_wakes_all_concurrent_waiters(concurrent_stdio_pool: pool.MCPPool) -> None:
+    concurrent_stdio_pool.call_tool("concurrent", "work", {"tag": "warm", "delay": 0.0})
+    errors: List[BaseException] = []
+    err_lock = threading.Lock()
+
+    def run_hang() -> None:
+        try:
+            concurrent_stdio_pool.call_tool("concurrent", "hang", {})
+        except BaseException as exc:
+            with err_lock:
+                errors.append(exc)
+
+    threads = [threading.Thread(target=run_hang) for _ in range(3)]
+    for t in threads:
+        t.start()
+    time.sleep(0.08)
+
+    t0 = time.monotonic()
+    with pytest.raises(pool.PoolError):
+        concurrent_stdio_pool.call_tool("concurrent", "crash", {})
+    for t in threads:
+        t.join(timeout=2.0)
+    elapsed = time.monotonic() - t0
+
+    assert len(errors) == 3
+    assert all(isinstance(exc, pool.PoolError) for exc in errors)
+    assert elapsed < 2.0
+    assert not concurrent_stdio_pool.is_connected("concurrent")
+
+
+def test_stdio_close_wakes_all_concurrent_waiters(concurrent_stdio_script: Path) -> None:
+    client = pool.StdioClient(
+        reg.Transport(kind="stdio", command=sys.executable, args=(str(concurrent_stdio_script),)),
+        timeout_s=5.0,
+    )
+    client.start()
+    errors: List[BaseException] = []
+    err_lock = threading.Lock()
+
+    def run_hang() -> None:
+        try:
+            client.request("tools/call", {"name": "hang", "arguments": {}})
+        except BaseException as exc:
+            with err_lock:
+                errors.append(exc)
+
+    threads = [threading.Thread(target=run_hang) for _ in range(3)]
+    for t in threads:
+        t.start()
+    deadline = time.monotonic() + 2.0
+    while len(client._waiters) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert len(client._waiters) == 3
+
+    t0 = time.monotonic()
+    client.close()
+    for t in threads:
+        t.join(timeout=2.0)
+    elapsed = time.monotonic() - t0
+
+    assert len(errors) == 3
+    assert all(isinstance(exc, pool.PoolError) for exc in errors)
+    assert elapsed < 2.0
+    assert client._waiters == {}
+
+
+def test_stdio_timeout_cleans_up_waiter(concurrent_stdio_script: Path) -> None:
+    client = pool.StdioClient(
+        reg.Transport(kind="stdio", command=sys.executable, args=(str(concurrent_stdio_script),)),
+        timeout_s=0.1,
+    )
+    client.start()
+    try:
+        with pytest.raises(pool.PoolError, match="no respondió"):
+            client.request("tools/call", {"name": "hang", "arguments": {}})
+        assert client._waiters == {}
+    finally:
+        client.close()
+
+
+def test_rpc_error_does_not_disrupt_concurrent_stdio_calls(concurrent_stdio_pool: pool.MCPPool) -> None:
+    pid = concurrent_stdio_pool.call_tool("concurrent", "work", {"tag": "warm", "delay": 0.0})["pid"]
+
+    def call_ok(tag: str) -> Dict[str, Any]:
+        return concurrent_stdio_pool.call_tool("concurrent", "work", {"tag": tag, "delay": 0.15})
+
+    def call_fail() -> None:
+        concurrent_stdio_pool.call_tool("concurrent", "fail", {"delay": 0.02})
+
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        fut_a = ex.submit(call_ok, "ok-a")
+        fut_b = ex.submit(call_ok, "ok-b")
+        fut_err = ex.submit(call_fail)
+        with pytest.raises(pool.RpcError, match="error concurrente"):
+            fut_err.result()
+        res_a = fut_a.result()
+        res_b = fut_b.result()
+
+    assert res_a["tag"] == "ok-a" and res_a["pid"] == pid
+    assert res_b["tag"] == "ok-b" and res_b["pid"] == pid
+    assert concurrent_stdio_pool.is_connected("concurrent")
+    assert concurrent_stdio_pool.call_tool("concurrent", "work", {"tag": "after", "delay": 0.0})["pid"] == pid
+
+
+@pytest.fixture()
+def concurrent_http_setup() -> Iterator[Any]:
+    state = {"active": 0, "peak": 0}
+    state_lock = threading.Lock()
+
+    class ConcurrentHandler(BaseHTTPRequestHandler):
+        def log_message(self, *_args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:  # noqa: N802 - API de http.server
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+            if "id" not in body:
+                self.send_response(202)
+                self.end_headers()
+                return
+            if body["method"] == "initialize":
+                reply: Dict[str, Any] = {
+                    "jsonrpc": "2.0", "id": body["id"], "result": {"protocolVersion": "2025-06-18"},
+                }
+                session_header = "sess-conc"
+            else:
+                name = body["params"]["name"]
+                args = body["params"]["arguments"]
+                with state_lock:
+                    state["active"] += 1
+                    state["peak"] = max(state["peak"], state["active"])
+                delay = float(args.get("delay", 0.0))
+                if delay > 0:
+                    time.sleep(delay)
+                with state_lock:
+                    state["active"] -= 1
+                    cur_peak = state["peak"]
+                if name == "fail":
+                    reply = {
+                        "jsonrpc": "2.0", "id": body["id"],
+                        "error": {"code": -32000, "message": "error http concurrente"},
+                    }
+                else:
+                    reply = {
+                        "jsonrpc": "2.0", "id": body["id"],
+                        "result": {"tag": args.get("tag"), "peak": cur_peak},
+                    }
+                session_header = ""
+            payload = json.dumps(reply).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            if session_header:
+                self.send_header("Mcp-Session-Id", session_header)
+            self.end_headers()
+            self.wfile.write(payload)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), ConcurrentHandler)
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    registry = reg.parse_registry({"servers": [{
+        "id": "remote", "description": "d",
+        "transport": {"type": "http", "url": f"http://127.0.0.1:{server.server_port}/mcp"},
+    }]}, reg.ProxyConfig(idle_timeout_s=10, call_timeout_s=5))
+    try:
+        yield registry, state
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_http_concurrent_out_of_order_responses(concurrent_http_setup: Any) -> None:
+    http_registry, state = concurrent_http_setup
+    mcp = pool.MCPPool(http_registry, environ={})
+    try:
+        mcp.call_tool("remote", "work", {"tag": "warm", "delay": 0.0})
+        state["peak"] = 0
+        specs = [("slow-0", 0.25), ("fast-1", 0.01), ("mid-2", 0.15), ("fast-3", 0.04)]
+        completed: List[str] = []
+        comp_lock = threading.Lock()
+
+        def invoke(spec: tuple[str, float]) -> Dict[str, Any]:
+            tag, delay = spec
+            res = mcp.call_tool("remote", "work", {"tag": tag, "delay": delay})
+            with comp_lock:
+                completed.append(tag)
+            return res
+
+        with ThreadPoolExecutor(max_workers=len(specs)) as ex:
+            results = list(ex.map(invoke, specs))
+
+        assert [r["tag"] for r in results] == [tag for tag, _ in specs]
+        assert state["peak"] >= 2
+        assert completed.index("fast-1") < completed.index("slow-0")
+    finally:
+        mcp.close_all()
+
+
+def test_rpc_error_does_not_disrupt_concurrent_http_calls(concurrent_http_setup: Any) -> None:
+    http_registry, _ = concurrent_http_setup
+    mcp = pool.MCPPool(http_registry, environ={})
+    try:
+        mcp.call_tool("remote", "work", {"tag": "warm", "delay": 0.0})
+
+        def call_ok(tag: str) -> Dict[str, Any]:
+            return mcp.call_tool("remote", "work", {"tag": tag, "delay": 0.15})
+
+        def call_fail() -> None:
+            mcp.call_tool("remote", "fail", {"delay": 0.02})
+
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            fut_a = ex.submit(call_ok, "ok-a")
+            fut_b = ex.submit(call_ok, "ok-b")
+            fut_err = ex.submit(call_fail)
+            with pytest.raises(pool.RpcError, match="error http concurrente"):
+                fut_err.result()
+            res_a = fut_a.result()
+            res_b = fut_b.result()
+
+        assert res_a["tag"] == "ok-a"
+        assert res_b["tag"] == "ok-b"
+        assert mcp.is_connected("remote")
+        assert mcp.call_tool("remote", "work", {"tag": "after", "delay": 0.0})["tag"] == "after"
+    finally:
+        mcp.close_all()
