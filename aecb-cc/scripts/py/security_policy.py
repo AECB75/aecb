@@ -32,6 +32,7 @@ import os
 from pathlib import Path
 import sys
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+import urllib.parse
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -65,6 +66,86 @@ DEFAULT_REGISTRIES: Tuple[str, ...] = (
     "https://repo.maven.apache.org",
     "https://proxy.golang.org",
 )
+_DEFAULT_HTTPS_PORT = 443
+
+
+def _has_forbidden_url_chars(raw: str) -> bool:
+    return "\\" in raw or any(ord(c) < 0x20 or ord(c) == 0x7F or c.isspace() for c in raw)
+
+
+def _parse_registry_url(
+    raw: str, *, allow_query_fragment: bool = True
+) -> Optional[Tuple[str, str, int, Tuple[str, ...]]]:
+    """Analiza una URL HTTPS de registro y devuelve (scheme, host, port, path_segments) o None."""
+    if not isinstance(raw, str) or not raw or _has_forbidden_url_chars(raw):
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(raw)
+    except ValueError:
+        return None
+    scheme = parsed.scheme.lower()
+    if scheme != "https":
+        return None
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        return None
+    if parsed.netloc.endswith(":"):
+        return None
+    host = parsed.hostname
+    if not host:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if port is not None and not (1 <= port <= 65535):
+        return None
+    if not allow_query_fragment and (parsed.query or parsed.fragment):
+        return None
+    segments: List[str] = []
+    for seg in parsed.path.split("/"):
+        if not seg:
+            continue
+        decoded = urllib.parse.unquote(seg)
+        if (
+            seg in (".", "..")
+            or decoded in (".", "..")
+            or "/" in decoded
+            or "\\" in decoded
+            or any(ord(c) < 0x20 or ord(c) == 0x7F for c in decoded)
+        ):
+            return None
+        segments.append(seg)
+    return scheme, host.lower(), _DEFAULT_HTTPS_PORT if port is None else port, tuple(segments)
+
+
+def normalize_registry_url(raw: str) -> Optional[str]:
+    """Devuelve la forma canónica ``https://host[:port][/path]`` de un registro, o None si no es válida."""
+    parsed = _parse_registry_url(raw.strip() if isinstance(raw, str) else raw, allow_query_fragment=False)
+    if parsed is None:
+        return None
+    scheme, host, port, segments = parsed
+    host_fmt = f"[{host}]" if ":" in host else host
+    port_fmt = "" if port == _DEFAULT_HTTPS_PORT else f":{port}"
+    path_fmt = f"/{'/'.join(segments)}" if segments else ""
+    return f"{scheme}://{host_fmt}{port_fmt}{path_fmt}"
+
+
+def is_allowed_registry(url: str, allowed_registries: Sequence[str]) -> bool:
+    """Comprueba si ``url`` coincide en esquema, host, puerto y frontera de ruta con ``allowed_registries``."""
+    candidate = _parse_registry_url(url, allow_query_fragment=True)
+    if candidate is None:
+        return False
+    c_scheme, c_host, c_port, c_segments = candidate
+    for entry in allowed_registries:
+        allowed = _parse_registry_url(entry, allow_query_fragment=False)
+        if allowed is None:
+            continue
+        a_scheme, a_host, a_port, a_segments = allowed
+        if (c_scheme, c_host, c_port) != (a_scheme, a_host, a_port):
+            continue
+        if len(c_segments) >= len(a_segments) and c_segments[: len(a_segments)] == a_segments:
+            return True
+    return False
 DEFAULT_TOOL_TIMEOUT_S = 120
 DEFAULT_SEMGREP_CONFIG = "p/owasp-top-ten"
 KEY_SEMGREP = "semgrep_config"
@@ -201,7 +282,14 @@ def _apply_trusted(policy: SecurityPolicy, data: Mapping[str, Any], errors: List
         changes[KEY_TOOLS] = tools
     registries = _str_list(data.get(KEY_REGISTRIES))
     if registries is not None:
-        changes[KEY_REGISTRIES] = registries
+        normalized: List[str] = []
+        for raw in registries:
+            norm = normalize_registry_url(raw)
+            if norm is None:
+                errors.append(f"allowed_registries contiene URL no válida '{raw}'.")
+            elif norm not in normalized:
+                normalized.append(norm)
+        changes[KEY_REGISTRIES] = tuple(normalized)
     semgrep = data.get(KEY_SEMGREP)
     if isinstance(semgrep, str) and semgrep.strip():
         changes[KEY_SEMGREP] = semgrep.strip()
@@ -237,10 +325,21 @@ def _tighten_registries(policy: SecurityPolicy, value: Any, ignored: List[str]) 
     registries = _str_list(value)
     if registries is None:
         return {}
-    extra = [r for r in registries if r not in policy.allowed_registries]
+    allowed_canon = tuple(dict.fromkeys(
+        norm for r in policy.allowed_registries if (norm := normalize_registry_url(r)) is not None
+    ))
+    allowed_set = set(allowed_canon)
+    extra: List[str] = []
+    requested: set[str] = set()
+    for raw in registries:
+        norm = normalize_registry_url(raw)
+        if norm is None or norm not in allowed_set:
+            extra.append(raw)
+        else:
+            requested.add(norm)
     if extra:
         ignored.append(f"allowed_registries añade {', '.join(extra)}")
-    return {KEY_REGISTRIES: tuple(r for r in policy.allowed_registries if r in registries)}
+    return {KEY_REGISTRIES: tuple(r for r in allowed_canon if r in requested)}
 
 
 def _repo_path(root: Path, raw: Any, fallback: str, errors: List[str]) -> str:

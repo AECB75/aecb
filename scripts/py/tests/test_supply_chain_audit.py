@@ -175,3 +175,35 @@ def test_cve_waiver_without_vex_fails_when_policy_requires_vex(tmp_path: Path) -
     _loaded, findings = _audit(root)
     assert any(f.control == sca.C_EXCEPTIONS and f.status == sca.STATUS_FAIL and "VEX" in f.message for f in findings)
     assert sca.exit_code(findings) == sca.EXIT_FAIL
+
+
+def test_registry_text_findings_and_manifest_guard_flag_url_bypasses() -> None:
+    import hook_manifest_guard as mg  # noqa: PLC0415
+    import security_policy as sp  # noqa: PLC0415
+
+    policy = sp.SecurityPolicy(mode=sp.MODE_ENFORCE)
+    bypass_cases = [
+        ("requirements.txt", "--index-url https://pypi.org/simple.evil.example/\n"),
+        ("requirements.txt", "--extra-index-url https://files.pythonhosted.org.evil.example/simple\n"),
+        (".npmrc", "registry=https://registry.npmjs.org.evil.example/\n"),
+        (".npmrc", "registry=https://registry.npmjs.org@evil.example/\n"),
+        ("pip.conf", "index-url = https://pypi.org:8443/simple\n"),
+        ("requirements.txt", "--index-url https://pypi.org/simple/../evil\n"),
+        ("requirements.txt", "--index-url https://pypi.org/simple/%2e%2e/evil\n"),
+    ]
+    for path, text in bypass_cases:
+        audit_findings = sca.registry_text_findings(path, text, policy.allowed_registries)
+        assert len(audit_findings) == 1 and audit_findings[0].control == sca.C_REGISTRY, (path, text)
+        manifest_findings = mg.findings_for(path, text, policy)
+        assert len(manifest_findings) == 1 and manifest_findings[0].control == sca.C_REGISTRY, (path, text)
+
+    valid_cases = [
+        ("requirements.txt", "--index-url https://pypi.org/simple\n"),
+        ("requirements.txt", "--index-url https://pypi.org/simple/\n"),
+        ("requirements.txt", "--index-url https://pypi.org:443/simple/pkg/\n"),
+        (".npmrc", "registry=https://registry.npmjs.org/\n"),
+    ]
+    for path, text in valid_cases:
+        assert sca.registry_text_findings(path, text, policy.allowed_registries) == [], (path, text)
+        assert mg.findings_for(path, text, policy) == [], (path, text)
+
