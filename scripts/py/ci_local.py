@@ -92,14 +92,16 @@ def _plugin_script(root: Path, name: str) -> str:
 
 MD_LINT = "markdownlint"
 MD_CONFIG = ".markdownlint.json"
-MD_TARGETS = ("doc/**/*.md", "README.md")
+MD_TARGETS = ("**/*.md",)
+FLAG_CHECK = "--check"
+SAST_TOOLS = frozenset({"semgrep", "bandit", "gosec", "gitleaks", "trivy"})
 
 
 def _markdownlint(root: Path) -> Tuple[str, ...]:
     script = _plugin_script(root, "markdown_lint.py")
     if not Path(script).is_file():
         return ()
-    return (PY, script, "--check", "--config", MD_CONFIG, "--root", str(root), *MD_TARGETS)
+    return (PY, script, FLAG_CHECK, "--config", MD_CONFIG, "--root", str(root), *MD_TARGETS)
 
 
 def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
@@ -297,11 +299,15 @@ def default_steps(root: Path) -> List[Step]:
         Step("mutation", (PY, _plugin_script(root, "mutation_gate.py"), "--repo", str(root)), fast=False,
              needs=(_plugin_script(root, "mutation_gate.py"),)),
         Step("templates", (PY, _script(root, "doc_templates.py"), "check"), needs=("scripts/py/doc_templates.py",)),
+        Step("harness_audit", (PY, _script(root, "harness_audit.py"), "--repo", str(root), FLAG_CHECK),
+             needs=("scripts/py/harness_audit.py",)),
+        Step("map_docs", (PY, _script(root, "map_docs.py"), "--repo-root", str(root), "--check-docs-map"),
+             needs=("scripts/py/map_docs.py",)),
         Step("language_purity", (PY, _plugin_script(root, "language_purity.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "language_purity.py"),)),
         Step("plugin_validate", _plugin_validate_cmd(root)),
         Step("plugin_eval", _plugin_eval_cmd(root)),
-        Step("mirror", (PY, _script(root, "sync_harness.py"), "--check"), needs=("scripts/py/sync_harness.py",)),
+        Step("mirror", (PY, _script(root, "sync_harness.py"), FLAG_CHECK), needs=("scripts/py/sync_harness.py",)),
         Step("parity", (PY, _script(root, "audit_plugin_parity.py")), needs=("scripts/py/audit_plugin_parity.py",)),
     ]
     return steps
@@ -359,17 +365,25 @@ def _required_tools(root: Path) -> frozenset:
     return frozenset(policy.all_required_tools()) if policy.fail_closed else frozenset()
 
 
-def _missing_status(step: Step, reason: str, required: frozenset) -> str:
+def _is_step_required(step: Step, required: frozenset) -> bool:
     tool = step.argv[0] if step.argv else step.name
     if step.name in required or Path(str(tool)).name in required:
+        return True
+    return step.name == "sast" and bool(required & SAST_TOOLS)
+
+
+def _missing_status(step: Step, reason: str, required: frozenset) -> str:
+    if _is_step_required(step, required):
         return f"{STATUS_FAIL} ({reason}; obligatoria por la política)"
     return f"{STATUS_SKIP} ({reason})"
 
 
-def _status(code: int) -> str:
+def _status(code: int, step: Optional[Step] = None, required: frozenset = frozenset()) -> str:
     if code == 0:
         return STATUS_OK
     if code == EXIT_SKIP:
+        if step is not None and _is_step_required(step, required):
+            return f"{STATUS_FAIL} (herramienta no instalada; obligatoria por la política)"
         return STATUS_SKIP
     return STATUS_DEGRADED if code == EXIT_DEGRADED else STATUS_FAIL
 
@@ -390,7 +404,7 @@ def run_steps(steps: Sequence[Step], root: Path, fast: bool = False, only: Seque
             continue
         started = time.monotonic()
         code = runner(step.argv, root)
-        results.append((step.name, _status(code), time.monotonic() - started))
+        results.append((step.name, _status(code, step, needed), time.monotonic() - started))
     return results
 
 
@@ -488,12 +502,25 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _record_ci_skip(root: Path) -> None:
+    try:
+        import security_events  # noqa: PLC0415
+    except ImportError as exc:
+        print(f"[ci-local] no se pudo cargar security_events: {exc}", file=sys.stderr)
+        return
+    security_events.emit(
+        "ci_bypass", "ci-local", "AECB_CI_SKIP=1", "warned",
+        start=root, resource_type="ci-gate", resource_id="ci-local",
+    )
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)
     root = repo_root(args.repo)
     if os.environ.get("AECB_CI_SKIP") == "1" and args.command == "run":
+        _record_ci_skip(root)
         print("[ci-local] AECB_CI_SKIP=1: comprobaciones omitidas.")
         return 0
     handler = {

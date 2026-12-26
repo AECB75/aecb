@@ -342,7 +342,7 @@ def scan_files(root: Path, policy: sp.SecurityPolicy) -> List[Finding]:
 
 def tools_to_run(policy: sp.SecurityPolicy, stacks: Sequence[str], sca: bool) -> Tuple[List[str], List[str]]:
     """(obligatorias, opcionales) para los stacks presentes."""
-    required = list(policy.tools_for(stacks))
+    required = [t for t in policy.tools_for(stacks) if t in SCA_TOOLS]
     optional = []
     if sca:
         optional = [t for t, (stack, _argv) in SCA_TOOLS.items()

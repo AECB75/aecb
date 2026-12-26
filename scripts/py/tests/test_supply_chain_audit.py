@@ -175,3 +175,15 @@ def test_cve_waiver_without_vex_fails_when_policy_requires_vex(tmp_path: Path) -
     _loaded, findings = _audit(root)
     assert any(f.control == sca.C_EXCEPTIONS and f.status == sca.STATUS_FAIL and "VEX" in f.message for f in findings)
     assert sca.exit_code(findings) == sca.EXIT_FAIL
+
+
+def test_non_sca_required_tools_do_not_fail_supply_chain(tmp_path: Path) -> None:
+    root = _repo(
+        tmp_path,
+        {"requirements.txt": "requests==2.32.3\n"},
+        {"mode": "enforce", "fail_closed_on_missing": True, "required_tools": {"any": ["gitleaks", "semgrep"], "python": ["pytest", "bandit"]}},
+    )
+    _loaded, findings = _audit(root)
+    assert findings == []
+    assert sca.exit_code(findings) == sca.EXIT_OK
+

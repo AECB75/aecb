@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "mode": "enforce",
+  "fail_closed_on_missing": true,
+  "required_tools": {
+    "any": [
+      "gitleaks",
+      "semgrep"
+    ],
+    "python": [
+      "pytest",
+      "bandit"
+    ]
+  }
+}
