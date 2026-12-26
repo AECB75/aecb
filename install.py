@@ -24,6 +24,10 @@ from typing import Dict, Optional, Sequence
 REPO_ROOT = Path(__file__).resolve().parent
 DIR_SCRIPTS = "scripts"
 FLAG_REPO_ROOT = "--repo-root"
+FLAG_DRY_RUN = "--dry-run"
+FLAG_FORCE = "--force"
+FLAG_CLEAN = "--clean"
+DRY_RUN_PREFIX = "[dry-run] "
 SCRIPTS_PY = REPO_ROOT / DIR_SCRIPTS / "py"
 if str(SCRIPTS_PY) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_PY))
@@ -76,19 +80,30 @@ def _run_py(script: Path, argv: Sequence[str], *, check_ok: bool = True) -> int:
     return int(proc.returncode)
 
 
-def _register_claude_plugin(source_dir: Path, plugin_ref: str, no_plugin: bool) -> None:
+def _register_claude_plugin(source_dir: Path, plugin_ref: str, no_plugin: bool) -> int:
     if no_plugin:
         print("[i] --no-plugin: se omite la instalación del plugin en Claude Code.")
-        return
+        return 0
     claude_bin = shutil.which("claude")
     if claude_bin:
         print(f"[+] Registrando marketplace local e instalando {plugin_ref} en Claude Code...")
-        subprocess.run([claude_bin, "plugin", "marketplace", "add", str(source_dir)], check=False)
-        subprocess.run([claude_bin, "plugin", "install", plugin_ref], check=False)
-        return
+        for cmd in (
+            [claude_bin, "plugin", "marketplace", "add", str(source_dir)],
+            [claude_bin, "plugin", "install", plugin_ref],
+        ):
+            proc = subprocess.run(cmd, check=False)
+            if proc.returncode != 0:
+                print(
+                    f"[ERROR] Falló '{' '.join(cmd)}' (exit {proc.returncode}). "
+                    "Reintenta el comando o usa --no-plugin para omitir el registro en Claude Code.",
+                    file=sys.stderr,
+                )
+                return int(proc.returncode)
+        return 0
     print("[!] No se encontró el CLI 'claude'. Instala el plugin manualmente con:")
     print(f'    claude plugin marketplace add "{source_dir}"')
     print(f"    claude plugin install {plugin_ref}")
+    return 0
 
 
 def _copy_addon_tree(src: Path, dest: Path) -> None:
@@ -99,20 +114,47 @@ def _copy_addon_tree(src: Path, dest: Path) -> None:
             shutil.rmtree(item, ignore_errors=True)
 
 
-def _copy_project_template(source_dir: Path, destination: Path) -> None:
+def _copy_template_file(
+    src: Path,
+    dst: Path,
+    *,
+    preserve: bool,
+    dry_run: bool,
+    force: bool,
+) -> None:
+    prefix = DRY_RUN_PREFIX if dry_run else ""
+    if preserve and dst.exists() and not force:
+        print(f"{prefix}[i] Se conserva {dst} existente (usa {FLAG_FORCE} para sobrescribir).")
+        return
+    if dry_run:
+        print(f"{prefix}[+] {dst}")
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+
+
+def _copy_project_template(
+    source_dir: Path,
+    destination: Path,
+    *,
+    dry_run: bool = False,
+    force: bool = False,
+) -> None:
     template_dir = source_dir / "project-template"
-    print(f"[+] Copiando plantilla de proyecto ({FILE_CLAUDE_MD} + .claude/) a: {destination}")
-    destination.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(template_dir / FILE_CLAUDE_MD, destination / FILE_CLAUDE_MD)
+    prefix = DRY_RUN_PREFIX if dry_run else ""
+    print(f"{prefix}[+] Copiando plantilla de proyecto ({FILE_CLAUDE_MD} + .claude/) a: {destination}")
+    src_claude_md = template_dir / FILE_CLAUDE_MD
+    if src_claude_md.is_file():
+        _copy_template_file(src_claude_md, destination / FILE_CLAUDE_MD, preserve=True, dry_run=dry_run, force=force)
     src_review = template_dir / FILE_REVIEW_MD
-    dst_review = destination / FILE_REVIEW_MD
-    if src_review.is_file() and not dst_review.exists():
-        shutil.copy2(src_review, dst_review)
+    if src_review.is_file():
+        _copy_template_file(src_review, destination / FILE_REVIEW_MD, preserve=True, dry_run=dry_run, force=force)
     src_claude = template_dir / ".claude"
     dst_claude = destination / ".claude"
-    dst_claude.mkdir(parents=True, exist_ok=True)
     if not src_claude.is_dir():
         return
+    if not dry_run:
+        dst_claude.mkdir(parents=True, exist_ok=True)
     base_resolved = dst_claude.resolve()
     for src_file in sorted(src_claude.rglob("*")):
         if not src_file.is_file():
@@ -121,15 +163,32 @@ def _copy_project_template(source_dir: Path, destination: Path) -> None:
         dst_file = (dst_claude / rel).resolve()
         if base_resolved not in dst_file.parents:
             raise ValueError(f"Ruta fuera del destino de plantilla: {rel}")
-        if rel.as_posix() in PRESERVED_TEMPLATE_FILES and dst_file.exists():
-            print(f"[i] Se conserva {dst_file} existente.")
-            continue
-        dst_file.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src_file, dst_file)
+        _copy_template_file(
+            src_file,
+            dst_file,
+            preserve=(rel.as_posix() in PRESERVED_TEMPLATE_FILES),
+            dry_run=dry_run,
+            force=force,
+        )
 
 
-def _install_cc(repo_root: Path, destination: Optional[Path], no_plugin: bool) -> int:
+def _install_cc(
+    repo_root: Path,
+    destination: Optional[Path],
+    no_plugin: bool,
+    *,
+    dry_run: bool = False,
+    force: bool = False,
+) -> int:
     source_dir = repo_root / TARGET_CC
+    if dry_run:
+        print(f"{DRY_RUN_PREFIX}[+] Sincronizando {TARGET_CC} desde la raíz del repositorio (omitido en dry-run).")
+        if not no_plugin:
+            print(f"{DRY_RUN_PREFIX}[+] Registrando {TARGET_CC}@aecb en Claude Code (omitido en dry-run).")
+        if destination is not None:
+            _copy_project_template(source_dir, destination, dry_run=True, force=force)
+        print(f"{DRY_RUN_PREFIX}Distribución {TARGET_CC} simulada sin escribir cambios.")
+        return 0
     sync_script = repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
     print("[+] Sincronizando aecb-cc desde la raíz del repositorio...")
     rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(repo_root)])
@@ -144,21 +203,41 @@ def _install_cc(repo_root: Path, destination: Optional[Path], no_plugin: bool) -
     runtime_agents = source_dir / ".agents"
     if runtime_agents.is_dir():
         shutil.rmtree(runtime_agents, ignore_errors=True)
-    _register_claude_plugin(source_dir, f"{TARGET_CC}@aecb", no_plugin)
+    rc_plugin = _register_claude_plugin(source_dir, f"{TARGET_CC}@aecb", no_plugin)
+    if rc_plugin != 0:
+        return rc_plugin
     if destination is not None:
-        _copy_project_template(source_dir, destination)
+        _copy_project_template(source_dir, destination, dry_run=False, force=force)
     print(f"[OK] Distribución {TARGET_CC} lista.")
     return 0
 
 
-def _install_agy(repo_root: Path, destination: Optional[Path], profile: str) -> int:
+def _install_agy(
+    repo_root: Path,
+    destination: Optional[Path],
+    profile: str,
+    *,
+    dry_run: bool = False,
+    force: bool = False,
+    clean: bool = False,
+) -> int:
     dest = destination if destination is not None else Path.home() / DEFAULT_PLUGINS_HOME / TARGET_AGY
     phase = "all" if profile == PROFILE_FULL else "generic"
     print(f"[+] Desplegando plugin {TARGET_AGY} en: {dest}")
     sync_script = repo_root / DIR_SCRIPTS / "py" / "aecb_sync.py"
-    rc = _run_py(sync_script, ["--phase", phase, "--dest", str(dest), "--aecb-root", str(repo_root), "--clean"])
+    argv = ["--phase", phase, "--dest", str(dest), "--aecb-root", str(repo_root)]
+    if dry_run:
+        argv.append(FLAG_DRY_RUN)
+    if force:
+        argv.append(FLAG_FORCE)
+    if clean:
+        argv.append(FLAG_CLEAN)
+    rc = _run_py(sync_script, argv)
     if rc == 0:
-        print(f"[OK] Plugin {TARGET_AGY} instalado en Antigravity bajo perfil '{profile}'.")
+        if dry_run:
+            print(f"{DRY_RUN_PREFIX}Plugin {TARGET_AGY} simulado en Antigravity bajo perfil '{profile}'.")
+        else:
+            print(f"[OK] Plugin {TARGET_AGY} instalado en Antigravity bajo perfil '{profile}'.")
     return rc
 
 
@@ -180,8 +259,15 @@ def _install_llm(repo_root: Path, destination: Optional[Path], no_plugin: bool, 
         if llm_cli.is_file():
             rc_mcp = _run_py(llm_cli, ["register-agy"], check_ok=False)
             if rc_mcp != 0:
-                print("[!] No se pudo registrar aecb-llm en mcp_config.json.", file=sys.stderr)
-    _register_claude_plugin(llm_src, f"{TARGET_LLM}@{TARGET_LLM}", no_plugin)
+                print(
+                    f"[ERROR] No se pudo registrar {TARGET_LLM} en mcp_config.json (exit {rc_mcp}). "
+                    "Reintenta el registro o usa --no-register-mcp para omitirlo.",
+                    file=sys.stderr,
+                )
+                return rc_mcp
+    rc_plugin = _register_claude_plugin(llm_src, f"{TARGET_LLM}@{TARGET_LLM}", no_plugin)
+    if rc_plugin != 0:
+        return rc_plugin
     print(f"[OK] {TARGET_LLM} listo. Configúralo con: python3 {dest / DIR_SCRIPTS / 'py' / 'aecb_llm.py'} setup --url <url /v1> --tool <modelo>")
     return 0
 
@@ -194,9 +280,19 @@ def _install_secdev(repo_root: Path, destination: Optional[Path], no_plugin: boo
     dest = destination if destination is not None else Path.home() / DEFAULT_PLUGINS_HOME / TARGET_SECDEV
     print(f"[+] Antigravity: copiando {TARGET_SECDEV} a {dest}")
     _copy_addon_tree(sec_src, dest)
-    _register_claude_plugin(sec_src, f"{TARGET_SECDEV}@{TARGET_SECDEV}", no_plugin)
+    rc_plugin = _register_claude_plugin(sec_src, f"{TARGET_SECDEV}@{TARGET_SECDEV}", no_plugin)
+    if rc_plugin != 0:
+        return rc_plugin
     print(f"[OK] {TARGET_SECDEV} listo (autónomo con coste 0 $).")
     return 0
+
+
+def _selection_banner(canonical: str, profile: str) -> str:
+    if canonical == TARGET_AGY:
+        return f"Distribución seleccionada: {canonical} | Perfil: {profile}"
+    if canonical == TARGET_CC:
+        return f"Distribución seleccionada: {canonical} | Perfil: {PROFILE_FULL}"
+    return f"Distribución seleccionada: {canonical}"
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -208,6 +304,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="minimal (perfil generic) o full (catálogo completo).")
     parser.add_argument("--no-plugin", action="store_true", help="Omitir instalación en Claude Code CLI.")
     parser.add_argument("--no-register-mcp", action="store_true", help="aecb-llm: no registrar servidor MCP.")
+    parser.add_argument(FLAG_DRY_RUN, action="store_true", help="Muestra las acciones previstas sin escribir cambios.")
+    parser.add_argument(FLAG_FORCE, action="store_true", help="Sobrescribe ficheros preservados o editados a mano.")
+    parser.add_argument(FLAG_CLEAN, action="store_true", help="aecb-agy: limpia skills/, agents/ y rules/ antes de sincronizar.")
     parser.add_argument(FLAG_REPO_ROOT, type=Path, default=REPO_ROOT, help="Raíz del repositorio aecb.")
     return parser.parse_args(argv)
 
@@ -230,11 +329,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     print("=================================================================")
     print("       ANYTHING EVERYTHING CAN BELIEVE (AECB-* INSTALLER)        ")
     print("=================================================================")
-    print(f"Distribución seleccionada: {canonical} | Perfil: {args.profile}")
+    print(_selection_banner(canonical, args.profile))
     if canonical == TARGET_CC:
-        rc = _install_cc(repo_root, destination, no_plugin)
+        rc = _install_cc(repo_root, destination, no_plugin, dry_run=args.dry_run, force=args.force)
     elif canonical == TARGET_AGY:
-        rc = _install_agy(repo_root, destination, args.profile)
+        rc = _install_agy(
+            repo_root,
+            destination,
+            args.profile,
+            dry_run=args.dry_run,
+            force=args.force,
+            clean=args.clean,
+        )
     elif canonical == TARGET_LLM:
         rc = _install_llm(repo_root, destination, no_plugin, no_register_mcp)
     else:

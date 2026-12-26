@@ -114,3 +114,189 @@ def test_install_registers_claude_marketplace_when_available(tmp_path: Path, mon
     assert installer.main(["aecb-secdev", "--destination", str(sec_dest)]) == 0
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "marketplace", "add"] for c in calls)
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "install", "aecb-secdev@aecb-secdev"] for c in calls)
+
+
+def test_install_missing_claude_cli_prints_manual_instructions_and_returns_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(installer.shutil, "which", lambda name: None)
+    sec_dest = tmp_path / "secdev"
+    rc = installer.main(["aecb-secdev", "--destination", str(sec_dest)])
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "claude plugin marketplace add" in captured.out
+    assert "claude plugin install aecb-secdev@aecb-secdev" in captured.out
+    assert "Operación completada exitosamente." in captured.out
+
+
+@pytest.mark.parametrize("fail_step", ["marketplace", "install"])
+def test_install_propagates_claude_plugin_registration_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], fail_step: str
+) -> None:
+    monkeypatch.setattr(installer.shutil, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
+
+    def fake_run(argv, check=False):
+        cmd = list(argv)
+        if fail_step == "marketplace" and cmd[1:4] == ["plugin", "marketplace", "add"]:
+            return type("P", (), {"returncode": 2})()
+        if fail_step == "install" and cmd[1:3] == ["plugin", "install"]:
+            return type("P", (), {"returncode": 3})()
+        return type("P", (), {"returncode": 0})()
+
+    monkeypatch.setattr(installer.subprocess, "run", fake_run)
+    expected_rc = 2 if fail_step == "marketplace" else 3
+    sec_dest = tmp_path / "secdev"
+    rc = installer.main(["aecb-secdev", "--destination", str(sec_dest)])
+    captured = capsys.readouterr()
+    assert rc == expected_rc
+    assert "[ERROR]" in captured.err
+    assert "--no-plugin" in captured.err
+    assert "[OK]" not in captured.out
+    assert "Operación completada exitosamente." not in captured.out
+
+
+def test_install_cc_propagates_claude_plugin_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_repo = _make_fake_cc_repo(tmp_path)
+    monkeypatch.setattr(installer.shutil, "which", lambda name: "/usr/bin/claude" if name == "claude" else None)
+    real_run = installer.subprocess.run
+
+    def fake_run(argv, check=False):
+        cmd = list(argv)
+        if cmd[0] == "/usr/bin/claude" and cmd[1:3] == ["plugin", "install"]:
+            return type("P", (), {"returncode": 4})()
+        if cmd[0] == "/usr/bin/claude":
+            return type("P", (), {"returncode": 0})()
+        return real_run(argv, check=check)
+
+    monkeypatch.setattr(installer.subprocess, "run", fake_run)
+    rc = installer.main(["aecb-cc", "--repo-root", str(fake_repo)])
+    captured = capsys.readouterr()
+    assert rc == 4
+    assert "[ERROR]" in captured.err
+    assert "[OK]" not in captured.out
+    assert "Operación completada exitosamente." not in captured.out
+
+
+def test_install_llm_propagates_mcp_registration_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_repo = tmp_path / "aecb"
+    (fake_repo / "scripts" / "py").mkdir(parents=True)
+    (fake_repo / "scripts" / "py" / "sync_harness.py").write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    llm_scripts = fake_repo / "aecb-llm" / "scripts" / "py"
+    llm_scripts.mkdir(parents=True)
+    (llm_scripts / "aecb_llm.py").write_text("import sys; sys.exit(5)\n", encoding="utf-8")
+
+    dest = tmp_path / "llm-dest"
+    rc = installer.main(["aecb-llm", "--destination", str(dest), "--no-plugin", "--repo-root", str(fake_repo)])
+    captured = capsys.readouterr()
+    assert rc == 5
+    assert "[ERROR]" in captured.err
+    assert "--no-register-mcp" in captured.err
+    assert "[OK]" not in captured.out
+    assert "Operación completada exitosamente." not in captured.out
+
+
+def test_install_agy_preserves_hand_edited_rules_unless_force_or_clean(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    dest = tmp_path / "agy-safe"
+    assert installer.main(["aecb-agy", "--destination", str(dest), "--profile", "minimal", "--no-plugin"]) == 0
+    capfd.readouterr()
+
+    rules_file = dest / "rules" / "AGENTS.md"
+    custom_rules = "# Custom local rules edit\n"
+    rules_file.write_text(custom_rules, encoding="utf-8")
+
+    assert installer.main(["aecb-agy", "--destination", str(dest), "--profile", "minimal", "--no-plugin"]) == 0
+    out_second = capfd.readouterr().out
+    assert rules_file.read_text(encoding="utf-8") == custom_rules
+    assert "rules/AGENTS.md" in out_second
+    assert "editado a mano" in out_second
+    assert "1 protegidos" in out_second
+
+    assert installer.main(["aecb-agy", "--destination", str(dest), "--profile", "minimal", "--force", "--no-plugin"]) == 0
+    capfd.readouterr()
+    assert rules_file.read_text(encoding="utf-8") != custom_rules
+
+    rules_file.write_text(custom_rules, encoding="utf-8")
+    assert installer.main(["aecb-agy", "--destination", str(dest), "--profile", "minimal", "--clean", "--no-plugin"]) == 0
+    capfd.readouterr()
+    assert rules_file.read_text(encoding="utf-8") != custom_rules
+
+
+def _make_fake_cc_repo(tmp_path: Path) -> Path:
+    fake_repo = tmp_path / "aecb"
+    (fake_repo / "scripts" / "py").mkdir(parents=True)
+    for mod in ("sync_harness.py", "install_manifest.py"):
+        (fake_repo / "scripts" / "py" / mod).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    shutil.copytree(_REPO_ROOT / "aecb-cc" / "project-template", fake_repo / "aecb-cc" / "project-template")
+    return fake_repo
+
+
+def test_install_cc_preserves_claude_md_unless_force(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_repo = _make_fake_cc_repo(tmp_path)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    custom_claude = "# Custom project CLAUDE.md\n"
+    (proj / "CLAUDE.md").write_text(custom_claude, encoding="utf-8")
+
+    rc = installer.main(["aecb-cc", "--destination", str(proj), "--no-plugin", "--repo-root", str(fake_repo)])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert (proj / "CLAUDE.md").read_text(encoding="utf-8") == custom_claude
+    assert "--force" in out
+
+    rc_force = installer.main(["aecb-cc", "--destination", str(proj), "--force", "--no-plugin", "--repo-root", str(fake_repo)])
+    capsys.readouterr()
+    assert rc_force == 0
+    expected_tpl = (fake_repo / "aecb-cc" / "project-template" / "CLAUDE.md").read_text(encoding="utf-8")
+    assert (proj / "CLAUDE.md").read_text(encoding="utf-8") == expected_tpl
+
+
+def test_install_dry_run_does_not_write_files(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    agy_dest = tmp_path / "agy-dry"
+    rc_agy = installer.main(["aecb-agy", "--destination", str(agy_dest), "--dry-run", "--no-plugin"])
+    out_agy = capfd.readouterr().out
+    assert rc_agy == 0
+    assert not agy_dest.exists()
+    assert "[dry-run]" in out_agy
+
+    fake_repo = _make_fake_cc_repo(tmp_path)
+    proj = tmp_path / "cc-dry"
+    rc_cc = installer.main(["aecb-cc", "--destination", str(proj), "--dry-run", "--no-plugin", "--repo-root", str(fake_repo)])
+    out_cc = capfd.readouterr().out
+    assert rc_cc == 0
+    assert not proj.exists()
+    assert "[dry-run]" in out_cc
+    assert "CLAUDE.md" in out_cc
+
+
+def test_install_prints_accurate_profile_banner(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_repo = _make_fake_cc_repo(tmp_path)
+
+    assert installer.main(["aecb-agy", "--destination", str(tmp_path / "agy-p"), "--dry-run", "--profile", "minimal"]) == 0
+    out_agy = capsys.readouterr().out
+    assert "Distribución seleccionada: aecb-agy | Perfil: minimal" in out_agy
+
+    assert installer.main(["aecb-cc", "--dry-run", "--no-plugin", "--repo-root", str(fake_repo)]) == 0
+    out_cc = capsys.readouterr().out
+    assert "Distribución seleccionada: aecb-cc | Perfil: full" in out_cc
+
+    assert installer.main(["aecb-llm", "--destination", str(tmp_path / "llm-p"), "--no-plugin", "--no-register-mcp"]) == 0
+    out_llm = capsys.readouterr().out
+    assert "Distribución seleccionada: aecb-llm\n" in out_llm
+    assert "Perfil:" not in out_llm
+
+    assert installer.main(["aecb-secdev", "--destination", str(tmp_path / "sec-p"), "--no-plugin"]) == 0
+    out_sec = capsys.readouterr().out
+    assert "Distribución seleccionada: aecb-secdev\n" in out_sec
+    assert "Perfil:" not in out_sec

@@ -119,7 +119,7 @@ def sync_fix(ctx: AgyContext) -> Optional[core.FixAction]:
         return None
     py = next((found for name in PYTHON_BINS if (found := core.which(name))), sys.executable)
     script = ctx.repo_root / DIR_SCRIPTS / "py" / "aecb_sync.py"
-    argv: Tuple[str, ...] = (py, str(script), "--phase", ctx.phase, "--dest", str(ctx.plugin_dir), "--clean")
+    argv: Tuple[str, ...] = (py, str(script), "--phase", ctx.phase, "--dest", str(ctx.plugin_dir))
     return core.FixAction(f"Re-sincronizar aecb (fase '{ctx.phase}') desde el repo", argv)
 
 
