@@ -38,12 +38,9 @@ from backlog_store import (  # noqa: E402
     is_available,
     is_stale,
     iso,
-    load_state,
     parse_backlog,
     record,
     resolve_doc_path,
-    save_state,
-    state_lock,
     ttl_hours,
     utc_now,
     validate_id,
@@ -97,7 +94,7 @@ def _status_label(task: Task, state: Dict[str, Any]) -> str:
 
 def op_list(ctx: Context, epic: Optional[str], agent: Optional[str], include_done: bool) -> List[Dict[str, Any]]:
     backlog = ctx.backlog()
-    state = load_state(ctx.repo)
+    state = ctx.store.load()
     rows: List[Dict[str, Any]] = []
     for task in backlog.tasks:
         if epic and task.epic != epic:
@@ -133,12 +130,14 @@ def op_session_context(ctx: Context, task_id: str) -> Dict[str, Any]:
     task = next((t for t in backlog.tasks if t.task_id == task_id), None)
     if task is None:
         raise BacklogError(f"No existe la tarea '{task_id}' en {ctx.repo.todo_path}.")
-    state = load_state(ctx.repo)
+    state = ctx.store.load()
     entry = state["tasks"].get(task.task_id) or {}
-    handoff_file = ctx.repo.quick_dir / f"HANDOFF_{task.task_id}.md"
+    handoff_raw = ctx.handoffs.read(task.task_id)
     handoff_note: Optional[str] = entry.get("note")
-    if handoff_file.is_file():
-        handoff_note = handoff_file.read_text(encoding=ENCODING).strip() or handoff_note
+    handoff_path: Optional[str] = None
+    if handoff_raw is not None:
+        handoff_note = handoff_raw.strip() or handoff_note
+        handoff_path = str(ctx.repo.quick_dir / f"HANDOFF_{task.task_id}.md")
     return {
         "id": task.task_id,
         "title": task.title,
@@ -148,7 +147,7 @@ def op_session_context(ctx: Context, task_id: str) -> Dict[str, Any]:
         "owner": entry.get("owner"),
         "branch": entry.get("branch"),
         "repo_root": str(ctx.repo.root),
-        "handoff_path": str(handoff_file) if handoff_file.is_file() else None,
+        "handoff_path": handoff_path,
         "handoff_note": handoff_note,
     }
 
@@ -174,7 +173,7 @@ def brief_lines(ctx: Context) -> List[str]:
 
 def op_next(ctx: Context, agent: str, epic: Optional[str]) -> Optional[Task]:
     backlog = ctx.backlog()
-    state = load_state(ctx.repo)
+    state = ctx.store.load()
     candidates = [t for t in backlog.tasks if (not epic or t.epic == epic) and is_available(t, state, agent)]
     handoffs = [t for t in candidates if effective_status(t, state) == ST_HANDOFF]
     ordered = handoffs + [t for t in candidates if t not in handoffs]
@@ -188,8 +187,8 @@ def op_claim(
     own_worktree = None if worktree else agent_worktree_of(ctx, agent)
     if own_worktree is not None:
         _recycle_if_merged(ctx, agent)
-    with state_lock(ctx.repo):
-        state = load_state(ctx.repo)
+    with ctx.store.lock():
+        state = ctx.store.load()
         entry = entry_for(state, task.task_id)
         status = effective_status(task, state)
         if status == ST_DONE:
@@ -203,15 +202,15 @@ def op_claim(
         previous = entry.get("owner")
         target_branch = branch or entry.get("branch") or default_branch(ctx.repo, task.task_id)
         if worktree:
-            entry[K_WORKTREE] = str(_ensure_worktree(ctx.repo, task.task_id, target_branch))
+            entry[K_WORKTREE] = str(_ensure_worktree(ctx.repo, task.task_id, target_branch, git=ctx.git))
         elif own_worktree is not None:
-            _switch_agent_worktree(own_worktree, target_branch)
+            _switch_agent_worktree(own_worktree, target_branch, git=ctx.git)
             entry.pop(K_WORKTREE, None)
             entry[K_AGENT_WORKTREE] = str(own_worktree)
         entry.update({"status": ST_IN_PROGRESS, "owner": agent, "branch": target_branch})
         note = f"relevo desde {previous}" if previous and previous != agent else None
         record(entry, agent, "claim", note)
-        save_state(ctx.repo, state)
+        ctx.store.save(state)
         return dict(entry, id=task.task_id, title=task.title, previous_owner=previous)
 
 
@@ -228,18 +227,18 @@ def _owned(state: Dict[str, Any], agent: str, task_id: Optional[str]) -> List[st
 
 
 def op_checkpoint(ctx: Context, agent: str, task_id: Optional[str], note: Optional[str]) -> List[str]:
-    with state_lock(ctx.repo):
-        state = load_state(ctx.repo)
+    with ctx.store.lock():
+        state = ctx.store.load()
         ids = _owned(state, agent, validate_id(task_id) if task_id else None)
         for tid in ids:
             entry = state["tasks"][tid]
             cwd = entry_cwd(entry, ctx.cwd)
-            apply_snapshot(entry, cwd)
+            apply_snapshot(entry, cwd, git=ctx.git)
             if note:
                 entry["note"] = note
             entry[K_UPDATED] = iso(utc_now())
         if ids:
-            save_state(ctx.repo, state)
+            ctx.store.save(state)
         return ids
 
 
@@ -249,9 +248,6 @@ def _auto_note(entry: Dict[str, Any]) -> str:
 
 
 def write_handoff_file(ctx: Context, task: Task, entry: Dict[str, Any], agent: str, note: str) -> Path:
-    folder = ctx.repo.quick_dir
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"HANDOFF_{task.task_id}.md"
     dirty = entry.get("dirty") or []
     lines = [
         f"# Relevo: {task.title}",
@@ -276,8 +272,7 @@ def write_handoff_file(ctx: Context, task: Task, entry: Dict[str, Any], agent: s
         "```",
         "",
     ]
-    path.write_text("\n".join(lines), encoding=ENCODING)
-    return path
+    return ctx.handoffs.write(task.task_id, "\n".join(lines))
 
 
 def op_handoff(
@@ -285,38 +280,38 @@ def op_handoff(
 ) -> List[Tuple[str, Path]]:
     backlog = ctx.backlog()
     results: List[Tuple[str, Path]] = []
-    with state_lock(ctx.repo):
-        state = load_state(ctx.repo)
+    with ctx.store.lock():
+        state = ctx.store.load()
         ids = _owned(state, agent, validate_id(task_id) if task_id else None)
         for tid in ids:
             task = backlog.find(tid)
             entry = state["tasks"][tid]
             cwd = entry_cwd(entry, ctx.cwd)
-            apply_snapshot(entry, cwd)
+            apply_snapshot(entry, cwd, git=ctx.git)
             text = note or _auto_note(entry)
             entry.update({"status": ST_HANDOFF, "note": text})
             if to:
                 entry["handoff_to"] = to
-            released = _detach_agent_worktree(entry)
+            released = _detach_agent_worktree(entry, git=ctx.git)
             if released:
                 text = f"{text}\n\n{released}"
                 entry["note"] = text
             record(entry, agent, ST_HANDOFF, text)
             results.append((tid, write_handoff_file(ctx, task, entry, agent, text)))
         if ids:
-            save_state(ctx.repo, state)
+            ctx.store.save(state)
     return results
 
 
 def op_transition(ctx: Context, task_id: str, agent: str, status: str, note: Optional[str], force: bool) -> None:
     task = ctx.backlog().find(validate_id(task_id))
-    with state_lock(ctx.repo):
+    with ctx.store.lock():
         _transition_locked(ctx, task, agent, status, note, force)
 
 
 def _transition_locked(ctx: Context, task: Task, agent: str, status: str, note: Optional[str], force: bool) -> None:
-    """Cambia el estado de ``task``; el llamador ya tiene ``state_lock``."""
-    state = load_state(ctx.repo)
+    """Cambia el estado de ``task``; el llamador ya tiene ``ctx.store.lock()``."""
+    state = ctx.store.load()
     entry = entry_for(state, task.task_id)
     owner = entry.get("owner")
     if owner and owner != agent and not force and not is_stale(entry):
@@ -329,7 +324,7 @@ def _transition_locked(ctx: Context, task: Task, agent: str, status: str, note: 
     if note:
         entry["note"] = note
     record(entry, agent, status, note)
-    save_state(ctx.repo, state)
+    ctx.store.save(state)
 
 
 def mark_done_in_todo(path: Path, task: Task) -> bool:
@@ -355,7 +350,7 @@ def op_done(ctx: Context, task_id: str, agent: str, note: Optional[str], archive
     # Estado, [x] en TODO.md y archivado bajo el mismo lock y en una sección corta;
     # el borrado del worktree (git, potencialmente lento) queda fuera. La tarea se
     # resuelve ya con el lock: otro ``done`` pudo reescribir TODO.md justo antes.
-    with state_lock(ctx.repo):
+    with ctx.store.lock():
         task = ctx.backlog().find(task_id)
         _transition_locked(ctx, task, agent, ST_DONE, note, force)
         if mark_done_in_todo(ctx.repo.todo_path, task):
@@ -367,9 +362,7 @@ def op_done(ctx: Context, task_id: str, agent: str, note: Optional[str], archive
                 ctx.repo.todo_path, done_dir=ctx.repo.done_dir, target_title=task.title, notes=note
             )
             messages.append(f"Archivada en {ctx.repo.done_dir}.")
-    handoff = ctx.repo.quick_dir / f"HANDOFF_{task.task_id}.md"
-    if handoff.exists():
-        handoff.unlink()
+    ctx.handoffs.delete(task.task_id)
     messages.extend(_cleanup_worktree(ctx, task.task_id))
     if agent_worktree_of(ctx, agent) is not None:
         messages.extend(_recycle_if_merged(ctx, agent))

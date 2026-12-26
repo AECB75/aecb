@@ -183,11 +183,11 @@ def test_epic_docs_boundaries_multi_task_and_harness_prefixes(tmp_path: Path):
     assert "aecb-agy/plugin.json" not in body_outside
 
 
-def test_gh_sync_creates_rich_issue_and_updates_only_placeholder_bodies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_gh_sync_creates_rich_issue_and_updates_only_placeholder_bodies(tmp_path: Path):
     _init_git_repo(tmp_path)
-    ctx = backlog.Context(repo=backlog.locate_repo(tmp_path), cwd=tmp_path)
-    backlog.op_init(ctx)
-    todo_path = ctx.repo.todo_path
+    repo_info = backlog.locate_repo(tmp_path)
+    backlog.op_init(backlog.Context(repo=repo_info, cwd=tmp_path))
+    todo_path = repo_info.todo_path
     gov_path = tmp_path / "doc" / "00-governance" / "LLM_GOVERNANCE.md"
     gov_path.parent.mkdir(parents=True, exist_ok=True)
     gov_path.write_text("# Gov\n", encoding="utf-8")
@@ -213,34 +213,35 @@ def test_gh_sync_creates_rich_issue_and_updates_only_placeholder_bodies(tmp_path
 
     gh_calls: list[tuple[str, ...]] = []
 
-    def fake_run_gh(cwd: Path, *args: str):
-        gh_calls.append(args)
-        if args[:2] == ("issue", "list"):
-            return json.dumps(
-                [
-                    {
-                        "number": 10,
-                        "title": "Issue con placeholder",
-                        "state": "OPEN",
-                        "url": "https://github.com/ACB75/aecb/issues/10",
-                        "body": "## 1. Motivación\n\nTarea `with-placeholder`.\n\n## 4. Artefactos\n\n- `<rutas>`\n",
-                    },
-                    {
-                        "number": 11,
-                        "title": "Issue ya editada",
-                        "state": "OPEN",
-                        "url": "https://github.com/ACB75/aecb/issues/11",
-                        "body": "## 1. Motivación\n\nEditada a mano.\n\n## 4. Artefactos\n\n- `README.md`\n",
-                    },
-                ]
-            )
-        if args[:2] == ("issue", "create"):
-            return "https://github.com/ACB75/aecb/issues/12"
-        if args[:2] == ("issue", "edit"):
-            return ""
-        return None
+    class FakeGitHubGateway:
+        def run(self, _cwd: Path, *args: str):
+            gh_calls.append(args)
+            if args[:2] == ("issue", "create"):
+                return "https://github.com/ACB75/aecb/issues/12"
+            if args[:2] == ("issue", "edit"):
+                return ""
+            return None
 
-    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
+        def fetch_issues(self, _cwd: Path):
+            gh_calls.append(("issue", "list"))
+            return [
+                {
+                    "number": 10,
+                    "title": "Issue con placeholder",
+                    "state": "OPEN",
+                    "url": "https://github.com/ACB75/aecb/issues/10",
+                    "body": "## 1. Motivación\n\nTarea `with-placeholder`.\n\n## 4. Artefactos\n\n- `<rutas>`\n",
+                },
+                {
+                    "number": 11,
+                    "title": "Issue ya editada",
+                    "state": "OPEN",
+                    "url": "https://github.com/ACB75/aecb/issues/11",
+                    "body": "## 1. Motivación\n\nEditada a mano.\n\n## 4. Artefactos\n\n- `README.md`\n",
+                },
+            ]
+
+    ctx = backlog.Context(repo=repo_info, cwd=tmp_path, gh=FakeGitHubGateway())
 
     res = backlog.op_gh_sync(ctx, create_missing=True, close_done=False, import_open=False)
 

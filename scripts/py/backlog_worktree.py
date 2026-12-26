@@ -22,11 +22,13 @@ from backlog_store import (  # noqa: E402
     WORKTREE_SUFFIX,
     BacklogError,
     Context,
+    GitRunner,
     Repo,
-    load_state,
-    run_git,
+    SubprocessGitRunner,
     slugify,
 )
+
+_DEFAULT_GIT = SubprocessGitRunner()
 
 
 def main_root(repo: Repo) -> Path:
@@ -82,59 +84,63 @@ def _recycle_if_merged(ctx: Context, agent: str) -> List[str]:
             os.chdir(str(ctx.cwd))  # op_recycle cambia al principal para poder borrar en Windows
 
 
-def _ref_exists(path: Path, ref: str) -> bool:
-    return run_git(path, GIT_REV_PARSE, "--verify", OPT_QUIET, ref) is not None
+def _ref_exists(path: Path, ref: str, git: Optional[GitRunner] = None) -> bool:
+    runner = git or _DEFAULT_GIT
+    return runner.run(path, GIT_REV_PARSE, "--verify", OPT_QUIET, ref) is not None
 
 
-def _switch_agent_worktree(path: Path, branch: str) -> None:
-    current = run_git(path, "symbolic-ref", OPT_QUIET, "--short", "HEAD")
+def _switch_agent_worktree(path: Path, branch: str, git: Optional[GitRunner] = None) -> None:
+    runner = git or _DEFAULT_GIT
+    current = runner.run(path, "symbolic-ref", OPT_QUIET, "--short", "HEAD")
     if current == branch:
         return
     if current:
         raise BacklogError(
             f"Tu worktree {path} sigue en la rama {current}. Termina esa tarea (PR fusionada) o haz handoff antes de reclamar otra."
         )
-    run_git(path, "fetch", "--prune", "origin")
-    if _ref_exists(path, f"refs/heads/{branch}"):
+    runner.run(path, "fetch", "--prune", "origin")
+    if _ref_exists(path, f"refs/heads/{branch}", git=runner):
         args = ["switch", branch]
-    elif _ref_exists(path, f"refs/remotes/origin/{branch}"):
+    elif _ref_exists(path, f"refs/remotes/origin/{branch}", git=runner):
         args = ["switch", "--track", "-c", branch, f"origin/{branch}"]
     else:
         args = ["switch", "-c", branch, "--no-track", "origin/main"]
-    if run_git(path, *args) is None:
+    if runner.run(path, *args) is None:
         raise BacklogError(f"No se pudo poner {path} en la rama {branch} (¿está abierta en otro worktree?).")
 
 
-def _detach_agent_worktree(entry: Dict[str, Any]) -> Optional[str]:
+def _detach_agent_worktree(entry: Dict[str, Any], git: Optional[GitRunner] = None) -> Optional[str]:
+    runner = git or _DEFAULT_GIT
     path = entry.get(K_AGENT_WORKTREE)
     if not path or not Path(path).is_dir():
         return None
-    if run_git(Path(path), "status", "--porcelain"):
+    if runner.run(Path(path), "status", "--porcelain"):
         return f"El worktree {path} tiene cambios sin commit: la rama sigue abierta ahí hasta que se haga commit."
-    if run_git(Path(path), "switch", "--detach") is None:
+    if runner.run(Path(path), "switch", "--detach") is None:
         return f"No se pudo soltar la rama en {path}."
     return f"Rama {entry.get('branch')} liberada: el otro agente puede abrirla en su worktree."
 
 
-def _ensure_worktree(repo: Repo, task_id: str, branch: str) -> Path:
+def _ensure_worktree(repo: Repo, task_id: str, branch: str, git: Optional[GitRunner] = None) -> Path:
+    runner = git or _DEFAULT_GIT
     if not repo.is_git:
         raise BacklogError("--worktree necesita un repositorio git.")
     path = worktree_path(repo, task_id)
     if path.exists():
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
-    exists = _ref_exists(repo.root, f"refs/heads/{branch}")
+    exists = _ref_exists(repo.root, f"refs/heads/{branch}", git=runner)
     args = [K_WORKTREE, "add", str(path), branch] if exists else [K_WORKTREE, "add", "-b", branch, str(path)]
-    if run_git(repo.root, *args) is None:
+    if runner.run(repo.root, *args) is None:
         raise BacklogError(f"No se pudo crear el worktree {path} en la rama {branch}.")
     return path
 
 
 def _cleanup_worktree(ctx: Context, task_id: str) -> List[str]:
-    entry = load_state(ctx.repo)["tasks"].get(task_id) or {}
+    entry = ctx.store.load()["tasks"].get(task_id) or {}
     path = entry.get(K_WORKTREE)
     if not path or not Path(path).is_dir():
         return []
-    if run_git(ctx.repo.root, K_WORKTREE, "remove", path) is None:
+    if ctx.git.run(ctx.repo.root, K_WORKTREE, "remove", path) is None:
         return [f"El worktree {path} tiene cambios sin commit; no se ha borrado."]
     return [f"Worktree {path} eliminado."]

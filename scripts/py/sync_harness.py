@@ -87,6 +87,8 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "doctor_checks.py",
     "install_manifest.py",
     "backlog.py",
+    "backlog_domain.py",
+    "backlog_ports.py",
     "backlog_store.py",
     "backlog_sqlite.py",
     "backlog_worktree.py",
