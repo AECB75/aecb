@@ -114,3 +114,69 @@ def test_install_registers_claude_marketplace_when_available(tmp_path: Path, mon
     assert installer.main(["aecb-secdev", "--destination", str(sec_dest)]) == 0
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "marketplace", "add"] for c in calls)
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "install", "aecb-secdev@aecb-secdev"] for c in calls)
+
+
+def test_install_agy_and_llm_substitute_custom_python_and_rewrite_mcp(tmp_path: Path) -> None:
+    import json  # noqa: PLC0415
+
+    custom_py = "/opt/my venv/bin/python3"
+    agy_dest = tmp_path / "agy-spaced"
+    assert installer.main([
+        "aecb-agy", "--destination", str(agy_dest), "--no-plugin", "--python", custom_py,
+    ]) == 0
+    agy_hooks_raw = (agy_dest / "hooks.json").read_text(encoding="utf-8")
+    assert "${AECB_PYTHON}" not in agy_hooks_raw
+    agy_hooks = json.loads(agy_hooks_raw)
+    agy_cmds = [
+        h["command"]
+        for group in agy_hooks.values()
+        for entries in group.values()
+        for entry in entries
+        for h in entry.get("hooks", [])
+    ]
+    assert len(agy_cmds) == 29
+    assert all(cmd.startswith(f'"{custom_py}" ') for cmd in agy_cmds)
+
+    repo_mcp_before = (_REPO_ROOT / "aecb-llm" / ".mcp.json").read_text(encoding="utf-8")
+    assert json.loads(repo_mcp_before)["mcpServers"]["aecb-llm"]["command"] == "python3"
+
+    llm_dest = tmp_path / "llm-spaced"
+    assert installer.main([
+        "aecb-llm", "--destination", str(llm_dest), "--no-plugin", "--no-register-mcp", "--python", custom_py,
+    ]) == 0
+    llm_hooks_raw = (llm_dest / "hooks.json").read_text(encoding="utf-8")
+    assert "${AECB_PYTHON}" not in llm_hooks_raw
+    llm_hooks = json.loads(llm_hooks_raw)
+    llm_cmds = [
+        h["command"]
+        for group in llm_hooks.values()
+        for entries in group.values()
+        for entry in entries
+        for h in entry.get("hooks", [])
+    ]
+    assert len(llm_cmds) == 2
+    assert all(cmd.startswith(f'"{custom_py}" ') for cmd in llm_cmds)
+
+    installed_mcp = json.loads((llm_dest / ".mcp.json").read_text(encoding="utf-8"))
+    assert installed_mcp["mcpServers"]["aecb-llm"]["command"] == custom_py
+    # Repo tracked .mcp.json must remain untouched
+    assert (_REPO_ROOT / "aecb-llm" / ".mcp.json").read_text(encoding="utf-8") == repo_mcp_before
+
+
+def test_repo_manifests_use_aecb_python_placeholder_and_python3_default() -> None:
+    import json  # noqa: PLC0415
+
+    for rel, expected_count in (("aecb-agy/hooks.json", 29), ("aecb-llm/hooks.json", 2)):
+        data = json.loads((_REPO_ROOT / rel).read_text(encoding="utf-8"))
+        cmds = [
+            h["command"]
+            for group in data.values()
+            for entries in group.values()
+            for entry in entries
+            for h in entry.get("hooks", [])
+        ]
+        assert len(cmds) == expected_count
+        assert all(cmd.startswith("${AECB_PYTHON} ") for cmd in cmds)
+    mcp = json.loads((_REPO_ROOT / "aecb-llm" / ".mcp.json").read_text(encoding="utf-8"))
+    assert mcp["mcpServers"]["aecb-llm"]["command"] == "python3"
+

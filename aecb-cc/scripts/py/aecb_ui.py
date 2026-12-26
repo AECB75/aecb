@@ -39,6 +39,7 @@ if str(_HERE) not in sys.path:
 
 import aecb_config  # noqa: E402
 import aecb_notify  # noqa: E402
+import aecb_python  # noqa: E402
 import aecb_statusline  # noqa: E402
 
 ENCODING = "utf-8"
@@ -100,14 +101,14 @@ def agy_settings_path(home: Optional[Path] = None) -> Path:
 
 
 def _quoted(path: str) -> str:
-    return f'"{path}"' if " " in path else path
+    return aecb_python.quote_command_token(path)
 
 
 def statusline_command(script: Optional[Path] = None, harness: str = HARNESSES[0]) -> str:
     target = (script or _HERE / SCRIPT_NAME).resolve().as_posix()
     if harness == HARNESSES[1]:
         # El CLI de Antigravity usa sh -c o cmd /c: el intérprete va con ruta absoluta y sin sintaxis de shell.
-        return f"{_quoted(Path(sys.executable).as_posix())} {_quoted(target)} {AGY_AGENT_FLAG}"
+        return f"{aecb_python.format_python_command()} {_quoted(target)} {AGY_AGENT_FLAG}"
     return f'P=$(command -v python || command -v python3); "$P" "{target}"'
 
 
