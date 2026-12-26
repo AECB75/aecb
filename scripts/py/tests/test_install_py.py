@@ -114,3 +114,83 @@ def test_install_registers_claude_marketplace_when_available(tmp_path: Path, mon
     assert installer.main(["aecb-secdev", "--destination", str(sec_dest)]) == 0
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "marketplace", "add"] for c in calls)
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "install", "aecb-secdev@aecb-secdev"] for c in calls)
+
+
+def test_install_drives_synthetic_harness_and_addon_from_registry(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import json  # noqa: PLC0415
+
+    fake_repo = tmp_path / "synthetic-repo"
+    (fake_repo / "scripts" / "py").mkdir(parents=True)
+    (fake_repo / "scripts" / "py" / "aecb_sync.py").write_text(
+        "import pathlib, sys\n"
+        "dest = pathlib.Path(sys.argv[sys.argv.index('--dest') + 1])\n"
+        "dest.mkdir(parents=True, exist_ok=True)\n"
+        "(dest / 'synced.txt').write_text('ok', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    (fake_repo / "scripts" / "py" / "sync_harness.py").write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    (fake_repo / "scripts" / "py" / "install_manifest.py").write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    (fake_repo / "aecb-ws").mkdir(parents=True)
+    (fake_repo / "aecb-custom").mkdir(parents=True)
+    (fake_repo / "aecb-custom" / "plugin.json").write_text('{"name": "aecb-custom", "version": "1.0.0"}', encoding="utf-8")
+    (fake_repo / "aecb-custom" / "hooks.json").write_text('{"cmd": "${AECB_PLUGIN_ROOT}/run.py"}', encoding="utf-8")
+
+    manifest = {
+        "version": 1,
+        "capabilities": [],
+        "harnesses": {
+            "codex": {
+                "name": "Codex CLI",
+                "dir": "aecb-codex",
+                "plugin_id": "aecb-codex",
+                "manifest": "plugin.json",
+                "hooks": "hooks.json",
+                "install_dir": str(tmp_path / "default-codex"),
+                "plugin_root_var": "CODEX_PLUGIN_ROOT",
+                "mirror": False,
+            },
+            "ws": {
+                "name": "Windsurf",
+                "dir": "aecb-ws",
+                "plugin_id": "aecb-ws",
+                "manifest": ".ws-plugin/plugin.json",
+                "hooks": "hooks/hooks.json",
+                "mirror": True,
+            },
+        },
+        "addons": {
+            "aecb-custom": {
+                "dir": "aecb-custom",
+                "plugin_id": "aecb-custom",
+                "manifests": {"codex": "plugin.json"},
+                "hooks": {"agy": "hooks.json"},
+                "install_dirs": {"agy": str(tmp_path / "default-custom")},
+            },
+        },
+        "asymmetries": {},
+    }
+    (fake_repo / "harnesses.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    # Sync harness resolved by short alias 'codex' uses install_dir from harnesses.json
+    assert installer.main(["codex", "--no-plugin", "--repo-root", str(fake_repo)]) == 0
+    assert (tmp_path / "default-codex" / "synced.txt").read_text(encoding="utf-8") == "ok"
+
+    # Mirrored harness resolved by short alias 'ws'
+    assert installer.main(["ws", "--no-plugin", "--repo-root", str(fake_repo)]) == 0
+
+    # Addon resolved by short alias 'custom' uses install_dirs from harnesses.json and expands hooks
+    assert installer.main(["custom", "--no-plugin", "--repo-root", str(fake_repo)]) == 0
+    custom_hooks = (tmp_path / "default-custom" / "hooks.json").read_text(encoding="utf-8")
+    assert "${AECB_PLUGIN_ROOT}" not in custom_hooks
+    assert (tmp_path / "default-custom").as_posix() in custom_hooks
+
+    # Deprecated 'claude' alias emits warning
+    real_dest = tmp_path / "dep-proj"
+    fake_cc_repo = tmp_path / "dep-repo"
+    (fake_cc_repo / "scripts" / "py").mkdir(parents=True)
+    for mod in ("sync_harness.py", "install_manifest.py"):
+        (fake_cc_repo / "scripts" / "py" / mod).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
+    shutil.copytree(_REPO_ROOT / "aecb-cc" / "project-template", fake_cc_repo / "aecb-cc" / "project-template")
+    assert installer.main(["claude", "--destination", str(real_dest), "--no-plugin", "--repo-root", str(fake_cc_repo)]) == 0
+    assert "deprecado" in capsys.readouterr().err.lower()
+

@@ -43,3 +43,31 @@ def test_blocks_path_traversal_and_resolves_cc_scripts(tmp_path: Path) -> None:
     assert aecb.resolve_command("../evil", tmp_path, tmp_path) is None
     assert aecb.resolve_command("a/b", tmp_path, tmp_path) is None
     assert aecb.resolve_command("doctor-claude") == _REPO_ROOT / "aecb-cc" / "scripts" / "py" / "doctor_claude.py"
+    assert "doctor-claude" in aecb.list_commands()
+
+
+def test_resolves_and_lists_scripts_from_synthetic_harness_registry(tmp_path: Path) -> None:
+    import json  # noqa: PLC0415
+
+    py_dir = tmp_path / "scripts" / "py"
+    codex_py = tmp_path / "aecb-codex" / "scripts" / "py"
+    py_dir.mkdir(parents=True)
+    codex_py.mkdir(parents=True)
+    (py_dir / "core_cmd.py").write_text('if __name__ == "__main__":\n    pass\n', encoding="utf-8")
+    (codex_py / "codex_probe.py").write_text('if __name__ == "__main__":\n    pass\n', encoding="utf-8")
+    (tmp_path / "harnesses.json").write_text(json.dumps({
+        "version": 1,
+        "harnesses": {
+            "codex": {
+                "dir": "aecb-codex",
+                "manifest": "plugin.json",
+                "hooks": "hooks.json",
+            }
+        },
+    }), encoding="utf-8")
+
+    assert aecb.resolve_command("codex-probe", py_dir, repo_root=tmp_path) == codex_py / "codex_probe.py"
+    assert aecb.resolve_command("core-cmd", py_dir, repo_root=tmp_path) == py_dir / "core_cmd.py"
+    assert aecb.list_commands(py_dir, repo_root=tmp_path) == ["codex-probe", "core-cmd"]
+    assert aecb.resolve_command("../codex-probe", py_dir, repo_root=tmp_path) is None
+

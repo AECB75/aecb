@@ -93,11 +93,7 @@ def default_plugin_dir(home: Path) -> Path:
 
 def resolve_repo_root(explicit: Optional[Path], manifest: Optional[InstallManifest], project_dir: Path) -> Optional[Path]:
     """--repo-root, después el repo de origen del manifiesto, después el repo que contiene el proyecto o este script."""
-    if explicit is not None:
-        return explicit.expanduser().resolve()
-    if manifest and manifest.source_repo and core.find_repo_root(Path(manifest.source_repo)):
-        return Path(manifest.source_repo).resolve()
-    return core.find_repo_root(project_dir.resolve()) or core.find_repo_root(Path(_SCRIPT_DIR))
+    return checks.resolve_repo_root(explicit, manifest, project_dir, Path(_SCRIPT_DIR))
 
 
 def build_context(args) -> AgyContext:
@@ -170,13 +166,6 @@ def _repo_version(repo_root: Optional[Path]) -> str:
     return str(data.get(KEY_VERSION, ""))
 
 
-def _ecc_version(repo_root: Optional[Path]) -> str:
-    if repo_root is None:
-        return ""
-    data = core.load_json_dict(repo_root / "aecb-cc" / ".claude-plugin" / FILE_PLUGIN_JSON) or {}
-    return str(data.get(KEY_VERSION, ""))
-
-
 def check_version(ctx: AgyContext) -> core.CheckResult:
     if not ctx.installed:
         return core.result("DOC-04", core.STATUS_SKIP, MSG_NO_PLUGIN)
@@ -189,9 +178,7 @@ def check_version(ctx: AgyContext) -> core.CheckResult:
     repo_version = _repo_version(ctx.repo_root)
     if repo_version and current != repo_version:
         problems.append(f"Versión instalada '{current}' distinta de la del repo '{repo_version}'.")
-    ecc_version = _ecc_version(ctx.repo_root)
-    if repo_version and ecc_version and ecc_version != repo_version:
-        problems.append(f"claude está en '{ecc_version}' y aecb en '{repo_version}'.")
+    problems.extend(checks.sibling_version_problems(ctx.repo_root, "agy", repo_version))
     if problems:
         return core.result("DOC-04", core.STATUS_WARN, problems[0], *problems[1:], fix=sync_fix(ctx))
     commit = ctx.manifest.commit[:7] if ctx.manifest and ctx.manifest.commit else "?"
@@ -491,26 +478,6 @@ def check_repo(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-14", core.STATUS_PASS, f"Paridad PASS y git hooks instalados en {ctx.repo_root}.")
 
 
-def check_agent_worktrees(ctx) -> core.CheckResult:
-    """DOC-15: worktree fijo por agente (<repo>-antigravity / <repo>-claude), si el repo lo usa."""
-    return checks.check_agent_worktrees(ctx.project_dir)
-
-
-def check_external_config(ctx) -> core.CheckResult:
-    """DOC-17: capas de configuración externa (.governance/aecb.json y AECB_ENV_DIR)."""
-    return checks.check_external_config(ctx.project_dir)
-
-
-def check_security_policy(ctx) -> core.CheckResult:
-    """DOC-18: política de seguridad (.governance/aecb-security.json, solo endurecer) y EXCEPTIONS.md."""
-    return checks.check_security_policy(ctx.project_dir)
-
-
-def check_security_md(ctx) -> core.CheckResult:
-    """DOC-21: SECURITY.md generado desde .governance/security-surface.json."""
-    return checks.check_security_md(ctx.project_dir)
-
-
 def _agy_llm_registered(_addon: Path, home: Optional[Path] = None) -> str:
     """``yes`` si Antigravity registra ``llm`` apuntando a una carpeta del addon que existe."""
     import aecb_llm_locate as locate  # noqa: PLC0415
@@ -530,51 +497,80 @@ def check_llm(ctx) -> core.CheckResult:
                           installed_version(ctx), home=ctx.home)
 
 
-
 def check_addons(ctx: AgyContext) -> core.CheckResult:
     """DOC-20: addons opcionales instalados (aecb-llm, aecb-secdev...)."""
     return core.check_addons(ctx.repo_root, harness_id="agy", home=ctx.home)
 
 
-REGISTRY: Dict[str, core.CheckFunc] = {
-    "DOC-01": check_runtime,
-    "DOC-02": check_plugin_installed,
-    "DOC-03": check_manifests,
-    "DOC-04": check_version,
-    "DOC-05": check_rules,
-    "DOC-06": check_catalog,
-    "DOC-07": check_drift,
-    "DOC-08": check_entry_points,
-    "DOC-09": check_hook_targets,
-    "DOC-10": check_interpreters,
-    "DOC-11": check_hook_smoke,
-    "DOC-12": check_data_and_legacy,
-    "DOC-13": check_project,
-    "DOC-14": check_repo,
-    "DOC-15": check_agent_worktrees,
-    "DOC-16": check_llm,
-    "DOC-17": check_external_config,
-    "DOC-18": check_security_policy,
-    "DOC-20": check_addons,
-    "DOC-21": check_security_md,
-}
+class AgyDoctor(checks.HarnessDoctor):
+    """Adaptador de doctor para Google Antigravity (aecb-agy)."""
+
+    harness_id = "agy"
+    target_name = TARGET_NAME
+    cli_description = "Diagnóstico de la instalación de aecb en Antigravity / Gemini (/aecb-doctor)."
+
+    def configure_parser(self, parser) -> None:
+        parser.add_argument("--plugin-dir", type=Path, default=None, help="Plugin a revisar (por defecto ~/.gemini/config/plugins/aecb-agy).")
+
+    def build_context(self, args) -> AgyContext:
+        return build_context(args)
+
+    def report_meta(self, ctx: AgyContext) -> Tuple[str, str]:
+        return str(ctx.plugin_dir), installed_version(ctx)
+
+    def check_runtime(self, ctx: AgyContext) -> core.CheckResult:
+        return check_runtime(ctx)
+
+    def check_plugin_installed(self, ctx: AgyContext) -> core.CheckResult:
+        return check_plugin_installed(ctx)
+
+    def check_manifests(self, ctx: AgyContext) -> core.CheckResult:
+        return check_manifests(ctx)
+
+    def check_version(self, ctx: AgyContext) -> core.CheckResult:
+        return check_version(ctx)
+
+    def check_rules(self, ctx: AgyContext) -> core.CheckResult:
+        return check_rules(ctx)
+
+    def check_catalog(self, ctx: AgyContext) -> core.CheckResult:
+        return check_catalog(ctx)
+
+    def check_drift(self, ctx: AgyContext) -> core.CheckResult:
+        return check_drift(ctx)
+
+    def check_entry_points(self, ctx: AgyContext) -> core.CheckResult:
+        return check_entry_points(ctx)
+
+    def check_hook_targets(self, ctx: AgyContext) -> core.CheckResult:
+        return check_hook_targets(ctx)
+
+    def check_interpreters(self, ctx: AgyContext) -> core.CheckResult:
+        return check_interpreters(ctx)
+
+    def check_hook_smoke(self, ctx: AgyContext) -> core.CheckResult:
+        return check_hook_smoke(ctx)
+
+    def check_data_and_legacy(self, ctx: AgyContext) -> core.CheckResult:
+        return check_data_and_legacy(ctx)
+
+    def check_project(self, ctx: AgyContext) -> core.CheckResult:
+        return check_project(ctx)
+
+    def check_repo(self, ctx: AgyContext) -> core.CheckResult:
+        return check_repo(ctx)
+
+    def check_llm(self, ctx: AgyContext) -> core.CheckResult:
+        return check_llm(ctx)
+
+    def check_addons(self, ctx: AgyContext) -> core.CheckResult:
+        return check_addons(ctx)
 
 
-def parse_args(args: Optional[Sequence[str]] = None):
-    parser = core.build_parser("Diagnóstico de la instalación de aecb en Antigravity / Gemini (/aecb-doctor).")
-    parser.add_argument("--plugin-dir", type=Path, default=None, help="Plugin a revisar (por defecto ~/.gemini/config/plugins/antigravity).")
-    return parser.parse_args(args)
-
-
-def main(args: Optional[Sequence[str]] = None) -> int:
-    return checks.run_doctor_main(
-        args,
-        parse_args,
-        build_context,
-        REGISTRY,
-        TARGET_NAME,
-        lambda ctx: (str(ctx.plugin_dir), installed_version(ctx)),
-    )
+DOCTOR = AgyDoctor()
+REGISTRY: Dict[str, core.CheckFunc] = DOCTOR.registry()
+parse_args = DOCTOR.parse_args
+main = DOCTOR.main
 
 
 if __name__ == "__main__":

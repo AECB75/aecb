@@ -14,12 +14,13 @@ Solo Python 3.12+ stdlib pura; cero dependencias externas y cero ``shell=True``.
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Dict, Optional, Sequence
+from typing import Callable, Dict, Optional, Sequence, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent
 DIR_SCRIPTS = "scripts"
@@ -28,21 +29,12 @@ SCRIPTS_PY = REPO_ROOT / DIR_SCRIPTS / "py"
 if str(SCRIPTS_PY) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_PY))
 
+import harness_registry  # noqa: E402
+
 ENCODING = "utf-8"
-TARGET_AGY = "aecb-agy"
-TARGET_CC = "aecb-cc"
-TARGET_LLM = "aecb-llm"
-TARGET_SECDEV = "aecb-secdev"
-TARGET_ALIASES: Dict[str, str] = {
-    "agy": TARGET_AGY,
-    TARGET_AGY: TARGET_AGY,
-    "cc": TARGET_CC,
-    TARGET_CC: TARGET_CC,
-    "claude": TARGET_CC,
-    "llm": TARGET_LLM,
-    TARGET_LLM: TARGET_LLM,
-    "secdev": TARGET_SECDEV,
-    TARGET_SECDEV: TARGET_SECDEV,
+DEFAULT_TARGET = "aecb-agy"
+DEPRECATED_ALIASES: Dict[str, str] = {
+    "claude": "El target 'claude' está deprecado; usa 'aecb-cc' o 'cc'.",
 }
 PROFILE_MINIMAL = "minimal"
 PROFILE_FULL = "full"
@@ -63,6 +55,68 @@ DEFAULT_PLUGINS_HOME = Path(".gemini", "config", "plugins")
 CLEANUP_DIRS = frozenset({"__pycache__", "tests"})
 ENV_NO_PLUGIN = "AECB_NO_PLUGIN"
 ENV_NO_REGISTER_MCP = "AECB_NO_REGISTER_MCP"
+MODE_MIRROR_HARNESS = "mirror_harness"
+MODE_SYNC_HARNESS = "sync_harness"
+MODE_ADDON = "addon"
+
+
+@dataclass(frozen=True)
+class TargetSpec:
+    canonical: str
+    mode: str
+    harness: Optional[harness_registry.Harness] = None
+    addon: Optional[harness_registry.Addon] = None
+
+
+@dataclass(frozen=True)
+class InstallContext:
+    repo_root: Path
+    destination: Optional[Path]
+    profile: str
+    no_plugin: bool
+    no_register_mcp: bool
+
+
+TargetInstaller = Callable[[TargetSpec, InstallContext], int]
+
+
+def _load_registry(repo_root: Path) -> harness_registry.Registry:
+    try:
+        return harness_registry.load(repo_root)
+    except ValueError:
+        return harness_registry.load(REPO_ROOT)
+
+
+def _register_aliases(aliases: Dict[str, TargetSpec], spec: TargetSpec, *names: str) -> None:
+    for name in names:
+        if name and name not in aliases:
+            aliases[name] = spec
+
+
+def build_target_map(registry: harness_registry.Registry) -> Tuple[Dict[str, TargetSpec], Tuple[str, ...]]:
+    """Construye el mapa de alias -> TargetSpec desde harnesses.json."""
+    aliases: Dict[str, TargetSpec] = {}
+    canonicals: list[str] = []
+    for harness in registry.harnesses.values():
+        mode = MODE_MIRROR_HARNESS if harness.mirror else MODE_SYNC_HARNESS
+        spec = TargetSpec(canonical=harness.plugin_id, mode=mode, harness=harness)
+        canonicals.append(harness.plugin_id)
+        short = harness.plugin_id.removeprefix("aecb-") if harness.plugin_id.startswith("aecb-") else ""
+        _register_aliases(aliases, spec, harness.plugin_id, harness.dir, harness.id, short)
+    for addon in registry.addons.values():
+        spec = TargetSpec(canonical=addon.plugin_id, mode=MODE_ADDON, addon=addon)
+        canonicals.append(addon.plugin_id)
+        short = addon.plugin_id.removeprefix("aecb-") if addon.plugin_id.startswith("aecb-") else ""
+        _register_aliases(aliases, spec, addon.plugin_id, addon.dir, addon.id, short)
+    return aliases, tuple(canonicals)
+
+
+def _default_target(registry: harness_registry.Registry) -> str:
+    for harness in registry.harnesses.values():
+        if not harness.mirror:
+            return harness.plugin_id
+    first = next(iter(registry.harnesses.values()), None)
+    return first.plugin_id if first is not None else DEFAULT_TARGET
 
 
 def _env_flag(name: str) -> bool:
@@ -128,86 +182,100 @@ def _copy_project_template(source_dir: Path, destination: Path) -> None:
         shutil.copy2(src_file, dst_file)
 
 
-def _install_cc(repo_root: Path, destination: Optional[Path], no_plugin: bool) -> int:
-    source_dir = repo_root / TARGET_CC
-    sync_script = repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
-    print("[+] Sincronizando aecb-cc desde la raíz del repositorio...")
-    rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(repo_root)])
+def _install_mirror_harness(spec: TargetSpec, ctx: InstallContext) -> int:
+    assert spec.harness is not None
+    harness = spec.harness
+    source_dir = harness.root(ctx.repo_root)
+    sync_script = ctx.repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
+    print(f"[+] Sincronizando {harness.plugin_id} desde la raíz del repositorio...")
+    rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(ctx.repo_root)])
     if rc != 0:
         return rc
-    manifest_script = repo_root / DIR_SCRIPTS / "py" / "install_manifest.py"
-    _run_py(
-        manifest_script,
-        ["write", "--dest", str(source_dir), "--harness", "claude", "--profile", PROFILE_FULL, FLAG_REPO_ROOT, str(repo_root)],
-        check_ok=False,
-    )
+    manifest_script = ctx.repo_root / DIR_SCRIPTS / "py" / "install_manifest.py"
+    if manifest_script.is_file():
+        _run_py(
+            manifest_script,
+            ["write", "--dest", str(source_dir), "--harness", harness.id, "--profile", PROFILE_FULL, FLAG_REPO_ROOT, str(ctx.repo_root)],
+            check_ok=False,
+        )
     runtime_agents = source_dir / ".agents"
     if runtime_agents.is_dir():
         shutil.rmtree(runtime_agents, ignore_errors=True)
-    _register_claude_plugin(source_dir, f"{TARGET_CC}@aecb", no_plugin)
-    if destination is not None:
-        _copy_project_template(source_dir, destination)
-    print(f"[OK] Distribución {TARGET_CC} lista.")
+    if harness.marketplace:
+        _register_claude_plugin(source_dir, f"{harness.plugin_id}@{harness.marketplace}", ctx.no_plugin)
+    if ctx.destination is not None and (source_dir / "project-template").is_dir():
+        _copy_project_template(source_dir, ctx.destination)
+    print(f"[OK] Distribución {harness.plugin_id} lista.")
     return 0
 
 
-def _install_agy(repo_root: Path, destination: Optional[Path], profile: str) -> int:
-    dest = destination if destination is not None else Path.home() / DEFAULT_PLUGINS_HOME / TARGET_AGY
-    phase = "all" if profile == PROFILE_FULL else "generic"
-    print(f"[+] Desplegando plugin {TARGET_AGY} en: {dest}")
-    sync_script = repo_root / DIR_SCRIPTS / "py" / "aecb_sync.py"
-    rc = _run_py(sync_script, ["--phase", phase, "--dest", str(dest), "--aecb-root", str(repo_root), "--clean"])
+def _install_sync_harness(spec: TargetSpec, ctx: InstallContext) -> int:
+    assert spec.harness is not None
+    harness = spec.harness
+    default_dest = Path(harness.install_dir).expanduser() if harness.install_dir else Path.home() / DEFAULT_PLUGINS_HOME / harness.plugin_id
+    dest = ctx.destination if ctx.destination is not None else default_dest
+    phase = "all" if ctx.profile == PROFILE_FULL else "generic"
+    print(f"[+] Desplegando plugin {harness.plugin_id} en: {dest}")
+    sync_script = ctx.repo_root / DIR_SCRIPTS / "py" / "aecb_sync.py"
+    rc = _run_py(sync_script, ["--phase", phase, "--dest", str(dest), "--aecb-root", str(ctx.repo_root), "--clean"])
     if rc == 0:
-        print(f"[OK] Plugin {TARGET_AGY} instalado en Antigravity bajo perfil '{profile}'.")
+        print(f"[OK] Plugin {harness.plugin_id} instalado en {harness.name} bajo perfil '{ctx.profile}'.")
     return rc
 
 
-def _install_llm(repo_root: Path, destination: Optional[Path], no_plugin: bool, no_register_mcp: bool) -> int:
-    llm_src = repo_root / TARGET_LLM
-    sync_script = repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
-    rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(repo_root)])
-    if rc != 0:
-        return rc
-    dest = destination if destination is not None else Path.home() / DEFAULT_PLUGINS_HOME / TARGET_LLM
-    print(f"[+] Antigravity: copiando {TARGET_LLM} a {dest}")
-    _copy_addon_tree(llm_src, dest)
-    hooks_dst = dest / FILE_HOOKS_JSON
+def _default_addon_dest(addon: harness_registry.Addon) -> Path:
+    raw = addon.install_dirs.get("agy") or next(iter(addon.install_dirs.values()), "")
+    return Path(raw).expanduser() if raw else Path.home() / DEFAULT_PLUGINS_HOME / addon.plugin_id
+
+
+def _install_addon(spec: TargetSpec, ctx: InstallContext) -> int:
+    assert spec.addon is not None
+    addon = spec.addon
+    addon_src = addon.root(ctx.repo_root)
+    if not addon_src.is_dir():
+        print(f"[ERROR] No se encontró el addon {addon.dir}/ en {ctx.repo_root}.", file=sys.stderr)
+        return 1
+    sync_script = ctx.repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
+    if addon.mcp_server and sync_script.is_file():
+        rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(ctx.repo_root)])
+        if rc != 0:
+            return rc
+    dest = ctx.destination if ctx.destination is not None else _default_addon_dest(addon)
+    print(f"[+] Antigravity: copiando {addon.plugin_id} a {dest}")
+    _copy_addon_tree(addon_src, dest)
+    hooks_rel = addon.hooks.get("agy", FILE_HOOKS_JSON)
+    hooks_dst = dest / hooks_rel
     if hooks_dst.is_file():
         hooks_text = hooks_dst.read_text(encoding=ENCODING).replace(PLUGIN_ROOT_TOKEN, dest.as_posix())
         hooks_dst.write_text(hooks_text, encoding=ENCODING)
-    if not no_register_mcp:
-        llm_cli = dest / DIR_SCRIPTS / "py" / "aecb_llm.py"
-        if llm_cli.is_file():
-            rc_mcp = _run_py(llm_cli, ["register-agy"], check_ok=False)
+    if addon.mcp_server and not ctx.no_register_mcp:
+        addon_cli = dest / DIR_SCRIPTS / "py" / f"{addon.plugin_id.replace('-', '_')}.py"
+        if addon_cli.is_file():
+            rc_mcp = _run_py(addon_cli, ["register-agy"], check_ok=False)
             if rc_mcp != 0:
-                print("[!] No se pudo registrar aecb-llm en mcp_config.json.", file=sys.stderr)
-    _register_claude_plugin(llm_src, f"{TARGET_LLM}@{TARGET_LLM}", no_plugin)
-    print(f"[OK] {TARGET_LLM} listo. Configúralo con: python3 {dest / DIR_SCRIPTS / 'py' / 'aecb_llm.py'} setup --url <url /v1> --tool <modelo>")
+                print(f"[!] No se pudo registrar {addon.plugin_id} en mcp_config.json.", file=sys.stderr)
+    if "claude" in addon.manifests:
+        _register_claude_plugin(addon_src, f"{addon.plugin_id}@{addon.plugin_id}", ctx.no_plugin)
+    print(f"[OK] {addon.plugin_id} listo.")
     return 0
 
 
-def _install_secdev(repo_root: Path, destination: Optional[Path], no_plugin: bool) -> int:
-    sec_src = repo_root / TARGET_SECDEV
-    if not sec_src.is_dir():
-        print(f"[ERROR] No se encontró el addon {TARGET_SECDEV}/ en {repo_root}.", file=sys.stderr)
-        return 1
-    dest = destination if destination is not None else Path.home() / DEFAULT_PLUGINS_HOME / TARGET_SECDEV
-    print(f"[+] Antigravity: copiando {TARGET_SECDEV} a {dest}")
-    _copy_addon_tree(sec_src, dest)
-    _register_claude_plugin(sec_src, f"{TARGET_SECDEV}@{TARGET_SECDEV}", no_plugin)
-    print(f"[OK] {TARGET_SECDEV} listo (autónomo con coste 0 $).")
-    return 0
+INSTALL_STRATEGIES: Dict[str, TargetInstaller] = {
+    MODE_MIRROR_HARNESS: _install_mirror_harness,
+    MODE_SYNC_HARNESS: _install_sync_harness,
+    MODE_ADDON: _install_addon,
+}
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Instalador multiplataforma del ecosistema aecb (100 % Python).")
-    parser.add_argument("target", nargs="?", default=TARGET_AGY, help="aecb-agy | aecb-cc | aecb-llm | aecb-secdev (y alias).")
+    parser.add_argument("target", nargs="?", default=None, help="Target declarado en harnesses.json (p. ej. aecb-agy, aecb-cc, aecb-llm, aecb-secdev y alias).")
     parser.add_argument("dest_pos", nargs="?", default=None, help="Ruta destino opcional posicional.")
     parser.add_argument("--destination", "-d", default=None, help="Directorio destino del plugin o proyecto.")
     parser.add_argument("--profile", choices=(PROFILE_MINIMAL, PROFILE_FULL), default=PROFILE_MINIMAL,
                         help="minimal (perfil generic) o full (catálogo completo).")
     parser.add_argument("--no-plugin", action="store_true", help="Omitir instalación en Claude Code CLI.")
-    parser.add_argument("--no-register-mcp", action="store_true", help="aecb-llm: no registrar servidor MCP.")
+    parser.add_argument("--no-register-mcp", action="store_true", help="Addons MCP: no registrar servidor MCP.")
     parser.add_argument(FLAG_REPO_ROOT, type=Path, default=REPO_ROOT, help="Raíz del repositorio aecb.")
     return parser.parse_args(argv)
 
@@ -216,29 +284,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)
-    canonical = TARGET_ALIASES.get(args.target)
-    if canonical is None:
-        print(f"[ERROR] Target desconocido: '{args.target}'. Usa aecb-agy, aecb-cc, aecb-llm o aecb-secdev.", file=sys.stderr)
+    repo_root = args.repo_root.resolve()
+    registry = _load_registry(repo_root)
+    target_map, available = build_target_map(registry)
+    requested = args.target if args.target is not None else _default_target(registry)
+    spec = target_map.get(requested)
+    if spec is None:
+        print(f"[ERROR] Target desconocido: '{requested}'. Usa {', '.join(available)}.", file=sys.stderr)
         return 1
-    if args.target == "claude":
-        print("[!] Aviso: el target 'claude' está deprecado; usa 'aecb-cc' o 'cc'.", file=sys.stderr)
+    if requested in DEPRECATED_ALIASES:
+        print(f"[!] Aviso: {DEPRECATED_ALIASES[requested]}", file=sys.stderr)
     dest_raw = args.destination or args.dest_pos
     destination = Path(dest_raw).expanduser() if dest_raw else None
-    no_plugin = args.no_plugin or _env_flag(ENV_NO_PLUGIN)
-    no_register_mcp = args.no_register_mcp or _env_flag(ENV_NO_REGISTER_MCP)
-    repo_root = args.repo_root.resolve()
+    ctx = InstallContext(
+        repo_root=repo_root,
+        destination=destination,
+        profile=args.profile,
+        no_plugin=args.no_plugin or _env_flag(ENV_NO_PLUGIN),
+        no_register_mcp=args.no_register_mcp or _env_flag(ENV_NO_REGISTER_MCP),
+    )
     print("=================================================================")
     print("       ANYTHING EVERYTHING CAN BELIEVE (AECB-* INSTALLER)        ")
     print("=================================================================")
-    print(f"Distribución seleccionada: {canonical} | Perfil: {args.profile}")
-    if canonical == TARGET_CC:
-        rc = _install_cc(repo_root, destination, no_plugin)
-    elif canonical == TARGET_AGY:
-        rc = _install_agy(repo_root, destination, args.profile)
-    elif canonical == TARGET_LLM:
-        rc = _install_llm(repo_root, destination, no_plugin, no_register_mcp)
-    else:
-        rc = _install_secdev(repo_root, destination, no_plugin)
+    print(f"Distribución seleccionada: {spec.canonical} | Perfil: {ctx.profile}")
+    rc = INSTALL_STRATEGIES[spec.mode](spec, ctx)
     if rc == 0:
         print("=================================================================")
         print("Operación completada exitosamente.")
