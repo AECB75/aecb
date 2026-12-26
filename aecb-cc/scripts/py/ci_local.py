@@ -93,13 +93,14 @@ def _plugin_script(root: Path, name: str) -> str:
 MD_LINT = "markdownlint"
 MD_CONFIG = ".markdownlint.json"
 MD_TARGETS = ("doc/**/*.md", "README.md")
+FLAG_CHECK = "--check"
 
 
 def _markdownlint(root: Path) -> Tuple[str, ...]:
     script = _plugin_script(root, "markdown_lint.py")
     if not Path(script).is_file():
         return ()
-    return (PY, script, "--check", "--config", MD_CONFIG, "--root", str(root), *MD_TARGETS)
+    return (PY, script, FLAG_CHECK, "--config", MD_CONFIG, "--root", str(root), *MD_TARGETS)
 
 
 def _configured_cmd(root: Path, key: str) -> Tuple[str, ...]:
@@ -297,11 +298,13 @@ def default_steps(root: Path) -> List[Step]:
         Step("mutation", (PY, _plugin_script(root, "mutation_gate.py"), "--repo", str(root)), fast=False,
              needs=(_plugin_script(root, "mutation_gate.py"),)),
         Step("templates", (PY, _script(root, "doc_templates.py"), "check"), needs=("scripts/py/doc_templates.py",)),
+        Step("gh_sync", (PY, _plugin_script(root, "backlog.py"), "--repo", str(root), "gh-sync", FLAG_CHECK),
+             needs=(_plugin_script(root, "backlog.py"),)),
         Step("language_purity", (PY, _plugin_script(root, "language_purity.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "language_purity.py"),)),
         Step("plugin_validate", _plugin_validate_cmd(root)),
         Step("plugin_eval", _plugin_eval_cmd(root)),
-        Step("mirror", (PY, _script(root, "sync_harness.py"), "--check"), needs=("scripts/py/sync_harness.py",)),
+        Step("mirror", (PY, _script(root, "sync_harness.py"), FLAG_CHECK), needs=("scripts/py/sync_harness.py",)),
         Step("parity", (PY, _script(root, "audit_plugin_parity.py")), needs=("scripts/py/audit_plugin_parity.py",)),
     ]
     return steps

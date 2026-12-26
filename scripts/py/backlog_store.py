@@ -75,11 +75,18 @@ META_PAIR = re.compile(r"([a-z_]+)=([^\s]+)")
 TITLE_PREFIX = re.compile(r"^(?:\*\*)?(?:Tarea\s*:\s*)?", re.IGNORECASE)
 GH_ID_RE = re.compile(r"^gh-(\d+)(?:-|$)")
 EPIC_ISSUE_RE = re.compile(r"\(#(\d+)\)")
+EPIC_REF_RE = re.compile(r"\b(?:[ÉE]pica|Epic)\s+#(\d+)", re.IGNORECASE)
+EPIC_BLOCKQUOTE_RE = re.compile(r"^\s*>\s*.*\b(?:[ÉE]pica|Epic)\s+#\d+", re.IGNORECASE)
 GH_REF_RE = re.compile(r"(?:GH\s*#|issues/)(\d+)", re.IGNORECASE)
+EXIT_DEGRADED = 75
 
 
 class BacklogError(Exception):
     """Error de uso o de estado; el CLI lo muestra y sale con código 1."""
+
+
+class BacklogDegradedError(BacklogError):
+    """Error temporal o de entorno (p. ej. gh ausente, sin sesión o sin red); sale con código 75."""
 
 
 def utc_now() -> datetime:

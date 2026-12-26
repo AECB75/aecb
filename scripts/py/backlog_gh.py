@@ -18,8 +18,9 @@ if _SCRIPT_DIR not in sys.path:
 
 from backlog_ops import _status_label, mark_done_in_todo  # noqa: E402
 from backlog_store import (  # noqa: E402
-    ENCODING, EPIC_HEADER, EPIC_ISSUE_RE, META_COMMENT, SECTION_HEADER, ST_BLOCKED, ST_DONE, ST_HANDOFF,
-    Backlog, BacklogError, Context, Repo, Task,
+    ENCODING, EPIC_BLOCKQUOTE_RE, EPIC_HEADER, EPIC_ISSUE_RE, EPIC_REF_RE, META_COMMENT, SECTION_HEADER,
+    ST_BLOCKED, ST_DONE, ST_HANDOFF,
+    Backlog, BacklogDegradedError, BacklogError, Context, Repo, Task,
     effective_status, load_state, parse_backlog, run_gh, slugify, utc_now, validate_id,
 )
 import bookmarks  # noqa: E402
@@ -186,15 +187,23 @@ def sync_gh_done(cwd: Path, issue_number: Optional[int], agent: str, note: Optio
     return True
 
 
-def _fetch_gh_issues(cwd: Path) -> List[Dict[str, Any]]:
+def _fetch_gh_issues_raw(cwd: Path) -> Optional[List[Dict[str, Any]]]:
+    """Devuelve la lista de issues o None si ``gh`` falta, no tiene sesión o no hay red."""
     raw = _call_run_gh(cwd, "issue", "list", "--state", "all", "--limit", "500", "--json", "number,title,state,url,body")
-    if not raw:
+    if raw is None:
+        return None
+    if not raw.strip():
         return []
     try:
         data = json.loads(raw)
     except ValueError:
-        return []
-    return data if isinstance(data, list) else []
+        return None
+    return data if isinstance(data, list) else None
+
+
+def _fetch_gh_issues(cwd: Path) -> List[Dict[str, Any]]:
+    data = _fetch_gh_issues_raw(cwd)
+    return data if data is not None else []
 
 
 def _todo_rel_path(repo: Repo) -> str:
@@ -225,16 +234,33 @@ def issue_body_for(
     )
 
 
+def _extract_epic_issues(epic_text: str) -> set[int]:
+    """Extrae números de épica de cabeceras ``## Épica: ... (#N)`` y citas ``> Épica #N``."""
+    nums: set[int] = set()
+    for line in epic_text.splitlines():
+        nums.update(int(n) for n in EPIC_REF_RE.findall(line))
+        if not line.lstrip().startswith(">"):
+            nums.update(int(n) for n in EPIC_ISSUE_RE.findall(line))
+    return nums
+
+
+def _collect_epic_text(text: str) -> str:
+    return "\n".join(
+        line for line in text.splitlines()
+        if EPIC_HEADER.match(line) or EPIC_BLOCKQUOTE_RE.match(line)
+    )
+
+
 def parity_diff(backlog: Backlog, gh_issues: Sequence[Dict[str, Any]], epic_text: str = "") -> Dict[str, List[str]]:
     """
     Diferencias issues ↔ TODO.md sin cambiar nada (RF-08/RF-09).
 
-    - ``issue_without_task``: issue abierta sin tarea ``issue=N`` ni épica ``(#N)``.
+    - ``issue_without_task``: issue abierta sin tarea ``issue=N`` ni épica ``(#N)`` / ``Épica #N``.
     - ``task_on_closed_issue``: tarea abierta cuya issue está cerrada o no existe.
     - ``done_task_open_issue``: tarea marcada ``[x]`` con la issue aún abierta.
     """
     states = {int(i["number"]): str(i.get("state", "")).upper() for i in gh_issues if i.get("number")}
-    epic_nums = {int(n) for n in EPIC_ISSUE_RE.findall(epic_text)}
+    epic_nums = _extract_epic_issues(epic_text)
     linked = {t.issue for t in backlog.tasks if t.issue}
     diff: Dict[str, List[str]] = {"issue_without_task": [], "task_on_closed_issue": [], "done_task_open_issue": []}
     for num, state in sorted(states.items()):
@@ -252,11 +278,15 @@ def parity_diff(backlog: Backlog, gh_issues: Sequence[Dict[str, Any]], epic_text
 
 
 def op_gh_check(ctx: Context) -> Dict[str, List[str]]:
-    gh_issues = _resolve_hook("_fetch_gh_issues", _fetch_gh_issues)(ctx.cwd)
-    if not gh_issues:
-        raise BacklogError("No pude leer las issues de GitHub (gh no está o no hay sesión).")
+    fetch_hook = _resolve_hook("_fetch_gh_issues", _fetch_gh_issues)
+    if fetch_hook is _fetch_gh_issues:
+        gh_issues = _fetch_gh_issues_raw(ctx.cwd)
+    else:
+        gh_issues = fetch_hook(ctx.cwd)
+    if gh_issues is None or (fetch_hook is not _fetch_gh_issues and not gh_issues):
+        raise BacklogDegradedError("No pude leer las issues de GitHub (gh no está, sin sesión o sin red).")
     text = ctx.repo.todo_path.read_text(encoding=ENCODING) if ctx.repo.todo_path.exists() else ""
-    epic_text = "\n".join(line for line in text.splitlines() if EPIC_HEADER.match(line))
+    epic_text = _collect_epic_text(text)
     return parity_diff(parse_backlog(text), gh_issues, epic_text)
 
 

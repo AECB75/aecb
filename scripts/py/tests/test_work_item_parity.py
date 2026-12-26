@@ -65,6 +65,47 @@ def test_gh_sync_check_exit_codes(tmp_path, monkeypatch, capsys):
     assert "#15" in err and "cerrada (#12)" in err
 
 
+def test_parity_diff_recognizes_blockquote_epics(tmp_path, monkeypatch):
+    todo_with_blockquotes = """# Backlog
+
+## 53. Arquitectura Hexagonal
+
+> Épica #742 (sub-issues `#744`–`#750`).
+
+- [ ] **Tarea 80.6**
+  <!-- aecb-task: id=tarea-80-6 issue=749 -->
+
+## 54. Software Factory
+
+> Épica #755 (sub-issues `#756`–`#760`).
+
+- [ ] **Tarea 81.4**
+  <!-- aecb-task: id=tarea-81-4 issue=759 -->
+"""
+    (tmp_path / ".git").mkdir()
+    todo = backlog.locate_repo(tmp_path).todo_path
+    todo.parent.mkdir(parents=True, exist_ok=True)
+    todo.write_text(todo_with_blockquotes, encoding="utf-8")
+    issues = _issues(n742="OPEN", n749="OPEN", n755="OPEN", n759="OPEN")
+    monkeypatch.setattr(backlog, "_fetch_gh_issues", lambda _cwd: issues)
+    assert backlog.main(["--repo", str(tmp_path), "gh-sync", "--check"]) == 0
+    # Unlisted sub-issue (#744) must still be reported even if mentioned in blockquote range.
+    issues_with_missing = _issues(n742="OPEN", n744="OPEN", n749="OPEN", n755="OPEN", n759="OPEN")
+    diff = backlog.parity_diff(backlog.parse_backlog(todo_with_blockquotes), issues_with_missing, "> Épica #742 (sub-issues `#744`–`#750`).\n> Épica #755 (sub-issues `#756`–`#760`).")
+    assert diff["issue_without_task"] == ["#744"]
+
+
+def test_gh_sync_check_returns_exit_75_when_offline_or_unauthenticated(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".git").mkdir()
+    todo = backlog.locate_repo(tmp_path).todo_path
+    todo.parent.mkdir(parents=True, exist_ok=True)
+    todo.write_text(TODO, encoding="utf-8")
+    monkeypatch.setattr(backlog, "run_gh", lambda _cwd, *_args: None)
+    assert backlog.main(["--repo", str(tmp_path), "gh-sync", "--check"]) == backlog.EXIT_DEGRADED
+    err = capsys.readouterr().err
+    assert "[WARN]" in err
+
+
 def test_github_templates_share_work_item_sections():
     assert dt.check_github(REPO_ROOT) == {}
 

@@ -33,6 +33,7 @@ from backlog_gh import (  # noqa: E402, F401
     _sync_import_open,
     _sync_update_placeholder_bodies,
     _todo_rel_path,
+    agent_label,
     issue_body_for,
     link_task_issue,
     op_add,
@@ -78,8 +79,11 @@ from backlog_store import (  # noqa: E402, F401
     ENV_AGENT,
     ENV_STORE,
     ENV_TTL,
+    EPIC_BLOCKQUOTE_RE,
     EPIC_HEADER,
     EPIC_ISSUE_RE,
+    EPIC_REF_RE,
+    EXIT_DEGRADED,
     GH_ID_RE,
     GH_REF_RE,
     GIT_REV_PARSE,
@@ -112,6 +116,7 @@ from backlog_store import (  # noqa: E402, F401
     VALID_STORES,
     WORKTREE_SUFFIX,
     Backlog,
+    BacklogDegradedError,
     BacklogError,
     Context,
     Epic,
@@ -398,6 +403,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             payload, lines = _dispatch_simple(args, ctx)
         else:
             payload, lines = _dispatch_agent(args, ctx)
+    except BacklogDegradedError as exc:
+        if auto:
+            return 0
+        print(f"[WARN] {exc}", file=sys.stderr)
+        return EXIT_DEGRADED
     except (BacklogError, ValueError, KeyError) as exc:
         if auto:
             return 0
