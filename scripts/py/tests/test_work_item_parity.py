@@ -52,15 +52,25 @@ def test_parity_diff_clean_when_aligned():
     assert not any(diff.values())
 
 
-def test_gh_sync_check_exit_codes(tmp_path, monkeypatch, capsys):
+def test_gh_sync_check_exit_codes(tmp_path, capsys):
+    class FakeGitHubGateway:
+        def __init__(self, issues):
+            self._issues = issues
+
+        def run(self, _cwd: Path, *_args: str):
+            return ""
+
+        def fetch_issues(self, _cwd: Path):
+            return list(self._issues)
+
     (tmp_path / ".git").mkdir()
     todo = backlog.locate_repo(tmp_path).todo_path
     todo.parent.mkdir(parents=True, exist_ok=True)
     todo.write_text(TODO, encoding="utf-8")
-    monkeypatch.setattr(backlog, "_fetch_gh_issues", lambda _cwd: _issues(n10="OPEN", n11="OPEN", n12="OPEN", n13="CLOSED"))
-    assert backlog.main(["--repo", str(tmp_path), "gh-sync", "--check"]) == 0
-    monkeypatch.setattr(backlog, "_fetch_gh_issues", lambda _cwd: _issues(n11="OPEN", n12="CLOSED", n15="OPEN"))
-    assert backlog.main(["--repo", str(tmp_path), "gh-sync", "--check"]) == 1
+    aligned = FakeGitHubGateway(_issues(n10="OPEN", n11="OPEN", n12="OPEN", n13="CLOSED"))
+    assert backlog.main(["--repo", str(tmp_path), "gh-sync", "--check"], gh=aligned) == 0
+    drifted = FakeGitHubGateway(_issues(n11="OPEN", n12="CLOSED", n15="OPEN"))
+    assert backlog.main(["--repo", str(tmp_path), "gh-sync", "--check"], gh=drifted) == 1
     err = capsys.readouterr().err
     assert "#15" in err and "cerrada (#12)" in err
 

@@ -6,11 +6,10 @@ Sincronización bidireccional con GitHub Issues, alta de tareas y gestión de é
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 import re
 import sys
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -19,25 +18,13 @@ if _SCRIPT_DIR not in sys.path:
 from backlog_ops import _status_label, mark_done_in_todo  # noqa: E402
 from backlog_store import (  # noqa: E402
     ENCODING, EPIC_HEADER, EPIC_ISSUE_RE, META_COMMENT, SECTION_HEADER, ST_BLOCKED, ST_DONE, ST_HANDOFF,
-    Backlog, BacklogError, Context, Repo, Task,
-    effective_status, load_state, parse_backlog, run_gh, slugify, utc_now, validate_id,
+    Backlog, BacklogError, Context, GitHubGateway, Repo, SubprocessGitHubGateway, Task,
+    effective_status, parse_backlog, slugify, utc_now, validate_id,
 )
 import bookmarks  # noqa: E402
 from file_lock import write_atomic  # noqa: E402
 
-
-def _resolve_hook(name: str, default: Callable[..., Any]) -> Callable[..., Any]:
-    """Respeta monkeypatches aplicados sobre el módulo fachada ``backlog`` en tests."""
-    facade = sys.modules.get("backlog")
-    if facade is not None and hasattr(facade, name):
-        candidate = getattr(facade, name)
-        if candidate is not default:
-            return candidate
-    return default
-
-
-def _call_run_gh(cwd: Path, *args: str) -> Optional[str]:
-    return _resolve_hook("run_gh", run_gh)(cwd, *args)
+_DEFAULT_GH = SubprocessGitHubGateway()
 
 
 def _insert_after_section(text: str, block: str) -> str:
@@ -126,45 +113,67 @@ def agent_label(agent: str) -> Optional[str]:
     return f"agent:{agent}" if agent in ("claude", "agy") else None
 
 
-def sync_gh_labels(cwd: Path, issue_number: Optional[int], add: Sequence[str] = (), remove: Sequence[str] = ()) -> bool:
+def sync_gh_labels(
+    cwd: Path,
+    issue_number: Optional[int],
+    add: Sequence[str] = (),
+    remove: Sequence[str] = (),
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Pone y quita labels de la issue, uno por llamada: un label que falte en el repo no bloquea el resto."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     num_str = str(issue_number)
     for label in add:
-        _call_run_gh(cwd, "issue", "edit", num_str, "--add-label", label)
+        gateway.run(cwd, "issue", "edit", num_str, "--add-label", label)
     for label in remove:
-        _call_run_gh(cwd, "issue", "edit", num_str, "--remove-label", label)
+        gateway.run(cwd, "issue", "edit", num_str, "--remove-label", label)
     return True
 
 
-def sync_gh_status(cwd: Path, issue_number: Optional[int], agent: str, status: str, note: Optional[str]) -> bool:
+def sync_gh_status(
+    cwd: Path,
+    issue_number: Optional[int],
+    agent: str,
+    status: str,
+    note: Optional[str],
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Refleja block/handoff/release/review en los labels `status:*` y deja el comentario con formato fijo."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     own = [lbl for lbl in (agent_label(agent),) if lbl]
     if status == ST_BLOCKED:
-        sync_gh_labels(cwd, issue_number, add=[LABEL_BLOCKED])
+        sync_gh_labels(cwd, issue_number, add=[LABEL_BLOCKED], gh=gateway)
         body = f"**Bloqueado** · Necesito: {note or '(sin detalle)'} · `{agent}`"
     elif status == ST_HANDOFF:
-        sync_gh_labels(cwd, issue_number, add=[LABEL_HANDOFF], remove=own)
+        sync_gh_labels(cwd, issue_number, add=[LABEL_HANDOFF], remove=own, gh=gateway)
         body = f"**Relevo** · {note or '(sin nota)'} · `{agent}`"
     else:
-        sync_gh_labels(cwd, issue_number, remove=[LABEL_BLOCKED])
+        sync_gh_labels(cwd, issue_number, remove=[LABEL_BLOCKED], gh=gateway)
         return True
-    _call_run_gh(cwd, "issue", "comment", str(issue_number), "--body", body)
+    gateway.run(cwd, "issue", "comment", str(issue_number), "--body", body)
     return True
 
 
-def sync_gh_claim(cwd: Path, issue_number: Optional[int], agent: str, branch: str) -> bool:
+def sync_gh_claim(
+    cwd: Path,
+    issue_number: Optional[int],
+    agent: str,
+    branch: str,
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Actualiza la GitHub Issue vinculada al hacer claim en el backlog compartido."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     num_str = str(issue_number)
-    _call_run_gh(cwd, "issue", "edit", num_str, "--add-assignee", "@me")
+    gateway.run(cwd, "issue", "edit", num_str, "--add-assignee", "@me")
     own = agent_label(agent)
-    sync_gh_labels(cwd, issue_number, add=[own] if own else [], remove=[LABEL_HANDOFF, LABEL_BLOCKED])
-    _call_run_gh(
+    sync_gh_labels(cwd, issue_number, add=[own] if own else [], remove=[LABEL_HANDOFF, LABEL_BLOCKED], gh=gateway)
+    gateway.run(
         cwd,
         "issue",
         "comment",
@@ -175,26 +184,26 @@ def sync_gh_claim(cwd: Path, issue_number: Optional[int], agent: str, branch: st
     return True
 
 
-def sync_gh_done(cwd: Path, issue_number: Optional[int], agent: str, note: Optional[str]) -> bool:
+def sync_gh_done(
+    cwd: Path,
+    issue_number: Optional[int],
+    agent: str,
+    note: Optional[str],
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Cierra y comenta la GitHub Issue vinculada al completar una tarea del backlog compartido."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     comment = f"Completada en backlog compartido (`TODO.md`) por `{agent}`."
     if note:
         comment += f" Nota: {note}"
-    _call_run_gh(cwd, "issue", "close", str(issue_number), "--comment", comment)
+    gateway.run(cwd, "issue", "close", str(issue_number), "--comment", comment)
     return True
 
 
-def _fetch_gh_issues(cwd: Path) -> List[Dict[str, Any]]:
-    raw = _call_run_gh(cwd, "issue", "list", "--state", "all", "--limit", "500", "--json", "number,title,state,url,body")
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return []
-    return data if isinstance(data, list) else []
+def _fetch_gh_issues(cwd: Path, gh: Optional[GitHubGateway] = None) -> List[Dict[str, Any]]:
+    return (gh or _DEFAULT_GH).fetch_issues(cwd)
 
 
 def _todo_rel_path(repo: Repo) -> str:
@@ -252,7 +261,7 @@ def parity_diff(backlog: Backlog, gh_issues: Sequence[Dict[str, Any]], epic_text
 
 
 def op_gh_check(ctx: Context) -> Dict[str, List[str]]:
-    gh_issues = _resolve_hook("_fetch_gh_issues", _fetch_gh_issues)(ctx.cwd)
+    gh_issues = ctx.gh.fetch_issues(ctx.cwd)
     if not gh_issues:
         raise BacklogError("No pude leer las issues de GitHub (gh no está o no hay sesión).")
     text = ctx.repo.todo_path.read_text(encoding=ENCODING) if ctx.repo.todo_path.exists() else ""
@@ -269,7 +278,7 @@ def _create_gh_issue_for_task(ctx: Context, task: Task, link_ctx: Any = None) ->
         todo_rel=_todo_rel_path(ctx.repo),
         link_ctx=link_ctx,
     )
-    out = _call_run_gh(ctx.cwd, "issue", "create", "--title", task.title, "--body", body, "--label", DEFAULT_ISSUE_LABELS)
+    out = ctx.gh.run(ctx.cwd, "issue", "create", "--title", task.title, "--body", body, "--label", DEFAULT_ISSUE_LABELS)
     if not out:
         return None
     match = re.search(r"/issues/(\d+)", out)
@@ -282,14 +291,14 @@ def _create_gh_issue_for_task(ctx: Context, task: Task, link_ctx: Any = None) ->
 
 def _sync_close_done(ctx: Context, by_num: Dict[int, Dict[str, Any]]) -> List[int]:
     closed: List[int] = []
-    state = load_state(ctx.repo)
+    state = ctx.store.load()
     for task in ctx.backlog().tasks:
         if not task.issue:
             continue
         remote = by_num.get(task.issue)
         status = effective_status(task, state)
         if status == ST_DONE and (not remote or str(remote.get("state", "")).upper() == "OPEN"):
-            _call_run_gh(ctx.cwd, "issue", "close", str(task.issue), "--comment", "Cerrada automáticamente desde TODO.md.")
+            ctx.gh.run(ctx.cwd, "issue", "close", str(task.issue), "--comment", "Cerrada automáticamente desde TODO.md.")
             closed.append(task.issue)
         elif remote and str(remote.get("state", "")).upper() == "CLOSED" and not task.done_mark:
             mark_done_in_todo(ctx.repo.todo_path, task)
@@ -332,7 +341,7 @@ def _sync_update_placeholder_bodies(
         if not bib.has_placeholder_artifacts(str(remote.get("body") or "")):
             continue
         body = issue_body_for(task, ctx.repo.todo_path.name, todo_text=todo_text, todo_rel=todo_rel, link_ctx=link_ctx)
-        if _call_run_gh(ctx.cwd, "issue", "edit", str(task.issue), "--body", body) is not None:
+        if ctx.gh.run(ctx.cwd, "issue", "edit", str(task.issue), "--body", body) is not None:
             updated.append(task.issue)
     return updated
 
@@ -395,7 +404,7 @@ def op_gh_sync(
     """Sincroniza bidireccionalmente tareas de TODO.md con GitHub Issues (#N)."""
     import backlog_issue_body as bib  # noqa: PLC0415
 
-    gh_issues = _resolve_hook("_fetch_gh_issues", _fetch_gh_issues)(ctx.cwd)
+    gh_issues = ctx.gh.fetch_issues(ctx.cwd)
     by_num = {int(item["number"]): item for item in gh_issues if item.get("number")}
     active_issues: Sequence[Dict[str, Any]] = gh_issues
     if incremental:
@@ -435,7 +444,7 @@ def op_epic_add(ctx: Context, title: str, objective: Optional[str]) -> str:
 
 def op_epic_sync(ctx: Context, epic: Optional[str]) -> List[Dict[str, Any]]:
     backlog = ctx.backlog()
-    state = load_state(ctx.repo)
+    state = ctx.store.load()
     summary: List[Dict[str, Any]] = []
     for item in backlog.epics:
         if epic and item.epic_id != epic:

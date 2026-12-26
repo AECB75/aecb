@@ -447,26 +447,36 @@ def test_parse_backlog_extracts_issue_number():
     assert by_id["gh-63"].issue == 63
 
 
-def test_gh_sync_creates_closes_and_imports_issues(repo: Path, monkeypatch: pytest.MonkeyPatch):
-    ctx = ctx_for(repo)
-    gh_calls = []
+class FakeGitHubGateway:
+    """Fake stdlib de GitHubGateway para pruebas sin monkeypatches ni subprocesos."""
 
-    def fake_run_gh(cwd: Path, *args: str):
-        gh_calls.append(args)
-        if args[:2] == ("issue", "list"):
-            return json.dumps(
-                [
-                    {"number": 70, "title": "[feat]-[aecb]: issue remota abierta", "state": "OPEN", "url": "https://github.com/ACB75/aecb/issues/70"},
-                    {"number": 50, "title": "Tarea vieja", "state": "OPEN", "url": "https://github.com/ACB75/aecb/issues/50"},
-                ]
-            )
+    def __init__(self, issues=None, created_url: str = "https://github.com/ACB75/aecb/issues/88") -> None:
+        self.calls = []
+        self._issues = list(issues or [])
+        self._created_url = created_url
+
+    def run(self, cwd: Path, *args: str):
+        self.calls.append(args)
         if args[:2] == ("issue", "create"):
-            return "https://github.com/ACB75/aecb/issues/88"
-        if args[:2] == ("issue", "close"):
+            return self._created_url
+        if args[:2] in (("issue", "close"), ("issue", "edit"), ("issue", "comment")):
             return ""
         return ""
 
-    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
+    def fetch_issues(self, cwd: Path):
+        self.calls.append(("issue", "list"))
+        return list(self._issues)
+
+
+def test_gh_sync_creates_closes_and_imports_issues(repo: Path):
+    fake_gh = FakeGitHubGateway(
+        issues=[
+            {"number": 70, "title": "[feat]-[aecb]: issue remota abierta", "state": "OPEN", "url": "https://github.com/ACB75/aecb/issues/70"},
+            {"number": 50, "title": "Tarea vieja", "state": "OPEN", "url": "https://github.com/ACB75/aecb/issues/50"},
+        ],
+        created_url="https://github.com/ACB75/aecb/issues/88",
+    )
+    ctx = Context(repo=locate_repo(repo), cwd=repo, gh=fake_gh)
 
     # Vincular tarea-vieja ([x]) con issue 50 para verificar close_done
     todo_text = ctx.repo.todo_path.read_text(encoding="utf-8").replace(
@@ -492,22 +502,16 @@ def test_gh_sync_creates_closes_and_imports_issues(repo: Path, monkeypatch: pyte
     assert by_id["logs"].issue == 88
 
 
-def test_cli_claim_and_done_with_gh_flag(repo: Path, monkeypatch: pytest.MonkeyPatch):
-    gh_calls = []
-
-    def fake_run_gh(cwd: Path, *args: str):
-        gh_calls.append(args)
-        return ""
-
-    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
+def test_cli_claim_and_done_with_gh_flag(repo: Path):
+    fake_gh = FakeGitHubGateway()
     ctx = ctx_for(repo)
     backlog.op_add(ctx, "Tarea GH 63", None, "gh-63", None)
 
-    assert main(["--repo", str(repo), "claim", "gh-63", "--agent", "agy", "--gh"]) == 0
-    assert any(c[:2] == ("issue", "edit") and "63" in c for c in gh_calls)
+    assert main(["--repo", str(repo), "claim", "gh-63", "--agent", "agy", "--gh"], gh=fake_gh) == 0
+    assert any(c[:2] == ("issue", "edit") and "63" in c for c in fake_gh.calls)
 
-    assert main(["--repo", str(repo), "done", "gh-63", "--agent", "agy", "--no-archive", "--gh"]) == 0
-    assert any(c[:2] == ("issue", "close") and "63" in c for c in gh_calls)
+    assert main(["--repo", str(repo), "done", "gh-63", "--agent", "agy", "--no-archive", "--gh"], gh=fake_gh) == 0
+    assert any(c[:2] == ("issue", "close") and "63" in c for c in fake_gh.calls)
 
 
 def test_cli_session_context_returns_task_and_handoff(repo: Path, capsys):
@@ -591,3 +595,93 @@ def test_sqlite_concurrent_claims_have_single_winner(repo: Path, monkeypatch: py
     owner = load_state(locate_repo(repo))["tasks"]["configurar-tls-en-el-proxy"]["owner"]
     assert set(winners) == {owner}
     assert errors
+
+
+# ----------------------------------------------------------------- Protocol ports & Context DI
+
+
+def test_create_store_selects_json_and_sqlite_adapters(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("AECB_BACKLOG_STORE", raising=False)
+    assert isinstance(backlog.create_store(locate_repo(repo)), backlog.JsonStateStore)
+    assert isinstance(backlog.create_store(locate_repo(repo, store="sqlite")), backlog.SqliteStateStore)
+
+
+def test_context_di_with_fake_store_handoffs_and_git_ports(repo: Path):
+    from contextlib import contextmanager
+
+    class MemoryStateStore:
+        def __init__(self) -> None:
+            self.data = {"version": 1, "tasks": {}}
+            self.locks = 0
+
+        def load(self):
+            return json.loads(json.dumps(self.data))
+
+        def save(self, state) -> None:
+            self.data = json.loads(json.dumps(state))
+
+        @contextmanager
+        def lock(self):
+            self.locks += 1
+            yield
+
+    class MemoryHandoffStore:
+        def __init__(self, root: Path) -> None:
+            self.root = root
+            self.files = {}
+
+        def read(self, task_id: str):
+            return self.files.get(task_id)
+
+        def write(self, task_id: str, content: str) -> Path:
+            self.files[task_id] = content
+            return self.root / f"HANDOFF_{task_id}.md"
+
+        def delete(self, task_id: str) -> None:
+            self.files.pop(task_id, None)
+
+    class FakeGitRunner:
+        def __init__(self) -> None:
+            self.calls = []
+
+        def run(self, cwd: Path, *args: str):
+            self.calls.append(args)
+            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
+                return "feat/proyecto/logs"
+            if args[:2] == ("log", "-1"):
+                return "abc1234 feat: fake commit"
+            if args == ("status", "--porcelain"):
+                return " M scripts/py/backlog.py"
+            return ""
+
+    mem_store = MemoryStateStore()
+    mem_handoffs = MemoryHandoffStore(repo / "virtual-quick")
+    fake_git = FakeGitRunner()
+    ctx = Context(repo=locate_repo(repo), cwd=repo, store=mem_store, git=fake_git, handoffs=mem_handoffs)
+
+    claimed = op_claim(ctx, "logs", "claude", None, False, False)
+    assert claimed["owner"] == "claude"
+    assert not (ctx.repo.state_dir / "state.json").exists()
+    assert mem_store.locks == 1
+
+    op_checkpoint(ctx, "claude", "logs", "en curso")
+    assert any(c == ("status", "--porcelain") for c in fake_git.calls)
+
+    results = op_handoff(ctx, "claude", "logs", "pasa a agy", "agy")
+    assert results[0][0] == "logs"
+    assert "logs" in mem_handoffs.files
+    assert not (ctx.repo.quick_dir / "HANDOFF_logs.md").exists()
+
+    sess = backlog.op_session_context(ctx, "logs")
+    assert "pasa a agy" in (sess["handoff_note"] or "")
+
+    op_done(ctx, "logs", "agy", "terminada", archive=False, force=True)
+    assert "logs" not in mem_handoffs.files
+    assert mem_store.data["tasks"]["logs"]["status"] == "done"
+
+
+def test_backlog_domain_is_pure_without_io_imports():
+    domain_src = (Path(__file__).resolve().parent.parent / "backlog_domain.py").read_text(encoding="utf-8")
+    assert "import subprocess" not in domain_src
+    assert "import sqlite3" not in domain_src
+    assert "import json" not in domain_src

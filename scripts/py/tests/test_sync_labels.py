@@ -83,20 +83,29 @@ def test_issue_templates_use_only_standard_labels() -> None:
         assert any(lbl.startswith("type:") for lbl in labels), tpl.name
 
 
-def test_backlog_gh_status_labels(monkeypatch) -> None:
+def test_backlog_gh_status_labels() -> None:
     calls: List[tuple] = []
-    monkeypatch.setattr(backlog_gh, "_call_run_gh", lambda cwd, *args: calls.append(args) or "")
-    backlog_gh.sync_gh_status(Path("."), 7, "claude", backlog_gh.ST_BLOCKED, "¿Puerto 8443?")
+
+    class FakeGitHubGateway:
+        def run(self, _cwd: Path, *args: str) -> str:
+            calls.append(args)
+            return ""
+
+        def fetch_issues(self, _cwd: Path) -> list:
+            return []
+
+    fake_gh = FakeGitHubGateway()
+    backlog_gh.sync_gh_status(Path("."), 7, "claude", backlog_gh.ST_BLOCKED, "¿Puerto 8443?", gh=fake_gh)
     assert ("issue", "edit", "7", "--add-label", "status:blocked") in calls
     assert any(c[:3] == ("issue", "comment", "7") and "**Bloqueado**" in c[-1] for c in calls)
 
     calls.clear()
-    backlog_gh.sync_gh_status(Path("."), 7, "claude", backlog_gh.ST_HANDOFF, "sigue agy")
+    backlog_gh.sync_gh_status(Path("."), 7, "claude", backlog_gh.ST_HANDOFF, "sigue agy", gh=fake_gh)
     assert ("issue", "edit", "7", "--add-label", "status:handoff") in calls
     assert ("issue", "edit", "7", "--remove-label", "agent:claude") in calls
 
     calls.clear()
-    backlog_gh.sync_gh_claim(Path("."), 7, "agy", "feat/aecb/x")
+    backlog_gh.sync_gh_claim(Path("."), 7, "agy", "feat/aecb/x", gh=fake_gh)
     assert ("issue", "edit", "7", "--add-label", "agent:agy") in calls
     assert ("issue", "edit", "7", "--remove-label", "status:handoff") in calls
     assert backlog_gh.agent_label("human") is None

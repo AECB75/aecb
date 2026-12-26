@@ -1,47 +1,92 @@
 #!/usr/bin/env python3
 """
-Modelo, parser de TODO.md y almacén de estado compartido (backlog_store.py).
+Adaptadores stdlib de almacenamiento, git, GitHub y relevos, más Context con DI (backlog_store.py).
+
+Re-exporta los tipos y reglas de dominio de ``backlog_domain.py`` y los puertos Protocol de
+``backlog_ports.py`` para mantener compatibilidad total con los consumidores existentes.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from dataclasses import dataclass
 import json
 import logging
 import os
-import re
+from pathlib import Path
 import subprocess
 import sys
-import unicodedata
-from contextlib import contextmanager
-from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 import aecb_config  # noqa: E402
+from backlog_domain import (  # noqa: E402, F401
+    ACTIVE_STATES,
+    AGENTS,
+    BRIEF_MAX_LINES,
+    DEFAULT_TTL_HOURS,
+    ENCODING,
+    ENV_AGENT,
+    ENV_TTL,
+    EPIC_HEADER,
+    EPIC_ISSUE_RE,
+    GH_ID_RE,
+    GH_REF_RE,
+    HISTORY_MAX,
+    ID_MAX,
+    ID_REGEX,
+    K_AGENT_WORKTREE,
+    K_UPDATED,
+    K_WORKTREE,
+    META_COMMENT,
+    META_PAIR,
+    SECTION_HEADER,
+    ST_BLOCKED,
+    ST_DONE,
+    ST_HANDOFF,
+    ST_IN_PROGRESS,
+    ST_REVIEW,
+    ST_TODO,
+    TASK_LINE,
+    TITLE_PREFIX,
+    Backlog,
+    BacklogError,
+    Epic,
+    Task,
+    _extract_issue,
+    _meta_from,
+    clean_title,
+    effective_status,
+    entry_for,
+    is_available,
+    is_stale,
+    iso,
+    parse_backlog,
+    parse_iso,
+    record,
+    slugify,
+    ttl_hours,
+    utc_now,
+    validate_agent,
+    validate_id,
+)
+from backlog_ports import (  # noqa: E402, F401
+    BacklogStateStore,
+    GitHubGateway,
+    GitRunner,
+    HandoffStore,
+)
 import backlog_sqlite  # noqa: E402
 from docs_map import DOCS_MAP_REL, resolve_doc_path  # noqa: E402, F401
 from file_lock import LockTimeout, file_lock, write_atomic  # noqa: E402
 
 logger = logging.getLogger("backlog")
 
-AGENTS: Tuple[str, ...] = ("claude", "agy", "human")
-ST_TODO = "todo"
-ST_IN_PROGRESS = "in_progress"
-ST_REVIEW = "review"
-ST_HANDOFF = "handoff"
-ST_BLOCKED = "blocked"
-ST_DONE = "done"
-ACTIVE_STATES = (ST_IN_PROGRESS, ST_REVIEW)
-DEFAULT_TTL_HOURS = 4.0
 LOCK_STALE_SECONDS = 60.0
 LOCK_WAIT_SECONDS = 10.0
-BRIEF_MAX_LINES = 15
-HISTORY_MAX = 20
 STATE_DIR_NAME = "aecb-backlog"
 STATE_FILE_NAME = "state.json"
 DB_FILE_NAME = backlog_sqlite.DB_FILE_NAME
@@ -50,205 +95,165 @@ WORKTREE_SUFFIX = ".wt"
 STORE_JSON = "json"
 STORE_SQLITE = "sqlite"
 VALID_STORES: Tuple[str, ...] = (STORE_JSON, STORE_SQLITE)
-ENV_AGENT = "AECB_AGENT"
-ENV_TTL = "AECB_BACKLOG_TTL_HOURS"
 ENV_STORE = "AECB_BACKLOG_STORE"
 ENV_SQLITE_WAL = "AECB_BACKLOG_SQLITE_WAL"
 CFG_STORE_KEY = "backlog.store"
-ENCODING = "utf-8"
-K_UPDATED = "updated"
-K_WORKTREE = "worktree"
-K_AGENT_WORKTREE = "agent_worktree"
 GIT_REV_PARSE = "rev-parse"
 OPT_FORCE = "--force"
 OPT_QUIET = "--quiet"
 CMD_GH_SYNC = "gh-sync"
 CMD_SESSION_CONTEXT = "session-context"
 
-ID_REGEX = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-ID_MAX = 64
-TASK_LINE = re.compile(r"^[-*]\s*\[(?P<mark>[ xX])\]\s*(?P<title>.+?)\s*$")
-EPIC_HEADER = re.compile(r"^##\s+(?:Épica|Epica|Epic)\s*:\s*(?P<title>.+?)\s*$", re.IGNORECASE)
-SECTION_HEADER = re.compile(r"^#{1,2}\s+")
-META_COMMENT = re.compile(r"<!--\s*aecb-task:(?P<body>[^>]*)-->")
-META_PAIR = re.compile(r"([a-z_]+)=([^\s]+)")
-TITLE_PREFIX = re.compile(r"^(?:\*\*)?(?:Tarea\s*:\s*)?", re.IGNORECASE)
-GH_ID_RE = re.compile(r"^gh-(\d+)(?:-|$)")
-EPIC_ISSUE_RE = re.compile(r"\(#(\d+)\)")
-GH_REF_RE = re.compile(r"(?:GH\s*#|issues/)(\d+)", re.IGNORECASE)
 
-
-class BacklogError(Exception):
-    """Error de uso o de estado; el CLI lo muestra y sale con código 1."""
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(microsecond=0)
-
-
-def iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def parse_iso(text: Optional[str]) -> Optional[datetime]:
-    if not text:
-        return None
+@contextmanager
+def _state_file_lock(state_dir: Path) -> Iterator[None]:
+    """Lock exclusivo por fichero del estado compartido del backlog."""
+    lock = state_dir / LOCK_FILE_NAME
     try:
-        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    except ValueError:
-        return None
+        with file_lock(lock, wait_seconds=LOCK_WAIT_SECONDS, stale_seconds=LOCK_STALE_SECONDS):
+            yield
+    except LockTimeout as exc:
+        raise BacklogError(f"El backlog está bloqueado por otro proceso ({lock}).") from exc
 
 
-def ttl_hours() -> float:
-    raw = os.environ.get(ENV_TTL, "")
-    try:
-        value = float(raw)
-    except ValueError:
-        return DEFAULT_TTL_HOURS
-    return value if value > 0 else DEFAULT_TTL_HOURS
+class JsonStateStore:
+    """Adaptador stdlib de almacenamiento sobre ``state.json`` con escritura atómica."""
+
+    def __init__(self, state_dir: Path) -> None:
+        self.state_dir = state_dir
+
+    def load(self) -> Dict[str, Any]:
+        path = self.state_dir / STATE_FILE_NAME
+        try:
+            data = json.loads(path.read_text(encoding=ENCODING))
+        except (OSError, ValueError):
+            return {"version": 1, "tasks": {}}
+        if not isinstance(data, dict) or not isinstance(data.get("tasks"), dict):
+            return {"version": 1, "tasks": {}}
+        return data
+
+    def save(self, state: Dict[str, Any]) -> None:
+        write_atomic(
+            self.state_dir / STATE_FILE_NAME,
+            json.dumps(state, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
+        )
+
+    @contextmanager
+    def lock(self) -> Iterator[None]:
+        with _state_file_lock(self.state_dir):
+            yield
 
 
-def slugify(text: str) -> str:
-    clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    clean = re.sub(r"[*_`#]+", "", clean)
-    clean = unicodedata.normalize("NFKD", clean).encode("ascii", "ignore").decode("ascii").lower()
-    slug = re.sub(r"[^a-z0-9]+", "-", clean).strip("-")
-    slug = slug[:ID_MAX].rstrip("-")
-    return slug or "tarea"
+class SqliteStateStore:
+    """Adaptador stdlib de almacenamiento sobre ``state.db`` (``backlog_sqlite.py``)."""
+
+    def __init__(self, state_dir: Path, wal: bool = True) -> None:
+        self.state_dir = state_dir
+        self.wal = wal
+
+    def load(self) -> Dict[str, Any]:
+        return backlog_sqlite.load_state(self.state_dir / DB_FILE_NAME, wal=self.wal)
+
+    def save(self, state: Dict[str, Any]) -> None:
+        backlog_sqlite.save_state(self.state_dir / DB_FILE_NAME, state, wal=self.wal)
+
+    @contextmanager
+    def lock(self) -> Iterator[None]:
+        with _state_file_lock(self.state_dir):
+            yield
 
 
-def validate_id(task_id: str) -> str:
-    cleaned = (task_id or "").strip()
-    if len(cleaned) > ID_MAX or not ID_REGEX.match(cleaned):
-        raise BacklogError(f"Identificador no válido: {task_id!r} (usa minúsculas, dígitos y guiones, máx. {ID_MAX}).")
-    return cleaned
+class SubprocessGitRunner:
+    """Adaptador stdlib que ejecuta comandos ``git`` vía ``subprocess.run``."""
+
+    def __init__(self, timeout: float = 10.0) -> None:
+        self.timeout = timeout
+
+    def run(self, cwd: Path, *args: str) -> Optional[str]:
+        try:
+            proc = subprocess.run(
+                ["git", *args],
+                cwd=str(cwd),
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=self.timeout,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if proc.returncode != 0:
+            return None
+        return proc.stdout.strip()
 
 
-def validate_agent(agent: Optional[str]) -> str:
-    value = (agent or os.environ.get(ENV_AGENT, "")).strip().lower()
-    if value not in AGENTS:
-        raise BacklogError(f"Indica el agente con --agent ({'|'.join(AGENTS)}) o la variable {ENV_AGENT}.")
-    return value
+class SubprocessGitHubGateway:
+    """Adaptador stdlib que ejecuta comandos ``gh`` vía ``subprocess.run``."""
+
+    def __init__(self, timeout: float = 15.0) -> None:
+        self.timeout = timeout
+
+    def run(self, cwd: Path, *args: str) -> Optional[str]:
+        try:
+            proc = subprocess.run(
+                ["gh", *args],
+                cwd=str(cwd),
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=self.timeout,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if proc.returncode != 0:
+            return None
+        return proc.stdout.strip()
+
+    def fetch_issues(self, cwd: Path) -> List[Dict[str, Any]]:
+        raw = self.run(cwd, "issue", "list", "--state", "all", "--limit", "500", "--json", "number,title,state,url,body")
+        if not raw:
+            return []
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return []
+        return data if isinstance(data, list) else []
+
+
+class DiskHandoffStore:
+    """Adaptador stdlib de ficheros ``HANDOFF_<task_id>.md`` en ``quick_dir``."""
+
+    def __init__(self, quick_dir: Path) -> None:
+        self.quick_dir = quick_dir
+
+    def _path(self, task_id: str) -> Path:
+        return self.quick_dir / f"HANDOFF_{task_id}.md"
+
+    def read(self, task_id: str) -> Optional[str]:
+        path = self._path(task_id)
+        if not path.is_file():
+            return None
+        return path.read_text(encoding=ENCODING)
+
+    def write(self, task_id: str, content: str) -> Path:
+        self.quick_dir.mkdir(parents=True, exist_ok=True)
+        path = self._path(task_id)
+        path.write_text(content, encoding=ENCODING)
+        return path
+
+    def delete(self, task_id: str) -> None:
+        self._path(task_id).unlink(missing_ok=True)
+
+
+_DEFAULT_GIT = SubprocessGitRunner()
+_DEFAULT_GH = SubprocessGitHubGateway()
 
 
 def run_git(cwd: Path, *args: str) -> Optional[str]:
-    try:
-        proc = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, check=False, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.strip()
+    return _DEFAULT_GIT.run(cwd, *args)
 
 
 def run_gh(cwd: Path, *args: str) -> Optional[str]:
-    try:
-        proc = subprocess.run(["gh", *args], cwd=str(cwd), capture_output=True, text=True, check=False, timeout=15)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.strip()
-
-
-@dataclass(frozen=True)
-class Task:
-    task_id: str
-    title: str
-    epic: Optional[str]
-    done_mark: bool
-    line_no: int
-    issue: Optional[int] = None
-
-
-@dataclass(frozen=True)
-class Epic:
-    epic_id: str
-    title: str
-    line_no: int
-
-
-@dataclass(frozen=True)
-class Backlog:
-    tasks: Tuple[Task, ...]
-    epics: Tuple[Epic, ...]
-
-    def find(self, task_id: str) -> Task:
-        for task in self.tasks:
-            if task.task_id == task_id:
-                return task
-        raise BacklogError(f"No existe la tarea '{task_id}' en TODO.md.")
-
-
-def clean_title(raw: str) -> str:
-    title = META_COMMENT.sub("", raw).strip()
-    title = TITLE_PREFIX.sub("", title)
-    return title.replace("**", "").strip()
-
-
-def _meta_from(lines: Sequence[str], start: int) -> Dict[str, str]:
-    """Lee el comentario aecb-task de la línea de tarea o de su cuerpo indentado."""
-    meta: Dict[str, str] = {}
-    idx = start
-    while idx < len(lines):
-        line = lines[idx]
-        if idx > start and (not line.startswith((" ", "\t")) and line.strip()):
-            break
-        match = META_COMMENT.search(line)
-        if match:
-            meta.update(dict(META_PAIR.findall(match.group("body"))))
-            break
-        idx += 1
-    return meta
-
-
-def _extract_issue(meta: Dict[str, str], task_id: str, title: str) -> Optional[int]:
-    raw = meta.get("issue", "")
-    if raw.isdigit():
-        return int(raw)
-    m_id = GH_ID_RE.match(task_id)
-    if m_id:
-        return int(m_id.group(1))
-    m_ref = GH_REF_RE.search(title)
-    return int(m_ref.group(1)) if m_ref else None
-
-
-def parse_backlog(text: str) -> Backlog:
-    lines = text.splitlines()
-    tasks: List[Task] = []
-    epics: List[Epic] = []
-    current_epic: Optional[str] = None
-    seen: Dict[str, int] = {}
-    for idx, line in enumerate(lines):
-        epic_match = EPIC_HEADER.match(line)
-        if epic_match:
-            title = epic_match.group("title").strip()
-            current_epic = slugify(title)
-            epics.append(Epic(epic_id=current_epic, title=title, line_no=idx))
-            continue
-        if SECTION_HEADER.match(line):
-            current_epic = None
-            continue
-        task_match = TASK_LINE.match(line)
-        if not task_match:
-            continue
-        meta = _meta_from(lines, idx)
-        title = clean_title(task_match.group("title"))
-        base_id = meta.get("id") or slugify(title)
-        count = seen.get(base_id, 0) + 1
-        seen[base_id] = count
-        task_id = base_id if count == 1 else f"{base_id}-{count}"
-        tasks.append(
-            Task(
-                task_id=task_id,
-                title=title,
-                epic=meta.get("epic") or current_epic,
-                done_mark=task_match.group("mark").lower() == "x",
-                line_no=idx,
-                issue=_extract_issue(meta, task_id, title),
-            )
-        )
-    return Backlog(tasks=tuple(tasks), epics=tuple(epics))
+    return _DEFAULT_GH.run(cwd, *args)
 
 
 @dataclass(frozen=True)
@@ -284,13 +289,29 @@ def _sqlite_wal_enabled() -> bool:
     return os.environ.get(ENV_SQLITE_WAL, "1").strip().lower() not in ("0", "false", "no")
 
 
-def locate_repo(start: Path, store: Optional[str] = None) -> Repo:
+_STORE_FACTORIES: Dict[str, Callable[[Repo], BacklogStateStore]] = {
+    STORE_JSON: lambda repo: JsonStateStore(repo.state_dir),
+    STORE_SQLITE: lambda repo: SqliteStateStore(repo.state_dir, wal=_sqlite_wal_enabled()),
+}
+
+
+def create_store(repo: Repo) -> BacklogStateStore:
+    """Factoría del almacén de estado configurado para ``repo``."""
+    backend = store_backend(repo)
+    factory = _STORE_FACTORIES.get(backend)
+    if factory is None:
+        raise BacklogError(f"Almacén de backlog inválido: '{backend}' (usa {'|'.join(VALID_STORES)}).")
+    return factory(repo)
+
+
+def locate_repo(start: Path, store: Optional[str] = None, git: Optional[GitRunner] = None) -> Repo:
+    runner = git or _DEFAULT_GIT
     start = start.resolve()
-    top = run_git(start, GIT_REV_PARSE, "--show-toplevel")
+    top = runner.run(start, GIT_REV_PARSE, "--show-toplevel")
     if top is None:
         return Repo(root=start, state_dir=start / ".aecb-backlog", is_git=False, store=store)
     root = Path(top).resolve()
-    common = run_git(root, GIT_REV_PARSE, "--git-common-dir") or ".git"
+    common = runner.run(root, GIT_REV_PARSE, "--git-common-dir") or ".git"
     common_path = Path(common)
     if not common_path.is_absolute():
         common_path = (root / common_path).resolve()
@@ -298,88 +319,25 @@ def locate_repo(start: Path, store: Optional[str] = None) -> Repo:
 
 
 def load_state(repo: Repo) -> Dict[str, Any]:
-    if store_backend(repo) == STORE_SQLITE:
-        return backlog_sqlite.load_state(repo.state_dir / DB_FILE_NAME, wal=_sqlite_wal_enabled())
-    path = repo.state_dir / STATE_FILE_NAME
-    try:
-        data = json.loads(path.read_text(encoding=ENCODING))
-    except (OSError, ValueError):
-        return {"version": 1, "tasks": {}}
-    if not isinstance(data, dict) or not isinstance(data.get("tasks"), dict):
-        return {"version": 1, "tasks": {}}
-    return data
+    return create_store(repo).load()
 
 
 def save_state(repo: Repo, state: Dict[str, Any]) -> None:
-    if store_backend(repo) == STORE_SQLITE:
-        backlog_sqlite.save_state(repo.state_dir / DB_FILE_NAME, state, wal=_sqlite_wal_enabled())
-        return
-    write_atomic(
-        repo.state_dir / STATE_FILE_NAME,
-        json.dumps(state, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
-    )
+    create_store(repo).save(state)
 
 
 @contextmanager
 def state_lock(repo: Repo) -> Iterator[None]:
     """Lock exclusivo del estado del backlog (ver file_lock.py)."""
-    lock = repo.state_dir / LOCK_FILE_NAME
-    try:
-        with file_lock(lock, wait_seconds=LOCK_WAIT_SECONDS, stale_seconds=LOCK_STALE_SECONDS):
-            yield
-    except LockTimeout as exc:
-        raise BacklogError(f"El backlog está bloqueado por otro proceso ({lock}).") from exc
+    with create_store(repo).lock():
+        yield
 
 
-def entry_for(state: Dict[str, Any], task_id: str) -> Dict[str, Any]:
-    entry = state["tasks"].get(task_id)
-    if not isinstance(entry, dict):
-        entry = {"status": ST_TODO}
-        state["tasks"][task_id] = entry
-    return entry
-
-
-def is_stale(entry: Dict[str, Any], now: Optional[datetime] = None) -> bool:
-    if entry.get("status") not in ACTIVE_STATES:
-        return False
-    updated = parse_iso(entry.get(K_UPDATED))
-    if updated is None:
-        return True
-    return (now or utc_now()) - updated > timedelta(hours=ttl_hours())
-
-
-def effective_status(task: Task, state: Dict[str, Any]) -> str:
-    if task.done_mark:
-        return ST_DONE
-    entry = state["tasks"].get(task.task_id) or {}
-    return entry.get("status", ST_TODO)
-
-
-def is_available(task: Task, state: Dict[str, Any], agent: str) -> bool:
-    status = effective_status(task, state)
-    entry = state["tasks"].get(task.task_id) or {}
-    if status in (ST_TODO, ST_HANDOFF):
-        return True
-    if status in ACTIVE_STATES:
-        return entry.get("owner") == agent or is_stale(entry)
-    return False
-
-
-def record(entry: Dict[str, Any], agent: str, action: str, note: Optional[str] = None) -> None:
-    now = iso(utc_now())
-    entry[K_UPDATED] = now
-    history = entry.setdefault("history", [])
-    item = {"at": now, "agent": agent, "action": action}
-    if note:
-        item["note"] = note
-    history.append(item)
-    del history[:-HISTORY_MAX]
-
-
-def git_snapshot(cwd: Path) -> Dict[str, Any]:
-    branch = run_git(cwd, GIT_REV_PARSE, "--abbrev-ref", "HEAD")
-    head = run_git(cwd, "log", "-1", "--format=%h %s")
-    porcelain = run_git(cwd, "status", "--porcelain") or ""
+def git_snapshot(cwd: Path, git: Optional[GitRunner] = None) -> Dict[str, Any]:
+    runner = git or _DEFAULT_GIT
+    branch = runner.run(cwd, GIT_REV_PARSE, "--abbrev-ref", "HEAD")
+    head = runner.run(cwd, "log", "-1", "--format=%h %s")
+    porcelain = runner.run(cwd, "status", "--porcelain") or ""
     dirty = [line[3:] for line in porcelain.splitlines() if len(line) > 3][:30]
     snap: Dict[str, Any] = {"dirty": dirty}
     if branch:
@@ -389,19 +347,57 @@ def git_snapshot(cwd: Path) -> Dict[str, Any]:
     return snap
 
 
-def apply_snapshot(entry: Dict[str, Any], cwd: Path) -> None:
+def apply_snapshot(entry: Dict[str, Any], cwd: Path, git: Optional[GitRunner] = None) -> None:
     """Guarda el estado git; si el agente trabaja en otra rama de tarea, esa pasa a ser la rama de la tarea."""
-    snap = git_snapshot(cwd)
+    snap = git_snapshot(cwd, git=git)
     entry.update(snap)
     current = snap.get("current_branch")
     if current and current not in ("main", "master", "HEAD"):
         entry["branch"] = current
 
 
-@dataclass
 class Context:
-    repo: Repo
-    cwd: Path
+    """Contexto de ejecución con inyección perezosa de puertos stdlib."""
+
+    def __init__(
+        self,
+        repo: Repo,
+        cwd: Path,
+        store: Optional[BacklogStateStore] = None,
+        gh: Optional[GitHubGateway] = None,
+        git: Optional[GitRunner] = None,
+        handoffs: Optional[HandoffStore] = None,
+    ) -> None:
+        self.repo = repo
+        self.cwd = cwd
+        self._store = store
+        self._gh = gh
+        self._git = git
+        self._handoffs = handoffs
+
+    @property
+    def store(self) -> BacklogStateStore:
+        if self._store is None:
+            self._store = create_store(self.repo)
+        return self._store
+
+    @property
+    def gh(self) -> GitHubGateway:
+        if self._gh is None:
+            self._gh = SubprocessGitHubGateway()
+        return self._gh
+
+    @property
+    def git(self) -> GitRunner:
+        if self._git is None:
+            self._git = SubprocessGitRunner()
+        return self._git
+
+    @property
+    def handoffs(self) -> HandoffStore:
+        if self._handoffs is None:
+            self._handoffs = DiskHandoffStore(self.repo.quick_dir)
+        return self._handoffs
 
     def backlog(self) -> Backlog:
         path = self.repo.todo_path

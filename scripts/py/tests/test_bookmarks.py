@@ -295,7 +295,7 @@ def test_drift_gc_records_idempotent_bookmark_and_flags_corrupt_bookmarks(tmp_pa
     assert entry3.updated_at == entry2.updated_at
 
 
-def test_backlog_gh_sync_persists_bookmark_and_supports_incremental(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_backlog_gh_sync_persists_bookmark_and_supports_incremental(tmp_path: Path) -> None:
     root = tmp_path / "proyecto"
     root.mkdir()
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True)
@@ -314,16 +314,18 @@ def test_backlog_gh_sync_persists_bookmark_and_supports_incremental(tmp_path: Pa
     ]
     edit_calls = []
 
-    def fake_run_gh(_cwd: Path, *args: str):
-        if args[:2] == ("issue", "list"):
-            return json.dumps(issues_state)
-        if args[:2] == ("issue", "edit"):
-            edit_calls.append(args)
+    class FakeGitHubGateway:
+        def run(self, _cwd: Path, *args: str):
+            if args[:2] == ("issue", "edit"):
+                edit_calls.append(args)
+                return ""
             return ""
-        return ""
 
-    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
-    ctx = backlog.Context(repo=backlog.locate_repo(root), cwd=root)
+        def fetch_issues(self, _cwd: Path):
+            return list(issues_state)
+
+    fake_gh = FakeGitHubGateway()
+    ctx = backlog.Context(repo=backlog.locate_repo(root), cwd=root, gh=fake_gh)
 
     res1 = backlog.op_gh_sync(ctx, import_open=True)
     assert res1["imported"] == ["gh-70"]
@@ -342,4 +344,4 @@ def test_backlog_gh_sync_persists_bookmark_and_supports_incremental(tmp_path: Pa
     )
     res3 = backlog.op_gh_sync(ctx, import_open=True, incremental=True)
     assert res3["imported"] == ["gh-71"]
-    assert backlog.main(["--repo", str(root), "gh-sync", "--incremental", "--no-sync-bodies"]) == 0
+    assert backlog.main(["--repo", str(root), "gh-sync", "--incremental", "--no-sync-bodies"], gh=fake_gh) == 0
