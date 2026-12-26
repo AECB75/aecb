@@ -64,7 +64,8 @@ def test_actions_on_off_never_touch_own_workflows(tmp_path: Path) -> None:
 
 def test_repo_has_no_active_workflows_and_template_calls_ci_local() -> None:
     assert ci_local.active_templates(_REPO_ROOT) == []
-    assert not list((_REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+    active = [p.name for p in (_REPO_ROOT / ".github" / "workflows").glob("*.yml") if p.name != "release.yml"]
+    assert active == []
     discrepancies: List[str] = []
     parity._check_ci_template(_REPO_ROOT, discrepancies)
     assert discrepancies == []

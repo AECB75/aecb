@@ -10,16 +10,18 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
 
 jobs:
   auto-label-pr:
     name: Auto-Label PR by [type]-[projects] Prefix
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
       PR_TITLE: ${{ github.event.pull_request.title }}
     steps:
@@ -48,7 +50,7 @@ jobs:
           fi
 
           for lbl in "${LABELS[@]}"; do
-            gh pr edit "$PR_NUMBER" --repo "${{ github.repository }}" --add-label "$lbl" 2>/dev/null || true
+            gh pr edit "$PR_NUMBER" --repo "$REPO" --add-label "$lbl"
           done
 
   sync-projects-v2:
@@ -67,7 +69,21 @@ jobs:
           if [[ -z "$ITEM_URL" ]]; then
             exit 0
           fi
-          for pnum in ${PROJECTS//,/ }; do
-            gh project item-add "$pnum" --owner "$OWNER" --url "$ITEM_URL" 2>/dev/null || \
-              echo "[WARN] No se pudo añadir a Project #$pnum; verifique secret GH_PROJECT_TOKEN."
+          if [[ "$PROJECTS" =~ ,[[:space:]]*$ ]]; then
+            echo "[ERROR] ID de proyecto vacío al final de vars.GH_PROJECTS: '$PROJECTS'" >&2
+            exit 1
+          fi
+          IFS=',' read -r -a PROJECT_IDS <<< "$PROJECTS"
+          if [[ "${#PROJECT_IDS[@]}" -eq 0 ]]; then
+            echo "[ERROR] vars.GH_PROJECTS no contiene IDs de proyecto válidos." >&2
+            exit 1
+          fi
+          for raw_pnum in "${PROJECT_IDS[@]}"; do
+            pnum="${raw_pnum#"${raw_pnum%%[![:space:]]*}"}"
+            pnum="${pnum%"${pnum##*[![:space:]]}"}"
+            if [[ -z "$pnum" || ! "$pnum" =~ ^[0-9]+$ ]]; then
+              echo "[ERROR] ID de proyecto inválido en vars.GH_PROJECTS: '$raw_pnum'" >&2
+              exit 1
+            fi
+            gh project item-add "$pnum" --owner "$OWNER" --url "$ITEM_URL"
           done
