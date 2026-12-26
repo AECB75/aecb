@@ -24,39 +24,66 @@ Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
 
 from __future__ import annotations
 
+import contextlib
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
+import doctor_core as core  # noqa: E402
 import harness_registry  # noqa: E402
 
 HARNESS_ALL = "all"
-DEFAULT_HARNESSES: Tuple[str, ...] = ("agy", "claude")
-CLAUDE_MARKERS = ("CLAUDE_PLUGIN_ROOT", "CLAUDECODE")
 EXIT_INTERNAL = 2
+_DOCTOR_HELPER_STEMS = frozenset({"doctor_core", "doctor_checks"})
+_FALLBACK_ENV_HARNESS: Tuple[Tuple[str, str], ...] = (
+    ("CLAUDE_PLUGIN_ROOT", "claude"),
+    ("CLAUDECODE", "claude"),
+    ("AECB_PLUGIN_ROOT", "agy"),
+)
 
 
-def _repo_root() -> Optional[Path]:
-    for directory in (_HERE, *_HERE.parents):
+def _repo_root(start: Optional[Path] = None) -> Optional[Path]:
+    base = _HERE if start is None else start
+    for directory in (base, *base.parents):
         if (directory / harness_registry.REGISTRY_FILE).is_file():
             return directory
     return None
 
 
-def known_harnesses(repo_root: Optional[Path]) -> Tuple[str, ...]:
+def _load_registry(repo_root: Optional[Path]) -> Optional[harness_registry.Registry]:
     if repo_root is None:
-        return DEFAULT_HARNESSES
+        return None
     try:
-        return tuple(harness_registry.load(repo_root).harnesses)
+        return harness_registry.load(repo_root)
     except ValueError:
-        return DEFAULT_HARNESSES
+        return None
+
+
+def _local_doctor_ids(base_dir: Path = _HERE) -> Tuple[str, ...]:
+    if not base_dir.is_dir():
+        return ()
+    ids = [
+        path.stem.removeprefix("doctor_")
+        for path in sorted(base_dir.glob("doctor_*.py"))
+        if path.stem not in _DOCTOR_HELPER_STEMS
+    ]
+    return tuple(ids)
+
+
+def known_harnesses(repo_root: Optional[Path]) -> Tuple[str, ...]:
+    registry = _load_registry(repo_root)
+    if registry is not None:
+        return tuple(registry.harnesses)
+    local = _local_doctor_ids()
+    return local if local else ("agy", "claude")
 
 
 def doctor_path(harness_id: str, repo_root: Optional[Path]) -> Optional[Path]:
@@ -64,23 +91,32 @@ def doctor_path(harness_id: str, repo_root: Optional[Path]) -> Optional[Path]:
     name = f"doctor_{harness_id}.py"
     candidates: List[Path] = [_HERE / name]
     if repo_root is not None:
+        registry = _load_registry(repo_root)
+        if registry is not None and harness_id in registry.harnesses:
+            candidates.append(registry.get(harness_id).root(repo_root) / "scripts" / "py" / name)
         candidates.append(repo_root / "scripts" / "py" / name)
-        try:
-            harness = harness_registry.load(repo_root).get(harness_id)
-        except (ValueError, KeyError):
-            harness = None
-        if harness is not None:
-            candidates.append(harness.root(repo_root) / "scripts" / "py" / name)
     return next((path for path in candidates if path.is_file()), None)
 
 
-def current_harness(environ: Optional[Dict[str, str]] = None) -> str:
+def current_harness(environ: Optional[Dict[str, str]] = None, repo_root: Optional[Path] = None) -> str:
     environ = dict(os.environ) if environ is None else environ
-    if any(environ.get(marker) for marker in CLAUDE_MARKERS):
-        return "claude"
-    if (_HERE / "doctor_claude.py").is_file() and not (_HERE / "doctor_agy.py").is_file():
-        return "claude"
-    return "agy"
+    root = _repo_root() if repo_root is None else repo_root
+    registry = _load_registry(root)
+    if registry is not None:
+        for harness in registry.harnesses.values():
+            if harness.plugin_root_var and environ.get(harness.plugin_root_var):
+                return harness.id
+        if environ.get("CLAUDECODE") and "claude" in registry.harnesses:
+            return "claude"
+    else:
+        for env_key, harness_id in _FALLBACK_ENV_HARNESS:
+            if environ.get(env_key):
+                return harness_id
+    local = _local_doctor_ids()
+    if len(local) == 1:
+        return local[0]
+    known = known_harnesses(root)
+    return known[0] if known else "agy"
 
 
 def split_args(argv: Sequence[str]) -> Tuple[Optional[str], List[str]]:
@@ -103,9 +139,91 @@ def split_args(argv: Sequence[str]) -> Tuple[Optional[str], List[str]]:
     return harness, rest
 
 
-def _run(path: Path, args: Sequence[str], capture: bool) -> Tuple[int, str]:
-    proc = subprocess.run([sys.executable, str(path), *args], capture_output=capture, text=True, check=False)
-    return proc.returncode, (proc.stdout if capture else "")
+def _extract_repo_root_arg(args: Sequence[str]) -> Optional[Path]:
+    items = list(args)
+    for idx, item in enumerate(items):
+        if item == "--repo-root" and idx + 1 < len(items):
+            return Path(items[idx + 1]).expanduser().resolve()
+        if item.startswith("--repo-root="):
+            return Path(item.split("=", 1)[1]).expanduser().resolve()
+    return None
+
+
+def load_doctor_module(harness_id: str, path: Path) -> Any:
+    script_dir = str(path.resolve().parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    mod_name = f"_aecb_doctor_{harness_id}_{abs(hash(str(path.resolve())))}"
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"No se pudo cargar '{path}'.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(mod_name, None)
+        raise
+    return module
+
+
+def _coerce_exit_code(code: Any) -> int:
+    if code is None:
+        return 0
+    return code if isinstance(code, int) else EXIT_INTERNAL
+
+
+def _run_in_process(harness_id: str, path: Path, args: Sequence[str], capture_json: bool) -> Tuple[int, Optional[object]]:
+    try:
+        module = load_doctor_module(harness_id, path)
+    except Exception as exc:  # noqa: BLE001 - fallo de carga del adaptador
+        msg = f"Error al cargar {path.name}: {exc}"
+        if not capture_json:
+            print(f"[aecb-doctor] {msg}", file=sys.stderr)
+        return EXIT_INTERNAL, {"status": "ERROR", "output": msg} if capture_json else None
+
+    doctor = getattr(module, "DOCTOR", None)
+    if doctor is not None and callable(getattr(doctor, "run_report", None)) and callable(getattr(doctor, "main", None)):
+        try:
+            if not capture_json:
+                return _coerce_exit_code(doctor.main(args)), None
+            code, report, parsed = doctor.run_report(args)
+            if report is None:
+                if parsed is not None and getattr(parsed, "list_checks", False):
+                    return code, json.loads(core.catalog_json())
+                return code, {"status": "ERROR", "output": ""}
+            if parsed is not None and getattr(parsed, "fix", False):
+                failures = core.apply_fixes(
+                    core.collect_fixes(report.results),
+                    assume_yes=bool(getattr(parsed, "yes", False)),
+                    out=lambda line: print(line, file=sys.stderr),
+                )
+                if failures:
+                    code = core.EXIT_FAILED
+            return code, report.to_dict()
+        except SystemExit as exc:
+            return _coerce_exit_code(exc.code), {"status": "ERROR", "output": ""} if capture_json else None
+
+    main_fn = getattr(module, "main", None)
+    if not callable(main_fn):
+        msg = f"{path.name} no expone DOCTOR ni main()."
+        if not capture_json:
+            print(f"[aecb-doctor] {msg}", file=sys.stderr)
+        return EXIT_INTERNAL, {"status": "ERROR", "output": msg} if capture_json else None
+
+    try:
+        if not capture_json:
+            return _coerce_exit_code(main_fn(args)), None
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = _coerce_exit_code(main_fn(args))
+        out = buf.getvalue()
+        try:
+            return code, json.loads(out)
+        except ValueError:
+            return code, {"status": "ERROR", "output": out}
+    except SystemExit as exc:
+        return _coerce_exit_code(exc.code), {"status": "ERROR", "output": ""} if capture_json else None
 
 
 def run_all(targets: Sequence[str], repo_root: Optional[Path], args: Sequence[str]) -> int:
@@ -121,13 +239,10 @@ def run_all(targets: Sequence[str], repo_root: Optional[Path], args: Sequence[st
             continue
         if not as_json:
             print(f"=== /aecb-doctor --harness {harness_id} ===")
-        code, out = _run(path, args, capture=as_json)
+        code, payload = _run_in_process(harness_id, path, args, capture_json=as_json)
         worst = max(worst, code)
         if as_json:
-            try:
-                combined[harness_id] = json.loads(out)
-            except ValueError:
-                combined[harness_id] = {"status": "ERROR", "output": out}
+            combined[harness_id] = payload
     if as_json:
         print(json.dumps(combined, indent=2, ensure_ascii=False))
     return worst
@@ -135,11 +250,12 @@ def run_all(targets: Sequence[str], repo_root: Optional[Path], args: Sequence[st
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     harness, rest = split_args(sys.argv[1:] if argv is None else argv)
-    repo_root = _repo_root()
+    explicit_root = _extract_repo_root_arg(rest)
+    repo_root = explicit_root if (explicit_root is not None and (explicit_root / harness_registry.REGISTRY_FILE).is_file()) else _repo_root()
     known = known_harnesses(repo_root)
     if harness == HARNESS_ALL:
         return run_all(known, repo_root, rest)
-    harness = harness or current_harness()
+    harness = harness or current_harness(repo_root=repo_root)
     if harness not in known:
         print(f"[aecb-doctor] Harness desconocido '{harness}'. Usa uno de: {', '.join(known)} o all.", file=sys.stderr)
         return EXIT_INTERNAL
@@ -147,7 +263,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if path is None:
         print(f"[aecb-doctor] doctor_{harness}.py no está disponible en esta instalación.", file=sys.stderr)
         return EXIT_INTERNAL
-    code, _out = _run(path, rest, capture=False)
+    code, _payload = _run_in_process(harness, path, rest, capture_json=False)
     return code
 
 

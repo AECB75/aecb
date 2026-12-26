@@ -9,6 +9,7 @@ duplicación entre ambos doctores.
 
 from __future__ import annotations
 
+import argparse
 import os
 from pathlib import Path
 import re
@@ -192,6 +193,152 @@ def check_addons(repo_root: Optional[Path], harness_id: str = "agy", home: Optio
     if warnings:
         return core.result(check_id, core.STATUS_WARN, f"{len(installed)} addon(s) con avisos de distribución.", *all_ev)
     return core.result(check_id, core.STATUS_PASS, f"{len(installed)} addon(s) opcional(es) coherente(s): {', '.join(sorted(installed))}.", *evidence)
+
+
+def resolve_repo_root(
+    explicit: Optional[Path],
+    manifest: Optional[Any],
+    project_dir: Path,
+    script_dir: Path,
+) -> Optional[Path]:
+    """--repo-root, después el repo de origen del manifiesto, después el repo que contiene el proyecto o el script."""
+    if explicit is not None:
+        return explicit.expanduser().resolve()
+    source_repo = getattr(manifest, "source_repo", "") if manifest else ""
+    if source_repo and core.find_repo_root(Path(source_repo)):
+        return Path(source_repo).resolve()
+    return core.find_repo_root(project_dir.resolve()) or core.find_repo_root(script_dir)
+
+
+def sibling_harness_versions(repo_root: Optional[Path], own_harness_id: str) -> Dict[str, str]:
+    """Lee las versiones declaradas en los manifiestos de harnesses hermanos desde harnesses.json."""
+    if repo_root is None:
+        return {}
+    try:
+        import harness_registry  # noqa: PLC0415
+
+        registry = harness_registry.load(repo_root)
+    except (ImportError, ValueError):
+        return {}
+    versions: Dict[str, str] = {}
+    for harness_id, harness in registry.harnesses.items():
+        if harness_id == own_harness_id:
+            continue
+        data = core.load_json_dict(harness.root(repo_root) / harness.manifest) or {}
+        version = str(data.get("version", "")).strip()
+        if version:
+            versions[harness_id] = version
+    return versions
+
+
+def sibling_version_problems(repo_root: Optional[Path], own_harness_id: str, own_version: str) -> List[str]:
+    """Discrepancias de versión entre ``own_harness_id`` y sus harnesses hermanos registrados."""
+    if not own_version:
+        return []
+    problems: List[str] = []
+    for sib_id, sib_ver in sorted(sibling_harness_versions(repo_root, own_harness_id).items()):
+        if sib_ver != own_version:
+            problems.append(f"{sib_id} está en '{sib_ver}' y {own_harness_id} en '{own_version}'.")
+    return problems
+
+
+STANDARD_CHECK_METHODS: Tuple[Tuple[str, str], ...] = (
+    ("DOC-01", "check_runtime"),
+    ("DOC-02", "check_plugin_installed"),
+    ("DOC-03", "check_manifests"),
+    ("DOC-04", "check_version"),
+    ("DOC-05", "check_rules"),
+    ("DOC-06", "check_catalog"),
+    ("DOC-07", "check_drift"),
+    ("DOC-08", "check_entry_points"),
+    ("DOC-09", "check_hook_targets"),
+    ("DOC-10", "check_interpreters"),
+    ("DOC-11", "check_hook_smoke"),
+    ("DOC-12", "check_data_and_legacy"),
+    ("DOC-13", "check_project"),
+    ("DOC-14", "check_repo"),
+    ("DOC-15", "check_agent_worktrees"),
+    ("DOC-16", "check_llm"),
+    ("DOC-17", "check_external_config"),
+    ("DOC-18", "check_security_policy"),
+    ("DOC-20", "check_addons"),
+    ("DOC-21", "check_security_md"),
+)
+
+
+def build_registry(provider: Any) -> Dict[str, core.CheckFunc]:
+    """Construye el mapa DOC-01..DOC-21 desde un ``HarnessDoctor`` o módulo con métodos ``check_*``."""
+    registry: Dict[str, core.CheckFunc] = {}
+    for check_id, method_name in STANDARD_CHECK_METHODS:
+        func = getattr(provider, method_name, None)
+        if callable(func):
+            registry[check_id] = func
+    return registry
+
+
+class HarnessDoctor:
+    """Contrato base para adaptadores de doctor por harness (DOC-01..DOC-21)."""
+
+    harness_id: str = ""
+    target_name: str = ""
+    cli_description: str = ""
+
+    def configure_parser(self, parser: argparse.ArgumentParser) -> None:
+        """Añade argumentos específicos del harness al parser común."""
+
+    def parse_args(self, args: Optional[Sequence[str]] = None) -> argparse.Namespace:
+        parser = core.build_parser(self.cli_description or f"Diagnóstico de {self.target_name} (/aecb-doctor).")
+        self.configure_parser(parser)
+        return parser.parse_args(args)
+
+    def build_context(self, args: argparse.Namespace) -> Any:
+        raise NotImplementedError
+
+    def report_meta(self, ctx: Any) -> Tuple[str, str]:
+        raise NotImplementedError
+
+    def check_agent_worktrees(self, ctx: Any) -> core.CheckResult:
+        return check_agent_worktrees(ctx.project_dir)
+
+    def check_external_config(self, ctx: Any) -> core.CheckResult:
+        return check_external_config(ctx.project_dir)
+
+    def check_security_policy(self, ctx: Any) -> core.CheckResult:
+        return check_security_policy(ctx.project_dir)
+
+    def check_security_md(self, ctx: Any) -> core.CheckResult:
+        return check_security_md(ctx.project_dir)
+
+    def registry(self) -> Dict[str, core.CheckFunc]:
+        return build_registry(self)
+
+    def run_report(
+        self, args: Optional[Sequence[str]] = None
+    ) -> Tuple[int, Optional[core.Report], Optional[argparse.Namespace]]:
+        """Ejecuta los checks en proceso y devuelve ``(exit_code, report, parsed_args)``."""
+        parsed = self.parse_args(args)
+        if parsed.list_checks:
+            return core.EXIT_OK, None, parsed
+        try:
+            ctx = self.build_context(parsed)
+            ids = core.select_ids(core.split_ids(parsed.only), core.split_ids(parsed.skip))
+            results = core.run_checks(self.registry(), ctx, ids, timeout_s=parsed.timeout)
+            plugin_dir, version = self.report_meta(ctx)
+            report = core.Report(self.target_name, plugin_dir, version, results)
+        except Exception as exc:  # error del propio doctor, no de la instalación
+            print(f"[aecb-doctor] Error interno: {exc}", file=sys.stderr)
+            return core.EXIT_INTERNAL, None, parsed
+        return core.exit_code(report, strict=parsed.strict), report, parsed
+
+    def main(self, args: Optional[Sequence[str]] = None) -> int:
+        return run_doctor_main(
+            args,
+            self.parse_args,
+            self.build_context,
+            self.registry(),
+            self.target_name,
+            self.report_meta,
+        )
 
 
 def run_doctor_main(

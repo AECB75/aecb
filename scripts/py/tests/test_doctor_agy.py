@@ -374,3 +374,74 @@ def test_doc16_respects_home_flag(tmp_path: Path, repo: Path, plugin: Path, monk
     assert "--registered" in captured["args"] and captured["args"][captured["args"].index("--registered") + 1] == "yes"
     assert captured["environ"].get("HOME") == str(fake_home)
     assert captured["environ"].get("USERPROFILE") == str(fake_home)
+
+
+def test_agy_doctor_implements_harness_doctor_and_sibling_registry_check(tmp_path: Path, repo: Path, plugin: Path):
+    import doctor_checks as checks  # noqa: PLC0415
+
+    assert isinstance(doc.DOCTOR, checks.HarnessDoctor)
+    reg = json.loads((repo / "harnesses.json").read_text(encoding="utf-8"))
+    reg["harnesses"]["codex"] = {
+        "name": "Codex",
+        "dir": "aecb-codex",
+        "plugin_id": "aecb-codex",
+        "manifest": "plugin.json",
+        "hooks": "hooks.json",
+        "plugin_root_var": "CODEX_PLUGIN_ROOT",
+    }
+    _write(repo / "harnesses.json", json.dumps(reg))
+    _write(repo / "aecb-codex" / "plugin.json", '{"name": "aecb-codex", "version": "9.9.9"}')
+    res = _run(_ctx(tmp_path, plugin, repo), "DOC-04")
+    assert res.status == core.STATUS_WARN
+    assert "9.9.9" in " ".join((res.message, *res.evidence))
+
+
+def test_aecb_doctor_in_process_all_json_and_plugin_root_var(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    import aecb_doctor  # noqa: PLC0415
+
+    fake_repo = tmp_path / "syn-repo"
+    _write(fake_repo / "harnesses.json", json.dumps({
+        "version": 1,
+        "harnesses": {
+            "codex": {
+                "name": "Codex",
+                "dir": "aecb-codex",
+                "plugin_id": "aecb-codex",
+                "manifest": "plugin.json",
+                "hooks": "hooks.json",
+                "plugin_root_var": "CODEX_PLUGIN_ROOT",
+            },
+            "zed": {
+                "name": "Zed",
+                "dir": "aecb-zed",
+                "plugin_id": "aecb-zed",
+                "manifest": "plugin.json",
+                "hooks": "hooks.json",
+                "plugin_root_var": "ZED_PLUGIN_ROOT",
+            },
+        },
+    }))
+    _write(
+        fake_repo / "aecb-codex" / "scripts" / "py" / "doctor_codex.py",
+        "import doctor_checks as checks\n"
+        "import doctor_core as core\n"
+        "class CodexDoctor(checks.HarnessDoctor):\n"
+        "    harness_id = 'codex'\n"
+        "    target_name = 'aecb-codex'\n"
+        "    def build_context(self, args): return type('C', (), {'project_dir': args.project or '.'})()\n"
+        "    def report_meta(self, ctx): return ('/codex', '1.2.3')\n"
+        "    def registry(self): return {cid: (lambda ctx, c=cid: core.result(c, core.STATUS_PASS, 'ok')) for cid in core.CATALOG_IDS}\n"
+        "DOCTOR = CodexDoctor()\n",
+    )
+    assert aecb_doctor.current_harness({"ZED_PLUGIN_ROOT": "/zed"}, repo_root=fake_repo) == "zed"
+    assert aecb_doctor.current_harness({"CODEX_PLUGIN_ROOT": "/codex"}, repo_root=fake_repo) == "codex"
+    assert not hasattr(aecb_doctor, "subprocess")
+
+    rc = aecb_doctor.main(["--harness", "all", "--json", "--repo-root", str(fake_repo), "--only", "DOC-01"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["codex"]["target"] == "aecb-codex"
+    assert payload["codex"]["version"] == "1.2.3"
+    assert payload["codex"]["summary"]["PASS"] == 1
+    assert payload["zed"]["status"] == "SKIP"
+

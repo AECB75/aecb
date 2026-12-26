@@ -63,6 +63,7 @@ class Addon:
     mcp_server: str = ""
     server_script: str = ""
     mcp_configs: Dict[str, str] = field(default_factory=dict)
+    install_dirs: Dict[str, str] = field(default_factory=dict)
 
     def root(self, repo_root: Path) -> Path:
         return repo_root / self.dir
@@ -116,6 +117,7 @@ def _addon(addon_id: str, data: Dict[str, object]) -> Addon:
         mcp_server=str(data.get("mcp_server", "")),
         server_script=str(data.get("server_script", "")),
         mcp_configs=_str_map(data.get("mcp_configs")),
+        install_dirs=_str_map(data.get("install_dirs")),
     )
 
 

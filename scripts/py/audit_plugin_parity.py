@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, dataclass
+import importlib.util
 import json
 import logging
 from pathlib import Path
@@ -230,20 +231,73 @@ def _doctor_ids(path: Path, pattern: "re.Pattern[str]") -> Tuple[str, ...]:
     return tuple(sorted(set(pattern.findall(path.read_text(encoding="utf-8")))))
 
 
+def _expected_doctors(repo_root: Path) -> Dict[str, Path]:
+    """Mapa {doctor_<id>.py: ruta} para los harnesses declarados en harnesses.json (o fallback agy/claude)."""
+    try:
+        registry = harness_registry.load(repo_root)
+    except ValueError:
+        return {"doctor_agy.py": repo_root / DOCTOR_AECB, "doctor_claude.py": repo_root / DOCTOR_AECB_CLAUDE}
+    doctors: Dict[str, Path] = {}
+    for harness in registry.harnesses.values():
+        name = f"doctor_{harness.id}.py"
+        in_harness = harness.root(repo_root) / DIR_SCRIPTS_PY / name
+        in_root = repo_root / DIR_SCRIPTS_PY / name
+        doctors[name] = in_harness if in_harness.is_file() else (in_root if in_root.is_file() else in_harness)
+    return doctors
+
+
+def _load_doctor_ids(path: Path) -> Tuple[Optional[Tuple[str, ...]], Optional[str]]:
+    """Inspecciona el adaptador HarnessDoctor / REGISTRY de ``path`` para obtener sus DOC-*."""
+    parent_dir = str(path.resolve().parent)
+    added = parent_dir not in sys.path
+    if added:
+        sys.path.insert(0, parent_dir)
+    mod_name = f"_parity_doctor_{path.stem}_{abs(hash(str(path.resolve())))}"
+    try:
+        spec = importlib.util.spec_from_file_location(mod_name, path)
+        if spec is None or spec.loader is None:
+            return None, f"No se pudo cargar '{path.name}'."
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[mod_name] = module
+        spec.loader.exec_module(module)
+    except Exception as exc:  # noqa: BLE001 - el archivo puede estar roto en una prueba
+        fallback = _doctor_ids(path, DOCTOR_REGISTRY_ID)
+        return (fallback, None) if fallback else (None, f"No se pudo importar '{path.name}': {exc}")
+    finally:
+        sys.modules.pop(mod_name, None)
+        if added and parent_dir in sys.path:
+            sys.path.remove(parent_dir)
+
+    doctor = getattr(module, "DOCTOR", None)
+    if doctor is not None and callable(getattr(doctor, "registry", None)):
+        return tuple(sorted(doctor.registry())), None
+    reg = getattr(module, "REGISTRY", None)
+    if isinstance(reg, dict):
+        return tuple(sorted(reg)), None
+    return _doctor_ids(path, DOCTOR_REGISTRY_ID), None
+
+
 def _check_doctor_parity(repo_root: Path, discrepancies: List[str]) -> None:
-    """/aecb-doctor y /aecb-doctor deben implementar exactamente los mismos checks del catálogo (1:1)."""
-    doctors = {"doctor_agy.py": repo_root / DOCTOR_AECB, "doctor_claude.py": repo_root / DOCTOR_AECB_CLAUDE}
+    """Todos los adaptadores doctor_<id>.py registrados deben implementar el catálogo DOC-* (1:1)."""
+    doctors = _expected_doctors(repo_root)
     present = {name: path for name, path in doctors.items() if path.is_file()}
     if not present:
         return
     if len(present) != len(doctors):
         missing = sorted(set(doctors) - set(present))
-        discrepancies.append(f"Falta el doctor hermano {missing}: los dos doctors deben existir a la vez.")
+        discrepancies.append(f"Falta el doctor hermano {missing}: todos los harnesses registrados deben tener doctor.")
         return
     catalog_file = repo_root / DOCTOR_CATALOG
     catalog = _doctor_ids(catalog_file, DOCTOR_CATALOG_ID) if catalog_file.is_file() else ()
-    ids = {name: _doctor_ids(path, DOCTOR_REGISTRY_ID) for name, path in present.items()}
-    if len(set(ids.values())) != 1:
+    ids: Dict[str, Tuple[str, ...]] = {}
+    for name, path in present.items():
+        found, err = _load_doctor_ids(path)
+        if err:
+            discrepancies.append(err)
+            continue
+        assert found is not None
+        ids[name] = found
+    if len(ids) > 1 and len(set(ids.values())) != 1:
         discrepancies.append(f"Los doctors implementan checks distintos: {ids}.")
     for name, found in ids.items():
         if catalog and found != catalog:
