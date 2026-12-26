@@ -327,3 +327,55 @@ def test_launcher_resolves_doctor_claude():
         capture_output=True, text=True, cwd=REPO_ROOT, check=False,
     )
     assert res.returncode == 0, f"aecb.py doctor-claude falló: {res.stderr}"
+
+
+def test_sync_gh_projects_batches_pr_and_issue_metadata_queries(tmp_path):
+    class ProjectSyncRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            argv = list(argv)
+            if argv[:3] == ["gh", "pr", "view"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo/pull/7"
+            if argv[:3] == ["gh", "issue", "view"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo/issues/42"
+            if argv[:3] == ["git", "remote", "get-url"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo.git"
+            if argv[:3] == ["gh", "project", "list"]:
+                self.calls.append(argv)
+                return 0, json.dumps({
+                    "projects": [
+                        {"number": 1, "id": "PVT_1", "title": "Mission Control · Portfolio", "closed": False},
+                        {"number": 2, "id": "PVT_2", "title": "demo-repo · Core", "closed": False},
+                    ]
+                })
+            if argv[:3] == ["gh", "project", "field-list"]:
+                self.calls.append(argv)
+                return 0, json.dumps({
+                    "fields": [{
+                        "id": "FLD_STATUS",
+                        "name": "Status",
+                        "options": [
+                            {"id": "OPT_REV", "name": "👀 In Review"},
+                            {"id": "OPT_DONE", "name": "✅ Done"},
+                        ],
+                    }]
+                })
+            if argv[:3] == ["gh", "project", "item-add"]:
+                self.calls.append(argv)
+                return 0, json.dumps({"id": "ITEM_NEW"})
+            if argv[:3] == ["gh", "api", "graphql"]:
+                self.calls.append(argv)
+                return 0, json.dumps({"data": {}})
+            return super().__call__(argv, cwd)
+
+    run = ProjectSyncRunner()
+    plan = ctp.Plan("feat/aecb/gh-42-algo", "main", TITLE, "body", issue=42)
+    ctp._sync_gh_projects(plan, "7", "in_review", tmp_path, run)
+
+    assert sum(1 for c in run.calls if c[:3] == ["git", "remote", "get-url"]) == 1
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "list"]) == 1
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "field-list"]) == 2
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "item-add"]) == 4
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "api", "graphql"]) == 4

@@ -457,8 +457,8 @@ def _sync_gh_projects(plan: Plan, number: str, status_key: str, root: Path, run:
             code, iss_url = run(["gh", "issue", "view", str(plan.issue), "--json", "url", "--jq", ".url"], root)
             if code == 0 and iss_url.startswith("http"):
                 urls.append(iss_url.strip())
-        for url in urls:
-            gh_projects_sync.sync_item_status(url, status_key, root, run=run)
+        if urls:
+            gh_projects_sync.sync_items_status(urls, status_key, root, run=run)
     except Exception as exc:
         print(f"[WARN] Sincronización de GitHub Projects omitida: {exc}", file=sys.stderr)
 
