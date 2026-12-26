@@ -71,7 +71,9 @@ def test_with_closes_injects_once():
     assert "Closes #3" in ctp.with_closes("texto", 3)
 
 
-def test_rejects_invalid_branch_and_detached_head(tmp_path):
+def test_rejects_invalid_branch_and_detached_head(tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_HEAD_REF", raising=False)
+    monkeypatch.delenv("GITHUB_REF_NAME", raising=False)
     with pytest.raises(ctp.PhaseError, match="Gobernanza"):
         ctp.build_plan(tmp_path, FakeRunner(branch="main"), TITLE)
     with pytest.raises(ctp.PhaseError, match="desacoplado"):

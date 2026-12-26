@@ -113,11 +113,18 @@ def test_pre_commit_blocks_staged_secret_always_and_latest_only_in_enforce(tmp_p
 
 
 def test_ci_quality_gate_template_is_pinned() -> None:
-    path = _REPO_ROOT / "templates" / "github-actions" / "ci-quality-gate.yml"
-    text = path.read_text(encoding="utf-8")
-    assert sca.workflow_findings(path.name, text) == []
-    assert "permissions:\n  contents: read" in text
-    assert "markdownlint-cli" not in text and "pytest==" in text
+    for path in (
+        _REPO_ROOT / "templates" / "github-actions" / "ci-quality-gate.yml",
+        _REPO_ROOT / ".github" / "workflows" / "ci-quality-gate.yml",
+    ):
+        text = path.read_text(encoding="utf-8")
+        assert sca.workflow_findings(path.name, text) == []
+        assert "permissions:\n  contents: read" in text
+        assert "markdownlint-cli" not in text and "requirements-ci.txt" in text
+    req_path = _REPO_ROOT / "requirements-ci.txt"
+    req_text = req_path.read_text(encoding="utf-8")
+    assert sca.check_requirements(_REPO_ROOT, req_path, ()) == []
+    assert "pytest==" in req_text and "pyyaml==" in req_text
 
 
 def test_feature_list_guard_asks_in_manual_and_denies_in_auto(tmp_path: Path, monkeypatch) -> None:
