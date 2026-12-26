@@ -30,6 +30,7 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+import aecb_python  # noqa: E402
 import doctor_checks as checks  # noqa: E402
 import doctor_core as core  # noqa: E402
 from install_manifest import InstallManifest, drift_problems, read_manifest  # noqa: E402
@@ -46,7 +47,8 @@ FILE_PLUGIN_JSON = "plugin.json"
 KEY_VERSION = "version"
 DIR_SCRIPTS = "scripts"
 FILE_HOOKS_JSON = "hooks.json"
-PLUGIN_ROOT_PLACEHOLDER = "${AECB_PLUGIN_ROOT}"
+PLUGIN_ROOT_PLACEHOLDER = aecb_python.PLUGIN_ROOT_TOKEN
+PYTHON_PLACEHOLDER = aecb_python.PYTHON_TOKEN
 FILE_RULES = "AGENTS.md"
 FILE_SKILL = "SKILL.md"
 DOCTOR_SKILL = "aecb-doctor"
@@ -315,14 +317,35 @@ def check_drift(ctx: AgyContext) -> core.CheckResult:
                        fix=sync_fix(ctx))
 
 
+def _installed_hook_python(dst: Path) -> Optional[str]:
+    """Devuelve el intérprete resuelto de ``hooks.json`` si todos los comandos comparten uno explícito."""
+    data = core.load_json_dict(dst)
+    if data is None:
+        return None
+    interpreters = {split_command(cmd)[0] for cmd in iter_hook_commands(data)}
+    interpreters.discard("")
+    if len(interpreters) != 1:
+        return None
+    candidate = next(iter(interpreters))
+    if candidate == BIN_PYTHON and aecb_python.normalize_python_path() != BIN_PYTHON:
+        return None
+    return candidate
+
+
 def _hooks_drift(ctx: AgyContext) -> List[str]:
-    """hooks.json instalado == el del repo con ${AECB_PLUGIN_ROOT} sustituido por la carpeta del plugin."""
+    """hooks.json instalado == el del repo tras normalizar ${AECB_PLUGIN_ROOT} y ${AECB_PYTHON}."""
     assert ctx.repo_root is not None
     src, dst = ctx.repo_root / DIR_HARNESS / FILE_HOOKS_JSON, ctx.plugin_dir / FILE_HOOKS_JSON
     if not src.is_file():
         return []
-    installed = core.read_text(dst).replace(ctx.plugin_dir.as_posix(), PLUGIN_ROOT_PLACEHOLDER)
-    return [] if installed.strip() == core.read_text(src).strip() else [f"distinto {FILE_HOOKS_JSON}"]
+    src_text = core.read_text(src)
+    root_escaped = aecb_python.json_escape(ctx.plugin_dir.as_posix())
+    installed = core.read_text(dst).replace(root_escaped, PLUGIN_ROOT_PLACEHOLDER)
+    if PYTHON_PLACEHOLDER in src_text:
+        interp = _installed_hook_python(dst) or aecb_python.normalize_python_path()
+        py_escaped = aecb_python.json_escape(aecb_python.format_python_command(interp))
+        installed = installed.replace(f'"{py_escaped} ', f'"{PYTHON_PLACEHOLDER} ')
+    return [] if installed.strip() == src_text.strip() else [f"distinto {FILE_HOOKS_JSON}"]
 
 
 def check_entry_points(ctx: AgyContext) -> core.CheckResult:
@@ -390,7 +413,8 @@ def check_hook_targets(ctx: AgyContext) -> core.CheckResult:
         problems.extend(p for p in (_hook_script_problem(s, ctx) for s in scripts) if p)
     problems = list(dict.fromkeys(problems))
     if problems:
-        return core.result("DOC-09", core.STATUS_WARN, f"{len(problems)} avisos en {len(commands)} hooks.", *problems)
+        return core.result("DOC-09", core.STATUS_WARN, f"{len(problems)} avisos en {len(commands)} hooks.", *problems,
+                           fix=sync_fix(ctx))
     return core.result("DOC-09", core.STATUS_PASS, f"{len(commands)} hooks con destinos resolubles.")
 
 

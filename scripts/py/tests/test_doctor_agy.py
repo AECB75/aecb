@@ -374,3 +374,76 @@ def test_doc16_respects_home_flag(tmp_path: Path, repo: Path, plugin: Path, monk
     assert "--registered" in captured["args"] and captured["args"][captured["args"].index("--registered") + 1] == "yes"
     assert captured["environ"].get("HOME") == str(fake_home)
     assert captured["environ"].get("USERPROFILE") == str(fake_home)
+
+
+def test_python3_only_host_passes_doc07_doc09_doc10_doc11(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Instalación limpia en un host solo con python3 (sin `python` en PATH) pasa DOC-07, DOC-09, DOC-10 y DOC-11."""
+    import aecb_python  # noqa: PLC0415
+    import aecb_sync  # noqa: PLC0415
+
+    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb-agy"
+    resolved_py = aecb_python.normalize_python_path(sys.executable)
+    assert aecb_sync.main(["--phase", "generic", "--dest", str(dest), "--aecb-root", str(_REPO_ROOT), "--python", resolved_py]) == 0
+
+    def python3_only_which(name: str):
+        if name == "python":
+            return None
+        if name in ("python3", resolved_py, sys.executable):
+            return sys.executable
+        return None
+
+    monkeypatch.setattr(core, "which", python3_only_which)
+    ctx = _ctx(tmp_path, dest)
+    for cid in ("DOC-07", "DOC-09", "DOC-10", "DOC-11"):
+        res = _run(ctx, cid)
+        assert res.status == core.STATUS_PASS, (cid, res.message, res.evidence)
+
+
+@pytest.mark.parametrize(
+    "raw_python,expected_interp",
+    [
+        ("/opt/my env/bin/python3", "/opt/my env/bin/python3"),
+        (r"C:\Program Files\Python312\python.exe", "C:/Program Files/Python312/python.exe"),
+    ],
+)
+def test_hooks_with_spaced_python_path_split_and_doc07_doc09_pass(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    raw_python: str,
+    expected_interp: str,
+):
+    """Rutas de Python con espacios (POSIX y Windows) generan JSON válido, parseable y pasan DOC-07 y DOC-09."""
+    import aecb_sync  # noqa: PLC0415
+
+    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb-agy"
+    assert aecb_sync.main(["--phase", "generic", "--dest", str(dest), "--aecb-root", str(_REPO_ROOT), "--python", raw_python]) == 0
+
+    data = json.loads((dest / "hooks.json").read_text(encoding="utf-8"))
+    commands = doc.iter_hook_commands(data)
+    assert len(commands) == 29
+    for cmd in commands:
+        interp, scripts = doc.split_command(cmd)
+        assert interp == expected_interp
+        assert len(scripts) == 1 and Path(scripts[0]).is_file()
+
+    monkeypatch.setattr(core, "which", lambda name: expected_interp if name == expected_interp else None)
+    ctx = _ctx(tmp_path, dest)
+    assert _run(ctx, "DOC-07").status == core.STATUS_PASS
+    assert _run(ctx, "DOC-09").status == core.STATUS_PASS
+
+
+def test_doc09_missing_interpreter_warns_with_sync_fix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Si el binario Python desaparece tras instalar, DOC-09 avisa y propone sync_fix."""
+    import aecb_sync  # noqa: PLC0415
+
+    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb-agy"
+    gone_py = "/opt/deleted-venv/bin/python3"
+    assert aecb_sync.main(["--phase", "generic", "--dest", str(dest), "--aecb-root", str(_REPO_ROOT), "--python", gone_py]) == 0
+
+    monkeypatch.setattr(core, "which", lambda name: "/usr/bin/python3" if name == "python3" else None)
+    ctx = _ctx(tmp_path, dest)
+    res = _run(ctx, "DOC-09")
+    assert res.status == core.STATUS_WARN
+    assert any(gone_py in item for item in res.evidence)
+    assert res.fix is not None and any("aecb_sync.py" in arg for arg in res.fix.argv)
+

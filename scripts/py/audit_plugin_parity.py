@@ -341,8 +341,9 @@ HOOK_ASYMMETRY_SCRIPTS: Dict[str, frozenset[str]] = {
 }
 # Asimetría de intérprete (#143, P-07): claude usa `P=$(command -v python || command -v python3)`
 # porque Claude Code lanza los hooks en un shell POSIX (Git Bash en Windows). Antigravity no garantiza
-# ese shell en Windows, así que antigravity/hooks.json mantiene `python` a secas hasta validarlo en #122.
-AGY_HOOK_INTERPRETER = "python "
+# ese shell en Windows, así que aecb-agy/hooks.json usa `${AECB_PYTHON}` (resuelto al instalar).
+AGY_HOOK_INTERPRETER = "${AECB_PYTHON} "
+AGY_HOOK_INTERPRETERS: Tuple[str, ...] = (AGY_HOOK_INTERPRETER, "python ")
 _POSIX_SUBSHELL = "$("
 AGY_PLUGIN_ROOT_REF = "${AECB_PLUGIN_ROOT}/"
 FILE_HOOKS = "hooks.json"
@@ -404,7 +405,7 @@ def _check_hook_parity(repo_root: Path, discrepancies: List[str]) -> None:
         if agy[event] != ecc_expected:
             discrepancies.append(f"Hooks '{event}' con motores distintos: aecb={sorted(agy[event])}, claude={sorted(ecc_expected)}.")
     for command in _agy_hook_commands(repo_root):
-        if not command.startswith(AGY_HOOK_INTERPRETER) or _POSIX_SUBSHELL in command:
+        if not command.startswith(AGY_HOOK_INTERPRETERS) or _POSIX_SUBSHELL in command:
             discrepancies.append(f"hooks.json debe lanzar '{AGY_HOOK_INTERPRETER.strip()}' sin sintaxis POSIX: {command[:80]}")
     discrepancies.extend(missing_hook_scripts(repo_root))
     agy_file = repo_root / AGY_HOOKS

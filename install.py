@@ -14,6 +14,7 @@ Solo Python 3.12+ stdlib pura; cero dependencias externas y cero ``shell=True``.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -24,11 +25,13 @@ from typing import Dict, Optional, Sequence
 REPO_ROOT = Path(__file__).resolve().parent
 DIR_SCRIPTS = "scripts"
 FLAG_REPO_ROOT = "--repo-root"
+FLAG_PYTHON = "--python"
 SCRIPTS_PY = REPO_ROOT / DIR_SCRIPTS / "py"
 if str(SCRIPTS_PY) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_PY))
 
 ENCODING = "utf-8"
+DEFAULT_PYTHON_BIN = "python3"
 TARGET_AGY = "aecb-agy"
 TARGET_CC = "aecb-cc"
 TARGET_LLM = "aecb-llm"
@@ -47,6 +50,7 @@ TARGET_ALIASES: Dict[str, str] = {
 PROFILE_MINIMAL = "minimal"
 PROFILE_FULL = "full"
 FILE_HOOKS_JSON = "hooks.json"
+FILE_MCP_JSON = ".mcp.json"
 FILE_REVIEW_MD = "REVIEW.md"
 FILE_SETTINGS_JSON = "settings.json"
 FILE_CLAUDE_MD = "CLAUDE.md"
@@ -151,18 +155,48 @@ def _install_cc(repo_root: Path, destination: Optional[Path], no_plugin: bool) -
     return 0
 
 
-def _install_agy(repo_root: Path, destination: Optional[Path], profile: str) -> int:
+def _install_agy(
+    repo_root: Path,
+    destination: Optional[Path],
+    profile: str,
+    python: Optional[str] = None,
+) -> int:
     dest = destination if destination is not None else Path.home() / DEFAULT_PLUGINS_HOME / TARGET_AGY
     phase = "all" if profile == PROFILE_FULL else "generic"
     print(f"[+] Desplegando plugin {TARGET_AGY} en: {dest}")
     sync_script = repo_root / DIR_SCRIPTS / "py" / "aecb_sync.py"
-    rc = _run_py(sync_script, ["--phase", phase, "--dest", str(dest), "--aecb-root", str(repo_root), "--clean"])
+    argv = ["--phase", phase, "--dest", str(dest), "--aecb-root", str(repo_root), "--clean"]
+    if python:
+        argv.extend([FLAG_PYTHON, python])
+    rc = _run_py(sync_script, argv)
     if rc == 0:
         print(f"[OK] Plugin {TARGET_AGY} instalado en Antigravity bajo perfil '{profile}'.")
     return rc
 
 
-def _install_llm(repo_root: Path, destination: Optional[Path], no_plugin: bool, no_register_mcp: bool) -> int:
+def _rewrite_installed_mcp_json(mcp_path: Path, python: Optional[str]) -> None:
+    """Reescribe ``command`` en la copia instalada de ``.mcp.json`` con el intérprete resuelto."""
+    import aecb_python  # noqa: PLC0415
+
+    data = json.loads(mcp_path.read_text(encoding=ENCODING))
+    servers = data.get("mcpServers") if isinstance(data, dict) else None
+    if isinstance(servers, dict):
+        resolved = aecb_python.normalize_python_path(python)
+        for entry in servers.values():
+            if isinstance(entry, dict) and entry.get("command") in ("python", "python3", aecb_python.PYTHON_TOKEN):
+                entry["command"] = resolved
+    mcp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding=ENCODING)
+
+
+def _install_llm(
+    repo_root: Path,
+    destination: Optional[Path],
+    no_plugin: bool,
+    no_register_mcp: bool,
+    python: Optional[str] = None,
+) -> int:
+    import aecb_python  # noqa: PLC0415
+
     llm_src = repo_root / TARGET_LLM
     sync_script = repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
     rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(repo_root)])
@@ -173,12 +207,18 @@ def _install_llm(repo_root: Path, destination: Optional[Path], no_plugin: bool, 
     _copy_addon_tree(llm_src, dest)
     hooks_dst = dest / FILE_HOOKS_JSON
     if hooks_dst.is_file():
-        hooks_text = hooks_dst.read_text(encoding=ENCODING).replace(PLUGIN_ROOT_TOKEN, dest.as_posix())
+        hooks_text = aecb_python.render_hooks_json(hooks_dst.read_text(encoding=ENCODING), dest, python)
         hooks_dst.write_text(hooks_text, encoding=ENCODING)
+    mcp_dst = dest / FILE_MCP_JSON
+    if mcp_dst.is_file():
+        _rewrite_installed_mcp_json(mcp_dst, python)
     if not no_register_mcp:
         llm_cli = dest / DIR_SCRIPTS / "py" / "aecb_llm.py"
         if llm_cli.is_file():
-            rc_mcp = _run_py(llm_cli, ["register-agy"], check_ok=False)
+            reg_argv = ["register-agy"]
+            if python:
+                reg_argv.extend([FLAG_PYTHON, aecb_python.normalize_python_path(python)])
+            rc_mcp = _run_py(llm_cli, reg_argv, check_ok=False)
             if rc_mcp != 0:
                 print("[!] No se pudo registrar aecb-llm en mcp_config.json.", file=sys.stderr)
     _register_claude_plugin(llm_src, f"{TARGET_LLM}@{TARGET_LLM}", no_plugin)
@@ -208,6 +248,11 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
                         help="minimal (perfil generic) o full (catálogo completo).")
     parser.add_argument("--no-plugin", action="store_true", help="Omitir instalación en Claude Code CLI.")
     parser.add_argument("--no-register-mcp", action="store_true", help="aecb-llm: no registrar servidor MCP.")
+    parser.add_argument(
+        FLAG_PYTHON,
+        default=sys.executable or DEFAULT_PYTHON_BIN,
+        help="Ruta del intérprete Python para hooks y MCP instalados.",
+    )
     parser.add_argument(FLAG_REPO_ROOT, type=Path, default=REPO_ROOT, help="Raíz del repositorio aecb.")
     return parser.parse_args(argv)
 
@@ -234,9 +279,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if canonical == TARGET_CC:
         rc = _install_cc(repo_root, destination, no_plugin)
     elif canonical == TARGET_AGY:
-        rc = _install_agy(repo_root, destination, args.profile)
+        rc = _install_agy(repo_root, destination, args.profile, python=args.python)
     elif canonical == TARGET_LLM:
-        rc = _install_llm(repo_root, destination, no_plugin, no_register_mcp)
+        rc = _install_llm(repo_root, destination, no_plugin, no_register_mcp, python=args.python)
     else:
         rc = _install_secdev(repo_root, destination, no_plugin)
     if rc == 0:

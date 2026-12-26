@@ -56,6 +56,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "aecb_config.py",
     "aecb_statusline.py",
     "aecb_notify.py",
+    "aecb_python.py",
     "aecb_ui.py",
     "aecb_ccusage.py",
     "ci_local.py",
