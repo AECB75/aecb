@@ -212,10 +212,11 @@ def _registry_findings(rel: str, number: int, line: str, allowed: Sequence[str])
     match = _URL.search(line)
     if not match:
         return []
-    url = match.group(1).rstrip("/")
-    if url.startswith("http://"):
+    raw_url = match.group(1)
+    url = raw_url.rstrip("/")
+    if raw_url.lower().startswith("http://"):
         return [Finding(C_REGISTRY, SEV_HIGH, f"{rel}:{number}", f"registro sin TLS: {url}")]
-    if url.startswith("https://") and not any(url.startswith(a) for a in allowed):
+    if raw_url.lower().startswith("https://") and not sp.is_allowed_registry(raw_url, allowed):
         return [Finding(C_REGISTRY, SEV_MEDIUM, f"{rel}:{number}", f"registro fuera de allowed_registries: {url}")]
     return []
 

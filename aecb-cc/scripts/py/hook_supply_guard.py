@@ -144,10 +144,13 @@ def _registry_issue(tool: str, words: Sequence[str], policy: sp.SecurityPolicy) 
     if tool not in _INSTALLERS and not (tool.startswith("python") and "pip" in words[1:3]):
         return None
     for url in _index_urls(words):
-        if url.startswith("http://"):
+        if url.lower().startswith("http://"):
             return CRITICAL, f"índice de paquetes sin TLS ({url})"
-        if url.startswith("https://") and not any(url.rstrip("/").startswith(a) for a in policy.allowed_registries):
-            return REVIEW, f"índice fuera de allowed_registries ({url})"
+        if url.lower().startswith("https://"):
+            import security_policy as sp  # noqa: PLC0415,F811 - carga perezosa
+
+            if not sp.is_allowed_registry(url, policy.allowed_registries):
+                return REVIEW, f"índice fuera de allowed_registries ({url})"
     if policy.require_pinned_installs:
         unpinned = [w for w in words if w.startswith("git+") and not _SHA40.search(w)]
         if unpinned:
