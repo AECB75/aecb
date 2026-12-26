@@ -153,6 +153,128 @@ def test_send_without_process_is_error() -> None:
     client.close()
 
 
+def test_stdio_close_terminates_sleeping_child_promptly(tmp_path: Path) -> None:
+    script = tmp_path / "sleeping_mcp.py"
+    script.write_text(
+        "import json, sys, time\n"
+        "msg = json.loads(sys.stdin.readline())\n"
+        "sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': msg['id'], "
+        "'result': {'protocolVersion': '2025-06-18'}}) + '\\n')\n"
+        "sys.stdout.flush()\n"
+        "time.sleep(10)\n",
+        encoding="utf-8",
+    )
+    client = pool.StdioClient(reg.Transport(kind="stdio", command=sys.executable, args=(str(script),)), 2.0)
+    client.start()
+    proc = client._proc
+    reader = client._reader
+    assert proc is not None
+    assert reader is not None
+    start = time.monotonic()
+    client.close()
+    elapsed = time.monotonic() - start
+    assert elapsed < 1.5
+    assert proc.poll() is not None
+    assert not reader.is_alive()
+
+
+def test_pool_call_tool_timeout_recovery_is_bounded(tmp_path: Path) -> None:
+    script = tmp_path / "slow_mcp.py"
+    script.write_text(
+        FAKE_STDIO.replace("time.sleep(2)", "time.sleep(5)"),
+        encoding="utf-8",
+    )
+    registry = reg.parse_registry({"servers": [{
+        "id": "slow", "description": "Servidor lento",
+        "transport": {"type": "stdio", "command": sys.executable, "args": [str(script)]},
+    }]}, reg.ProxyConfig(idle_timeout_s=10, call_timeout_s=1))
+    mcp = pool.MCPPool(registry, environ={"PATH": "/usr/bin"})
+    try:
+        pid = mcp.call_tool("slow", "echo", {})["pid"]
+        start = time.monotonic()
+        with pytest.raises(pool.PoolError, match="no respondió"):
+            mcp.call_tool("slow", "slow", {})
+        elapsed = time.monotonic() - start
+        assert elapsed < 2.5
+        assert not mcp.is_connected("slow")
+        assert mcp.call_tool("slow", "echo", {})["pid"] != pid
+    finally:
+        mcp.close_all()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM ignore is POSIX-specific")
+def test_stdio_close_kills_and_reaps_child_ignoring_sigterm(tmp_path: Path) -> None:
+    script = tmp_path / "ignore_sigterm_mcp.py"
+    script.write_text(
+        "import json, signal, sys, time\n"
+        "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+        "msg = json.loads(sys.stdin.readline())\n"
+        "sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': msg['id'], "
+        "'result': {'protocolVersion': '2025-06-18'}}) + '\\n')\n"
+        "sys.stdout.flush()\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    client = pool.StdioClient(reg.Transport(kind="stdio", command=sys.executable, args=(str(script),)), 2.0)
+    client.start()
+    proc = client._proc
+    reader = client._reader
+    assert proc is not None
+    assert reader is not None
+    start = time.monotonic()
+    client.close()
+    elapsed = time.monotonic() - start
+    assert elapsed < 4.5
+    assert proc.poll() is not None
+    assert not reader.is_alive()
+
+
+def test_pool_closes_clients_outside_slot_lock() -> None:
+    lock_states: List[bool] = []
+    clock = [0.0]
+
+    class _LockCheckClient:
+        def __init__(self, transport: reg.Transport, timeout_s: float) -> None:
+            self.fail_request = False
+
+        def start(self) -> None:
+            return
+
+        def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+            if self.fail_request:
+                raise pool.PoolError("fallo simulado")
+            return {"ok": True}
+
+        def close(self) -> None:
+            lock_states.append(slot_ref[0].lock.locked())
+
+    registry = reg.parse_registry({"servers": [{
+        "id": "s", "description": "d", "transport": {"type": "stdio", "command": "ok"},
+    }]}, reg.ProxyConfig(idle_timeout_s=10))
+    mcp = pool.MCPPool(registry, environ={}, factory=_LockCheckClient, clock=lambda: clock[0])
+
+    # _release on PoolError
+    mcp.call_tool("s", "t", {})
+    slot_ref = [mcp._slots["s"]]
+    assert isinstance(slot_ref[0].client, _LockCheckClient)
+    slot_ref[0].client.fail_request = True
+    with pytest.raises(pool.PoolError):
+        mcp.call_tool("s", "t", {})
+
+    # close_idle
+    mcp.call_tool("s", "t", {})
+    slot_ref[0] = mcp._slots["s"]
+    clock[0] = 20.0
+    assert mcp.close_idle() == 1
+
+    # close_all
+    mcp.call_tool("s", "t", {})
+    slot_ref[0] = mcp._slots["s"]
+    mcp.close_all()
+
+    assert lock_states == [False, False, False]
+
+
 # --- pool con cliente simulado -------------------------------------------------
 
 class _FakeClient:

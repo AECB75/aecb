@@ -95,6 +95,7 @@ class StdioClient:
         self._lock = threading.Lock()
         self._lines: "queue.Queue[Optional[bytes]]" = queue.Queue()
         self._proc: Optional[subprocess.Popen] = None
+        self._reader: Optional[threading.Thread] = None
         self._next_id = 0
 
     def start(self) -> None:
@@ -109,14 +110,23 @@ class StdioClient:
             )
         except OSError as exc:
             raise PoolError(f"No se puede arrancar {self._transport.command}: {type(exc).__name__}") from None
-        threading.Thread(target=self._pump, args=(self._proc,), daemon=True).start()
+        self._reader = threading.Thread(target=self._pump, args=(self._proc,), daemon=True)
+        self._reader.start()
         self.request(INITIALIZE, _initialize_params())
         self._send({JSONRPC: JSONRPC_VERSION, "method": INITIALIZED})
 
     def _pump(self, proc: subprocess.Popen) -> None:
-        for line in proc.stdout:
-            self._lines.put(line)
-        self._lines.put(None)
+        stdout = proc.stdout
+        try:
+            if stdout is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    for line in stdout:
+                        self._lines.put(line)
+        finally:
+            if stdout is not None:
+                with contextlib.suppress(OSError):
+                    stdout.close()
+            self._lines.put(None)
 
     def _send(self, message: Mapping[str, Any]) -> None:
         if self._proc is None or self._proc.stdin is None:
@@ -153,16 +163,24 @@ class StdioClient:
     def close(self) -> None:
         proc = self._proc
         self._proc = None
+        reader = self._reader
+        self._reader = None
         if proc is None:
             return
-        for stream in (proc.stdin, proc.stdout):
+        if proc.stdin is not None:
             with contextlib.suppress(OSError):
-                stream.close()
-        proc.terminate()
+                proc.stdin.close()
+        with contextlib.suppress(OSError):
+            proc.terminate()
         try:
             proc.wait(timeout=2)
-        except subprocess.TimeoutExpired:  # pragma: no cover - hijo que ignora SIGTERM
-            proc.kill()
+        except subprocess.TimeoutExpired:
+            with contextlib.suppress(OSError):
+                proc.kill()
+            with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+                proc.wait(timeout=2)
+        if reader is not None and reader is not threading.current_thread():
+            reader.join(timeout=1)
 
 
 def _loads(text: str) -> Any:
@@ -289,12 +307,15 @@ class MCPPool:
         return slot
 
     def _release(self, slot: _Slot, broken: Optional[Client]) -> None:
+        to_close: Optional[Client] = None
         with slot.lock:
             slot.in_flight -= 1
             slot.last_used = self._clock()
             if broken is not None and slot.client is broken:
                 slot.client = None
-                broken.close()
+                to_close = broken
+        if to_close is not None:
+            to_close.close()
 
     def request(self, server_id: str, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
         slot = self._acquire(server_id)
@@ -329,27 +350,31 @@ class MCPPool:
     def close_idle(self) -> int:
         """Cierra las conexiones sin uso durante ``idle_timeout_s`` y sin llamadas en curso."""
         idle = self._registry.config.idle_timeout_s
-        closed = 0
+        to_close: List[Client] = []
         now = self._clock()
         with self._lock:
             slots = list(self._slots.values())
         for slot in slots:
             with slot.lock:
                 if slot.client is not None and slot.in_flight == 0 and now - slot.last_used >= idle:
-                    slot.client.close()
+                    to_close.append(slot.client)
                     slot.client = None
-                    closed += 1
-        return closed
+        for client in to_close:
+            client.close()
+        return len(to_close)
 
     def close_all(self) -> None:
         with self._lock:
             slots = list(self._slots.values())
             self._slots.clear()
+        to_close: List[Client] = []
         for slot in slots:
             with slot.lock:
                 if slot.client is not None:
-                    slot.client.close()
+                    to_close.append(slot.client)
                     slot.client = None
+        for client in to_close:
+            client.close()
 
     def is_connected(self, server_id: str) -> bool:
         slot = self._slots.get(server_id)
