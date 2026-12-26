@@ -134,6 +134,7 @@ MIRRORED_PY_MODULES: Tuple[str, ...] = (
     "stack_profiles.py",
     "aecb_sync.py",
     "aecb.py",
+    "aecb_registry.py",
     "markdown_lint.py",
     "install_git_hooks.py",
     "git_flow_helper.py",
