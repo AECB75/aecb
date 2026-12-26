@@ -16,4 +16,12 @@ aecb = "aecb:main"
 
 [tool.setuptools]
 package-dir = { "" = "scripts/py" }
-py-modules = ["aecb", "stack_profiles", "aecb_sync"]
+py-modules = [
+    "aecb",
+    "stack_profiles",
+    "aecb_sync",
+    "aecb_config",
+    "install_manifest",
+    "repo_profiles",
+    "stack_detect",
+]
