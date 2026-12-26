@@ -357,3 +357,14 @@ def test_plugin_eval_skips_when_claude_missing_or_unsupported(tmp_path: Path, mo
     assert ci_local.main(["--repo", str(root), "plugin-eval", "--threshold", "0.95"]) == 1
 
 
+def test_gh_sync_step_registered_and_degrades_on_exit_75(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    steps = {s.name: s for s in ci_local.default_steps(root)}
+    assert "gh_sync" in steps
+    assert steps["gh_sync"].argv[-2:] == ("gh-sync", "--check")
+    assert "--close-done" not in steps["gh_sync"].argv
+    res = ci_local.run_steps([steps["gh_sync"]], root, runner=lambda _argv, _cwd: ci_local.EXIT_DEGRADED, required=frozenset())
+    assert res[0][1] == ci_local.STATUS_DEGRADED
+
+
+
