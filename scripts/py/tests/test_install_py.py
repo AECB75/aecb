@@ -114,3 +114,60 @@ def test_install_registers_claude_marketplace_when_available(tmp_path: Path, mon
     assert installer.main(["aecb-secdev", "--destination", str(sec_dest)]) == 0
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "marketplace", "add"] for c in calls)
     assert any(c[:4] == ["/usr/bin/claude", "plugin", "install", "aecb-secdev@aecb-secdev"] for c in calls)
+
+
+def test_install_multi_target_and_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    base_dest = tmp_path / "batch"
+    rc = installer.main(["aecb-agy", "aecb-secdev", "--destination", str(base_dest), "--profile", "minimal", "--no-plugin"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Resumen de instalación:" in out
+    assert "[OK] aecb-agy" in out
+    assert "[OK] aecb-secdev" in out
+    assert (base_dest / "aecb-agy" / "plugin.json").is_file()
+    assert (base_dest / "aecb-secdev" / "plugin.json").is_file()
+
+    # --status reports uninstalled state under isolated home without modifying files
+    assert installer.main(["--status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "aecb-agy" in status_out
+    assert "aecb-cc" in status_out
+    assert "aecb-llm" in status_out
+    assert "aecb-secdev" in status_out
+    assert not (tmp_path / ".gemini").exists()
+
+
+def test_install_all_installs_full_plugin_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    invoked: list[str] = []
+
+    def fake_install_target(
+        canonical: str,
+        repo_root: Path,
+        destination: Path | None,
+        profile: str,
+        no_plugin: bool,
+        no_register_mcp: bool,
+    ) -> int:
+        invoked.append(canonical)
+        if canonical != installer.TARGET_CC:
+            dest = destination or (tmp_path / installer.DEFAULT_PLUGINS_HOME / canonical)
+            dest.mkdir(parents=True, exist_ok=True)
+            (dest / "plugin.json").write_text("{}", encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(installer, "_install_target", fake_install_target)
+    rc = installer.main(["--all", "--no-plugin", "--no-register-mcp"])
+    assert rc == 0
+    assert invoked == list(installer.ALL_TARGETS)
+    out = capsys.readouterr().out
+    for target in installer.ALL_TARGETS:
+        assert f"[OK] {target}" in out
+
+    assert installer.main(["--status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "[OK] aecb-agy" in status_out
+    assert "[OK] aecb-llm" in status_out
+    assert "[OK] aecb-secdev" in status_out
+

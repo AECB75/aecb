@@ -269,7 +269,7 @@ def test_merge_recommendations(tmp_path: Path) -> None:
 
 def test_usage_without_ccusage(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     monkeypatch.setattr(ui.shutil, "which", lambda _name: None)
-    assert ui.main(["usage"]) == 0
+    assert ui.main(["usage", "--harness", "claude"]) == 0
     assert "npm install -g ccusage" in capsys.readouterr().out
 
 
@@ -283,7 +283,60 @@ def test_plain_agy_context_from_monitor(monkeypatch: pytest.MonkeyPatch) -> None
 def test_status_per_harness(capsys: pytest.CaptureFixture) -> None:
     assert ui.main(["status", "--harness", "agy"]) == 0
     out = capsys.readouterr().out
+    assert "harness: agy" in out
     assert "statusline (CLI de Antigravity)" in out and "ccusage: no aplica" in out
+
+
+def test_harness_autodetect_defaults_to_agy_without_claude_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("CLAUDECODE", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    assert ui.main(["status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "harness: agy" in status_out
+    assert "statusline (CLI de Antigravity)" in status_out
+
+    assert ui.main(["statusline", "on"]) == 0
+    sl_out = capsys.readouterr().out
+    agy_settings = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
+    assert agy_settings.is_file()
+    assert "[agy]" in sl_out and str(agy_settings) in sl_out
+    assert not (tmp_path / ".claude" / "settings.json").exists()
+
+    # Explicit --harness claude overrides auto-detection
+    assert ui.main(["status", "--harness", "claude"]) == 0
+    override_out = capsys.readouterr().out
+    assert "harness: claude" in override_out
+    assert "ccusage: ui.ccusage=" in override_out
+
+
+@pytest.mark.parametrize("env_var", ["CLAUDE_PLUGIN_ROOT", "CLAUDECODE"])
+def test_harness_autodetect_defaults_to_claude_with_env_marker(
+    env_var: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("CLAUDECODE", raising=False)
+    monkeypatch.setenv(env_var, "1")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+
+    assert ui.main(["status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "harness: claude" in status_out
+
+    assert ui.main(["statusline", "on"]) == 0
+    sl_out = capsys.readouterr().out
+    claude_settings = tmp_path / ".claude" / "settings.json"
+    assert claude_settings.is_file()
+    assert "[claude]" in sl_out and str(claude_settings) in sl_out
+    assert not (tmp_path / ".gemini" / "antigravity-cli" / "settings.json").exists()
+
+    monkeypatch.setattr(ui.shutil, "which", lambda _name: None)
+    assert ui.main(["usage"]) == 0
+    assert "npm install -g ccusage" in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------- usage en Antigravity (#123)

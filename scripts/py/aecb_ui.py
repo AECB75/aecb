@@ -40,6 +40,7 @@ if str(_HERE) not in sys.path:
 import aecb_config  # noqa: E402
 import aecb_notify  # noqa: E402
 import aecb_statusline  # noqa: E402
+import harness_registry  # noqa: E402
 
 ENCODING = "utf-8"
 PREFIX = "[aecb-ui]"
@@ -225,13 +226,19 @@ def _scope_paths(start: Optional[Path] = None) -> List[Path]:
 
 
 def _harness(args: argparse.Namespace) -> str:
-    return getattr(args, "harness", HARNESSES[0])
+    explicit = getattr(args, "harness", None)
+    if explicit in HARNESSES:
+        return str(explicit)
+    detected = harness_registry.current_harness(here=_HERE)
+    return detected if detected in HARNESSES else HARNESSES[1]
 
 
 def cmd_status(args: argparse.Namespace) -> int:
     ui = aecb_statusline.load_ui()
     cfg = aecb_config.load()
-    agy = _harness(args) == HARNESSES[1]
+    harness = _harness(args)
+    agy = harness == HARNESSES[1]
+    print(f"{PREFIX} harness: {harness}")
     if agy:
         cli = "instalada" if is_ours(_safe_entry(agy_settings_path())) else "no instalada"
         print(f"{PREFIX} statusline (CLI de Antigravity): {cli} · en el editor, aecb_statusline.py --plain --agent agy")
@@ -261,7 +268,7 @@ def cmd_statusline(args: argparse.Namespace) -> int:
     path = agy_settings_path() if harness == HARNESSES[1] else settings_path(args.scope)
     changed = statusline_on(path, args.force, harness=harness) if args.state == "on" else statusline_off(path)
     verb = "instalada" if args.state == "on" else "quitada"
-    print(f"{PREFIX} statusline {verb if changed else 'sin cambios'} en {path}. Se ve en la próxima respuesta.")
+    print(f"{PREFIX} [{harness}] statusline {verb if changed else 'sin cambios'} en {path}. Se ve en la próxima respuesta.")
     return 0
 
 
@@ -352,12 +359,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--quiet", action="store_true")
     sub = parser.add_subparsers(dest="command")
     p_st = sub.add_parser("status")
-    p_st.add_argument(ARG_HARNESS, choices=HARNESSES, default=HARNESSES[0])
+    p_st.add_argument(ARG_HARNESS, choices=HARNESSES, default=None)
     p_sl = sub.add_parser("statusline")
     p_sl.add_argument("state", choices=("on", "off"))
     p_sl.add_argument("--scope", choices=SCOPES, default="user")
     p_sl.add_argument("--force", action="store_true")
-    p_sl.add_argument(ARG_HARNESS, choices=HARNESSES, default=HARNESSES[0])
+    p_sl.add_argument(ARG_HARNESS, choices=HARNESSES, default=None)
     sub.add_parser("repair")
     p_nt = sub.add_parser("notify")
     p_nt.add_argument("state", choices=(aecb_notify.NOTIFY_AUTO, aecb_notify.NOTIFY_ON, aecb_notify.NOTIFY_OFF))
@@ -365,7 +372,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     p_cu.add_argument("state", choices=("on", "off"))
     p_us = sub.add_parser("usage")
     p_us.add_argument("report", nargs="?", choices=USAGE_REPORTS, default=REPORT_DAILY)
-    p_us.add_argument(ARG_HARNESS, choices=HARNESSES, default=HARNESSES[0])
+    p_us.add_argument(ARG_HARNESS, choices=HARNESSES, default=None)
     p_vs = sub.add_parser("vscode")
     p_vs.add_argument("--apply", action="store_true")
     return parser.parse_args(argv)
