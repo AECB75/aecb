@@ -110,7 +110,7 @@ Todos los scripts Python (`hook_safety.py`, `hook_manifest_guard.py`, `supply_ch
 - OWASP Top 10:2025 (`A01`–`A10`), OWASP API Security Top 10:2023, OWASP ASVS 5.0, NIST SP 800-218 (SSDF), NIST SP 800-161, NIST SP 800-92.
 - Guía interna de seguridad de agentes: `doc/00-governance/references/the-security-guide.md`.
 - ADRs de arquitectura del plugin: `doc/02-adr/ADR_aecb_0001_two_tier_global_plugin_and_project_scaffolding.md`, `doc/02-adr/ADR_aecb_0004_stack_profiles_declared_by_consumer_repo.md`.
-- Issue de seguimiento: `#139` (`https://github.com/ACB75/aecb/issues/139`).
+- Issue de seguimiento: `#139` (`https://github.com/AECB75/aecb/issues/139`).
 
 ## 9. Revisión 2026-12-02 (aprobada)
 

@@ -20,7 +20,7 @@ import doc_templates as dt  # noqa: E402
 import new_lifecycle_task as nlt  # noqa: E402
 
 
-def _init_git_repo(tmp_path: Path, remote_url: str = "https://github.com/ACB75/aecb.git") -> Path:
+def _init_git_repo(tmp_path: Path, remote_url: str = "https://github.com/AECB75/aecb.git") -> Path:
     subprocess.run(["git", "init", "-b", "main"], cwd=tmp_path, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True, capture_output=True)
     subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True, capture_output=True)
@@ -30,21 +30,21 @@ def _init_git_repo(tmp_path: Path, remote_url: str = "https://github.com/ACB75/a
 
 
 def test_sanitize_github_remote_supports_https_ssh_and_strips_credentials():
-    assert bib.sanitize_github_remote("https://github.com/ACB75/aecb.git") == "https://github.com/ACB75/aecb"
-    assert bib.sanitize_github_remote("https://ghp_secret123@github.com/ACB75/aecb.git") == "https://github.com/ACB75/aecb"
-    assert bib.sanitize_github_remote("https://user:pass@github.com/ACB75/aecb/") == "https://github.com/ACB75/aecb"
-    assert bib.sanitize_github_remote("git@github.com:ACB75/aecb.git") == "https://github.com/ACB75/aecb"
-    assert bib.sanitize_github_remote("ssh://git@github.com/ACB75/aecb.git") == "https://github.com/ACB75/aecb"
+    assert bib.sanitize_github_remote("https://github.com/AECB75/aecb.git") == "https://github.com/AECB75/aecb"
+    assert bib.sanitize_github_remote("https://ghp_secret123@github.com/AECB75/aecb.git") == "https://github.com/AECB75/aecb"
+    assert bib.sanitize_github_remote("https://user:pass@github.com/AECB75/aecb/") == "https://github.com/AECB75/aecb"
+    assert bib.sanitize_github_remote("git@github.com:AECB75/aecb.git") == "https://github.com/AECB75/aecb"
+    assert bib.sanitize_github_remote("ssh://git@github.com/AECB75/aecb.git") == "https://github.com/AECB75/aecb"
     assert bib.sanitize_github_remote("") is None
     assert bib.sanitize_github_remote("/local/path/repo") is None
-    assert bib.sanitize_github_remote("http://github.com/ACB75/aecb.git") is None
+    assert bib.sanitize_github_remote("http://github.com/AECB75/aecb.git") is None
     assert bib.sanitize_github_remote("https://github.com/owner)/repo(.git") is None
 
 
 def test_format_repo_path_links_tracked_and_keeps_future_or_unsafe_as_code(tmp_path: Path):
     ctx = bib.RepoLinkContext(
         root=tmp_path,
-        base_url="https://github.com/ACB75/aecb",
+        base_url="https://github.com/AECB75/aecb",
         branch="main",
         tracked_files=frozenset(
             {
@@ -58,19 +58,19 @@ def test_format_repo_path_links_tracked_and_keeps_future_or_unsafe_as_code(tmp_p
 
     assert (
         bib.format_repo_path("doc/00-governance/LLM_GOVERNANCE.md", ctx)
-        == "[doc/00-governance/LLM_GOVERNANCE.md](https://github.com/ACB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md)"
+        == "[doc/00-governance/LLM_GOVERNANCE.md](https://github.com/AECB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md)"
     )
     assert (
         bib.format_repo_path("doc/guia rapida.md", ctx)
-        == "[doc/guia rapida.md](https://github.com/ACB75/aecb/blob/main/doc/guia%20rapida.md)"
+        == "[doc/guia rapida.md](https://github.com/AECB75/aecb/blob/main/doc/guia%20rapida.md)"
     )
     assert (
         bib.format_repo_path("doc/06-backlog/TODO.md", ctx, line_no=99)
-        == "[doc/06-backlog/TODO.md#L99](https://github.com/ACB75/aecb/blob/main/doc/06-backlog/TODO.md#L99)"
+        == "[doc/06-backlog/TODO.md#L99](https://github.com/AECB75/aecb/blob/main/doc/06-backlog/TODO.md#L99)"
     )
     assert (
         bib.format_repo_path("claude/", ctx)
-        == "[claude/](https://github.com/ACB75/aecb/tree/main/claude)"
+        == "[claude/](https://github.com/AECB75/aecb/tree/main/claude)"
     )
     assert bib.format_repo_path("scripts/py/mcp_pool.py", ctx) == "`scripts/py/mcp_pool.py`"
     assert bib.format_repo_path("scripts/py/{a,b}.py", ctx) == "`scripts/py/{a,b}.py`"
@@ -100,7 +100,7 @@ def test_build_issue_body_extracts_four_sections_epic_docs_and_links(tmp_path: P
 
     ctx = bib.RepoLinkContext(
         root=tmp_path,
-        base_url="https://github.com/ACB75/aecb",
+        base_url="https://github.com/AECB75/aecb",
         branch="main",
         tracked_files=frozenset(
             {
@@ -118,10 +118,10 @@ def test_build_issue_body_extracts_four_sections_epic_docs_and_links(tmp_path: P
     assert "Evitar mantener procesos abiertos desde el arranque." in body
     assert "Clientes JSON-RPC 2.0 stdlib y cobertura >=80%." in body
     assert "Mismo motor `mcp_pool.py` en raíz y `claude`." in body
-    assert "[doc/06-backlog/TODO.md#L7](https://github.com/ACB75/aecb/blob/main/doc/06-backlog/TODO.md#L7)" in body
-    assert "[doc/06-backlog/plans/REQ_generic.md](https://github.com/ACB75/aecb/blob/main/doc/06-backlog/plans/REQ_generic.md)" in body
-    assert "[doc/00-governance/LLM_GOVERNANCE.md](https://github.com/ACB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md)" in body
-    assert "[claude/](https://github.com/ACB75/aecb/tree/main/claude)" in body
+    assert "[doc/06-backlog/TODO.md#L7](https://github.com/AECB75/aecb/blob/main/doc/06-backlog/TODO.md#L7)" in body
+    assert "[doc/06-backlog/plans/REQ_generic.md](https://github.com/AECB75/aecb/blob/main/doc/06-backlog/plans/REQ_generic.md)" in body
+    assert "[doc/00-governance/LLM_GOVERNANCE.md](https://github.com/AECB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md)" in body
+    assert "[claude/](https://github.com/AECB75/aecb/tree/main/claude)" in body
     assert "- `scripts/py/mcp_pool.py`" in body
     assert "<rutas>" not in body
 
@@ -142,7 +142,7 @@ def test_has_placeholder_artifacts_detects_stub_only():
     stub = "## 1. Motivación\n\nx\n## 4. Artefactos\n\n- `<rutas>`\n"
     stub_plain = "## 4. Artefactos\n\n- <rutas>\n"
     prose_mention = "## 1. Motivación\n\nEvitar el placeholder `<rutas>` en issues.\n\n## 4. Artefactos\n\n- `README.md`\n"
-    edited = "## 1. Motivación\n\nx\n## 4. Artefactos\n\n- [TODO.md](https://github.com/ACB75/aecb/blob/main/doc/06-backlog/TODO.md)\n"
+    edited = "## 1. Motivación\n\nx\n## 4. Artefactos\n\n- [TODO.md](https://github.com/AECB75/aecb/blob/main/doc/06-backlog/TODO.md)\n"
     assert bib.has_placeholder_artifacts(stub) is True
     assert bib.has_placeholder_artifacts(stub_plain) is True
     assert bib.has_placeholder_artifacts(prose_mention) is False
@@ -167,14 +167,14 @@ def test_epic_docs_boundaries_multi_task_and_harness_prefixes(tmp_path: Path):
     parsed = backlog.parse_backlog(todo_text)
     ctx = bib.RepoLinkContext(
         root=tmp_path,
-        base_url="https://github.com/ACB75/aecb",
+        base_url="https://github.com/AECB75/aecb",
         branch="main",
         tracked_files=frozenset({"doc/06-backlog/TODO.md", "aecb-agy/plugin.json", "aecb-llm/plugin.json"}),
     )
 
     body_second = bib.build_issue_body("segunda", "doc/06-backlog/TODO.md", todo_text, parsed.find("segunda").line_no, ctx)
-    assert "[aecb-agy/plugin.json](https://github.com/ACB75/aecb/blob/main/aecb-agy/plugin.json)" in body_second
-    assert "[aecb-llm/plugin.json](https://github.com/ACB75/aecb/blob/main/aecb-llm/plugin.json)" in body_second
+    assert "[aecb-agy/plugin.json](https://github.com/AECB75/aecb/blob/main/aecb-agy/plugin.json)" in body_second
+    assert "[aecb-llm/plugin.json](https://github.com/AECB75/aecb/blob/main/aecb-llm/plugin.json)" in body_second
     assert "scripts/py/otra.py" not in body_second
     assert "- [x] Ya con checkbox y `ci_local.py`." in body_second
     assert "- [ ] - [x]" not in body_second
@@ -222,20 +222,20 @@ def test_gh_sync_creates_rich_issue_and_updates_only_placeholder_bodies(tmp_path
                         "number": 10,
                         "title": "Issue con placeholder",
                         "state": "OPEN",
-                        "url": "https://github.com/ACB75/aecb/issues/10",
+                        "url": "https://github.com/AECB75/aecb/issues/10",
                         "body": "## 1. Motivación\n\nTarea `with-placeholder`.\n\n## 4. Artefactos\n\n- `<rutas>`\n",
                     },
                     {
                         "number": 11,
                         "title": "Issue ya editada",
                         "state": "OPEN",
-                        "url": "https://github.com/ACB75/aecb/issues/11",
+                        "url": "https://github.com/AECB75/aecb/issues/11",
                         "body": "## 1. Motivación\n\nEditada a mano.\n\n## 4. Artefactos\n\n- `README.md`\n",
                     },
                 ]
             )
         if args[:2] == ("issue", "create"):
-            return "https://github.com/ACB75/aecb/issues/12"
+            return "https://github.com/AECB75/aecb/issues/12"
         if args[:2] == ("issue", "edit"):
             return ""
         return None
@@ -252,14 +252,14 @@ def test_gh_sync_creates_rich_issue_and_updates_only_placeholder_bodies(tmp_path
     assert edit_calls[0][2] == "10"
     edited_body = edit_calls[0][edit_calls[0].index("--body") + 1]
     assert "Motivo real 10." in edited_body
-    assert "https://github.com/ACB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md" in edited_body
+    assert "https://github.com/AECB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md" in edited_body
     assert "- `scripts/py/futuro.py`" in edited_body
 
     create_calls = [c for c in gh_calls if c[:2] == ("issue", "create")]
     assert len(create_calls) == 1
     created_body = create_calls[0][create_calls[0].index("--body") + 1]
     assert "Motivo nuevo." in created_body
-    assert "https://github.com/ACB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md" in created_body
+    assert "https://github.com/AECB75/aecb/blob/main/doc/00-governance/LLM_GOVERNANCE.md" in created_body
 
     gh_calls.clear()
     res_no_sync = backlog.op_gh_sync(ctx, create_missing=False, close_done=False, import_open=False, sync_bodies=False)
@@ -283,5 +283,5 @@ def test_new_lifecycle_task_comment_links_tracked_and_keeps_untracked_as_code(tm
         artifacts=[req_tracked, plan_draft],
         repo_root=tmp_path,
     )
-    assert "[doc/06-backlog/plans/REQ_demo.md](https://github.com/ACB75/aecb/blob/main/doc/06-backlog/plans/REQ_demo.md)" in comment
+    assert "[doc/06-backlog/plans/REQ_demo.md](https://github.com/AECB75/aecb/blob/main/doc/06-backlog/plans/REQ_demo.md)" in comment
     assert "- `doc/06-backlog/plans/PLAN_demo.md`" in comment

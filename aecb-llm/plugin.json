@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "description": "Optional aecb addon: one MCP server (llm_status, llm_run) for an OpenAI-compatible endpoint, local or remote, with an optional MCP proxy that is off by default.",
   "author": {
-    "name": "ACB75",
-    "url": "https://github.com/ACB75"
+    "name": "AECB75",
+    "url": "https://github.com/AECB75"
   },
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png"

@@ -466,5 +466,5 @@ If you haven't read the previous guides, start here:
 
 go do that and also save these repos:
 
-- [github.com/ACB75/aecb](https://github.com/ACB75/aecb)
+- [github.com/AECB75/aecb](https://github.com/AECB75/aecb)
 - [github.com/affaan-m/agentshield](https://github.com/affaan-m/agentshield)

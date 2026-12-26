@@ -1,6 +1,6 @@
 # Registro Histórico de Decisiones y Cambios Materiales | AECB / `aecb` Ecosystem
 
-> **Espina Dorsal de Gobernanza Documental**: [ACB75/aecb](https://github.com/ACB75/aecb)  
+> **Espina Dorsal de Gobernanza Documental**: [AECB75/aecb](https://github.com/AECB75/aecb)  
 > **Versión Canónica**: `6.0.0`
 
 ---
@@ -341,7 +341,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
    - Regenerado [`README.md`](../README.md) de raíz reflejando la arquitectura definitiva (`aecb` + `claude/`, `/doc` v2 con `.governance/docs-map.json`, `scripts/{py,ps1,sh}/tests/`, motor `self_improve.py`, instalación manual `install.ps1` / `install.sh` y paridad CLI 1-a-1).
    - Sincronizados [`claude/README.md`](../aecb-cc/README.md) y [`claude/project-template/CLAUDE.md`](../aecb-cc/project-template/CLAUDE.md) con paridad verificada al 100% mediante [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
 2. **Cutover a `<padre>\aecb` Conservando Historial Git y Reinstalación Limpia del Plugin**:
-   - Construido y sincronizado `<padre>\aecb` conservando el historial Git íntegro y el remoto renombrado `https://github.com/ACB75/aecb.git`.
+   - Construido y sincronizado `<padre>\aecb` conservando el historial Git íntegro y el remoto renombrado `https://github.com/AECB75/aecb.git`.
    - Reinstalado limpiamente el plugin global en `~/.gemini/config/plugins/antigravity` mediante `install.ps1 -Target agy -Profile minimal` y superadas todas las compuertas (`pytest` 154/154, `audit-workspace.ps1 -Clean`, `audit-plugin-parity.ps1`, `map-docs.ps1`, `audit-docs.py`, `lint-markdown.ps1 -CheckOnly`, SonarQube Rating A).
 
 ---
@@ -671,7 +671,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 
 2. **Desacoplamiento Agnóstico y Saneamiento de Submódulos** (PR #11 | Commit `0106e39`):
    - Erradicación del subdirectorio anidado duplicado `aecb/` (530 archivos duplicados purgados).
-   - Consolidación del plugin agnóstico `aecb` / `aecb` directamente en la raíz de `ACB75/aecb`.
+   - Consolidación del plugin agnóstico `aecb` / `aecb` directamente en la raíz de `AECB75/aecb`.
    - Ajuste de `package.json` y `plugin.json` eliminando dependencias obsoletas.
 
 3. **Pipeline Automatizado de Ingesta IDEAS -> TODO y CLI de Mapeo Documental** (PR #12 | Commit `8877291`):

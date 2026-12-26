@@ -234,7 +234,7 @@ def test_parse_issue_metadata_extracts_canonical_branch() -> None:
         issue_number=60,
         title="[feat]-[scripts]: soporte -Issue en new-lifecycle-task para crear rama gh-<N> y asignar",
         labels=["enhancement", "harness:both", "area:scripts"],
-        url="https://github.com/ACB75/aecb/issues/60",
+        url="https://github.com/AECB75/aecb/issues/60",
     )
     assert meta["issue"] == 60
     assert meta["type"] == "feat"
@@ -282,7 +282,7 @@ def test_bind_github_issue_and_cli_integration(tmp_path: Path, monkeypatch: pyte
                 "number": 60,
                 "title": "[feat]-[scripts]: soporte -Issue en new-lifecycle-task",
                 "labels": [{"name": "enhancement"}, {"name": "area:scripts"}],
-                "url": "https://github.com/ACB75/aecb/issues/60",
+                "url": "https://github.com/AECB75/aecb/issues/60",
             }
             return DummyProc(0, json.dumps(payload))
         if cmd[:3] == ["git", "branch", "--show-current"]:
@@ -315,7 +315,7 @@ def test_create_sub_issue_links_via_graphql(tmp_path: Path, monkeypatch: pytest.
     def fake_run(cmd, **kwargs):
         calls.append(list(cmd))
         if cmd[:3] == ["gh", "issue", "create"]:
-            return DummyProc(0, "https://github.com/ACB75/aecb/issues/75\n")
+            return DummyProc(0, "https://github.com/AECB75/aecb/issues/75\n")
         if cmd[:3] == ["gh", "issue", "view"] and "64" in cmd:
             return DummyProc(0, json.dumps({"id": "I_parent_64", "number": 64}))
         if cmd[:3] == ["gh", "issue", "view"] and "75" in cmd:

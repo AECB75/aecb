@@ -49,7 +49,7 @@ Bajo [`ADR-0009`](../../02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contr
 - **Manifiestos y activos de distribución**: `plugin.json` (Antigravity), `.claude-plugin/plugin.json` + `.claude-plugin/marketplace.json` (`aecb-secdev@aecb-secdev`), `.claude-plugin/icon.png` (`512x512`), `README.md` (`>= 40` palabras + comando `/plugin install`) y licencia `MIT` ([`LICENSE`](../../../LICENSE)).
 - **Instalación opcional**:
   - Multiplataforma (Windows, Linux, macOS): `python3 install.py aecb-secdev`
-  - Claude Code: `/plugin install aecb-secdev --marketplace ACB75/aecb`
+  - Claude Code: `/plugin install aecb-secdev --marketplace AECB75/aecb`
   - Destino en Antigravity: `~/.gemini/config/plugins/aecb-secdev`
 - **Modo autónomo vs modo integrado**:
   - **Con núcleo `aecb-agy` / `aecb-cc`**: enlaza resultados hacia `VERIFICATION_MATRIX.md` (`VC-04`, `VC-05`), `EXCEPTIONS.md` y `security_governance.py release-gate`, auditado por `DOC-18` y `DOC-20`.
