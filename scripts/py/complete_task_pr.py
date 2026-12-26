@@ -58,7 +58,22 @@ EXIT_DIRTY_WORKTREE = 3
 _ISSUE_IN_BRANCH = re.compile(r"(?:gh|issue)-(\d+)(?:-|$)")
 _COMPLETED = re.compile(r"^[\s*\-]*\[x\]", re.MULTILINE | re.IGNORECASE)
 _CLOSES = r"\b(closes|fixes|resolves)\s+#{n}\b"
-_TYPED_TITLE = re.compile(r"^\[[a-z]+\]-\[[^\]]+\]:\s")
+_REFS = r"\brefs\s+#{n}\b"
+_TYPED_TITLE = re.compile(r"^\[(?P<type>feat|fix|refactor|chore|docs|infra|test)\]-\[(?P<scope>[^\]]+)\]:\s+\S")
+_ISSUES_HEADING = "## 2. Issues"
+_AREA_LIVE_EDITOR = "area:live-editor"
+_AGENT_LABEL_MAP = {"claude": "agent:claude", "agy": "agent:agy", "stitch": "agent:stitch"}
+_AREA_PREFIX_RULES: Tuple[Tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:^|/)live-editor(?:/|$)"), _AREA_LIVE_EDITOR),
+    (re.compile(r"(?:^|/)scripts/"), "area:scripts"),
+    (re.compile(r"(?:^|/)(?:skills|agents)/"), "area:skills"),
+    (re.compile(r"(?:^|/)(?:\.github|infra|templates/github-actions)/"), "area:infra"),
+    (re.compile(r"(?:^|/)(?:docs?|doc)/"), "area:docs"),
+    (re.compile(r"(?:^|/)homelab-core/"), "area:core"),
+    (re.compile(r"(?:^|/)homelab-sdk/"), "area:sdk"),
+    (re.compile(r"(?:^|/)platform/"), "area:platform"),
+)
+_SUBPROJECT_AREA_RE = re.compile(r"^(?:app|services)/([a-z0-9-]+)(?:/|$)")
 RISK_LOW = "bajo"
 RISK_MEDIUM = "medio"
 RISK_HIGH = "alto"
@@ -155,6 +170,12 @@ class RiskAssessment:
     review_docs: Tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class PrOptions:
+    epic: int = 0
+    agent: str = ""
+
+
 @dataclass
 class Plan:
     branch: str
@@ -162,6 +183,9 @@ class Plan:
     title: str
     body: str
     issue: int = 0
+    epic: int = 0
+    agent: str = ""
+    inferred_labels: Tuple[str, ...] = ()
     completed_todos: bool = False
     changes: List[str] = field(default_factory=list)
     risk: RiskAssessment = field(default_factory=lambda: RiskAssessment(level=RISK_LOW))
@@ -209,12 +233,53 @@ def default_body(branch: str, target: str) -> str:
     )
 
 
+def _insert_issue_line(body: str, line: str) -> str:
+    if f"{_ISSUES_HEADING}\n" in body:
+        return body.replace(f"{_ISSUES_HEADING}\n", f"{_ISSUES_HEADING}\n\n{line}\n", 1)
+    return f"{body.rstrip()}\n\n{_ISSUES_HEADING}\n\n{line}\n"
+
+
 def with_closes(body: str, issue: int) -> str:
     if issue <= 0 or re.search(_CLOSES.format(n=issue), body, re.IGNORECASE):
         return body
-    if "## 2. Issues" in body:
-        return body.replace("## 2. Issues\n", f"## 2. Issues\n\n- Closes #{issue}\n", 1)
-    return f"{body.rstrip()}\n\n## 2. Issues\n\n- Closes #{issue}\n"
+    return _insert_issue_line(body, f"- Closes #{issue}")
+
+
+def with_epic_ref(body: str, epic: int) -> str:
+    if epic <= 0 or re.search(_REFS.format(n=epic), body, re.IGNORECASE):
+        return body
+    return _insert_issue_line(body, f"- Refs #{epic}")
+
+
+def _areas_for_path(norm: str) -> List[str]:
+    areas: List[str] = []
+    sub = _SUBPROJECT_AREA_RE.match(norm)
+    if sub:
+        areas.append(f"area:{sub.group(1)}")
+    for pattern, area in _AREA_PREFIX_RULES:
+        if pattern.search(norm) and area not in areas:
+            areas.append(area)
+    return areas
+
+
+def infer_pr_labels(title: str, paths: Sequence[str], agent: Optional[str] = None) -> List[str]:
+    """Infiere labels estándar (agent:*, type:*, area:*) desde título, agente y rutas tocadas."""
+    labels: List[str] = []
+    resolved_agent = (agent or os.environ.get("AECB_AGENT", "")).strip().lower()
+    if resolved_agent in _AGENT_LABEL_MAP:
+        labels.append(_AGENT_LABEL_MAP[resolved_agent])
+
+    match = _TYPED_TITLE.match(title or "")
+    if match:
+        labels.append(f"type:{match.group('type')}")
+        if "live-editor" in match.group("scope").strip().lower():
+            labels.append(_AREA_LIVE_EDITOR)
+
+    for raw in paths:
+        norm = _normalize_rel(raw).lower()
+        if norm:
+            labels.extend(_areas_for_path(norm))
+    return list(dict.fromkeys(labels))
 
 
 def _todo_path(root: Path) -> Optional[Path]:
@@ -352,7 +417,8 @@ def with_risk_assessment(body: str, assessment: RiskAssessment) -> str:
 
 
 def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target: str = "main",
-               issue: int = 0) -> Plan:
+               issue: int = 0, options: Optional[PrOptions] = None) -> Plan:
+    opts = options or PrOptions()
     branch = current_branch(root, run)
     valid, _reason = validate_branch_name(branch)
     if not valid:
@@ -360,8 +426,8 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     if not title:
         code, last = run(["git", "log", "-1", "--pretty=format:%s"], root)
         title = last if code == 0 and _TYPED_TITLE.match(last) else ""
-    if not title:
-        raise PhaseError("Falta --title con el formato [type]-[projects]: <título>.")
+    if not title or not _TYPED_TITLE.match(title):
+        raise PhaseError("El --title debe cumplir el formato [type]-[projects]: <título>.")
     number = detect_issue(branch, root, issue)
     todo = _todo_path(root)
     completed = bool(todo and todo.is_file() and _COMPLETED.search(todo.read_text(encoding=ENCODING)))
@@ -369,9 +435,11 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     touched = collect_changed_paths(root, run, target)
     review_docs = find_applicable_review_docs(root, touched)
     risk = classify_pr_risk(touched, review_docs)
-    rendered_body = with_closes(body or default_body(branch, target), number)
+    rendered_body = with_epic_ref(with_closes(body or default_body(branch, target), number), opts.epic)
     rendered_body = with_risk_assessment(rendered_body, risk)
-    return Plan(branch=branch, target=target, title=title, issue=number, completed_todos=completed,
+    inferred = tuple(infer_pr_labels(title, touched, agent=opts.agent))
+    return Plan(branch=branch, target=target, title=title, issue=number, epic=opts.epic, agent=opts.agent,
+                inferred_labels=inferred, completed_todos=completed,
                 body=rendered_body, changes=[line for line in status.splitlines() if line.strip()][:15],
                 risk=risk)
 
@@ -389,6 +457,10 @@ def review_lines(plan: Plan) -> List[str]:
     ]
     if plan.issue:
         lines.append(f"Issue:        #{plan.issue}")
+    if plan.epic:
+        lines.append(f"Épica:        #{plan.epic}")
+    if plan.inferred_labels:
+        lines.append(f"Labels:       {', '.join(plan.inferred_labels)}")
     if plan.completed_todos:
         lines.append("Tareas [x]:   se archivarán antes del commit")
     lines += ["", "Cambios:", *(plan.changes or ["(sin cambios locales)"]), "", "Cuerpo:", plan.body]
@@ -428,18 +500,27 @@ def prepare_tree(plan: Plan, root: Path, run: Runner) -> None:
 
 
 def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> List[str]:
-    if plan.issue <= 0:
-        return []
-    code, raw = run(["gh", "issue", "view", str(plan.issue), "--json", "labels,milestone,projectItems"], root)
-    try:
-        meta = json.loads(raw) if code == 0 else {}
-    except ValueError:
-        meta = {}
+    meta: Dict[str, object] = {}
+    if plan.issue > 0:
+        code, raw = run(["gh", "issue", "view", str(plan.issue), "--json", "labels,milestone,projectItems"], root)
+        try:
+            meta = json.loads(raw) if code == 0 else {}
+        except ValueError:
+            meta = {}
     args: List[str] = []
+    seen_labels: set[str] = set()
     for label in meta.get("labels") or []:
-        args += ["--label", str(label.get("name"))]
-    if (meta.get("milestone") or {}).get("title"):
-        args += ["--milestone", str(meta["milestone"]["title"])]
+        name = str(label.get("name") or "").strip()
+        if name and name not in seen_labels:
+            seen_labels.add(name)
+            args += ["--label", name]
+    for name in plan.inferred_labels:
+        if name and name not in seen_labels:
+            seen_labels.add(name)
+            args += ["--label", name]
+    milestone = meta.get("milestone") if isinstance(meta.get("milestone"), dict) else {}
+    if milestone.get("title"):
+        args += ["--milestone", str(milestone["title"])]
     for item in meta.get("projectItems") or []:
         args += ["--project", str(item.get("title"))]
     return args
@@ -543,6 +624,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--body", default="")
     parser.add_argument("--target", default="main")
     parser.add_argument("--issue", type=int, default=0)
+    parser.add_argument("--epic", type=int, default=0, help="Número de épica padre para inyectar Refs #N.")
+    parser.add_argument("--agent", default="", help="Agente autor (claude|agy|stitch) para label agent:*.")
     parser.add_argument("--review-only", action="store_true")
     parser.add_argument("--yes", action="store_true", help="No pedir confirmación.")
     parser.add_argument("--merge", action="store_true", help="Fusionar la PR (solo si una persona lo pide).")
@@ -556,7 +639,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: Runner = passthrough_runner,
               ask: Callable[[str], str] = input) -> int:
     root = args.repo.resolve()
-    plan = build_plan(root, run, args.title, args.body, args.target, args.issue)
+    opts = PrOptions(epic=getattr(args, "epic", 0), agent=getattr(args, "agent", ""))
+    plan = build_plan(root, run, args.title, args.body, args.target, args.issue, options=opts)
     print("\n".join(review_lines(plan)))
     if args.review_only:
         print("[OK] Modo --review-only: revisión completada sin cambios.")

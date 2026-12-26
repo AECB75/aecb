@@ -29,7 +29,7 @@ from file_lock import LockTimeout, file_lock, write_atomic  # noqa: E402
 
 logger = logging.getLogger("backlog")
 
-AGENTS: Tuple[str, ...] = ("claude", "agy", "human")
+AGENTS: Tuple[str, ...] = ("claude", "agy", "stitch", "human")
 ST_TODO = "todo"
 ST_IN_PROGRESS = "in_progress"
 ST_REVIEW = "review"
@@ -141,14 +141,19 @@ def run_git(cwd: Path, *args: str) -> Optional[str]:
     return proc.stdout.strip()
 
 
-def run_gh(cwd: Path, *args: str) -> Optional[str]:
+def run_gh_result(cwd: Path, *args: str) -> Tuple[int, str, str]:
     try:
         proc = subprocess.run(["gh", *args], cwd=str(cwd), capture_output=True, text=True, check=False, timeout=15)
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 127, "", str(exc)
+    return proc.returncode, (proc.stdout or "").strip(), (proc.stderr or "").strip()
+
+
+def run_gh(cwd: Path, *args: str) -> Optional[str]:
+    code, out, _err = run_gh_result(cwd, *args)
+    if code != 0:
         return None
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.strip()
+    return out
 
 
 @dataclass(frozen=True)
@@ -166,6 +171,7 @@ class Epic:
     epic_id: str
     title: str
     line_no: int
+    issue: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -223,8 +229,11 @@ def parse_backlog(text: str) -> Backlog:
         epic_match = EPIC_HEADER.match(line)
         if epic_match:
             title = epic_match.group("title").strip()
-            current_epic = slugify(title)
-            epics.append(Epic(epic_id=current_epic, title=title, line_no=idx))
+            issue_match = EPIC_ISSUE_RE.search(title)
+            epic_issue = int(issue_match.group(1)) if issue_match else None
+            clean_epic = EPIC_ISSUE_RE.sub("", title).strip()
+            current_epic = slugify(clean_epic)
+            epics.append(Epic(epic_id=current_epic, title=title, line_no=idx, issue=epic_issue))
             continue
         if SECTION_HEADER.match(line):
             current_epic = None
