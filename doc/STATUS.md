@@ -1,6 +1,6 @@
 # Estado de Salud y Métricas Operacionales | AECB / `aecb` Ecosystem
 
-> **Repositorio**: [ACB75/aecb](https://github.com/ACB75/aecb)
+> **Repositorio**: [AECB75/aecb](https://github.com/AECB75/aecb)
 > **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-14
 > **Estado Operativo Global**: 🟢 **SALUDABLE (VERDE)**
 

@@ -499,6 +499,48 @@ def _iter_plugin_manifests(repo_root: Path) -> List[Path]:
     return manifests
 
 
+CANONICAL_ORG = "AECB75"
+_NON_CANONICAL_ORG_RE = re.compile(
+    r"(?:github\.com/(?!AECB75(?:/|$|\"|'|\s))([A-Za-z0-9_.-]+)/aecb\b"
+    r"|--marketplace\s+(?!AECB75/aecb\b)([A-Za-z0-9_.-]+)/aecb\b"
+    r"|\b(ACB75)\b)"
+)
+
+
+def _iter_plugin_readmes(repo_root: Path) -> List[Path]:
+    return sorted(
+        readme
+        for base in sorted(p for p in repo_root.glob("aecb-*") if p.is_dir())
+        for readme in (base / "README.md",)
+        if readme.is_file()
+    )
+
+
+def _non_canonical_orgs(text: str) -> List[str]:
+    found: List[str] = []
+    for match in _NON_CANONICAL_ORG_RE.finditer(text):
+        org = next((group for group in match.groups() if group), "")
+        if org and org != CANONICAL_ORG and org not in found:
+            found.append(org)
+    return found
+
+
+def _check_canonical_repo_urls(repo_root: Path, discrepancies: List[str]) -> None:
+    """Verifica que manifiestos y READMEs de plugins usen la organización canónica AECB75."""
+    targets = _iter_plugin_manifests(repo_root) + _iter_plugin_readmes(repo_root)
+    for path in targets:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        bad_orgs = _non_canonical_orgs(text)
+        if bad_orgs:
+            rel = path.relative_to(repo_root).as_posix()
+            discrepancies.append(
+                f"'{rel}' referencia organización no canónica ({', '.join(bad_orgs)}): usa '{CANONICAL_ORG}/aecb'."
+            )
+
+
 def _check_legacy_plugin_names(repo_root: Path, discrepancies: List[str]) -> None:
     """Vigila carpetas raíz heredadas y nombres de plugin anteriores al renombrado canónico (ADR-0009)."""
     for old_dir in LEGACY_ROOT_DIRS:
@@ -531,6 +573,7 @@ def audit_parity(repo_root: Path) -> ParityAuditResult:
     _check_agy_hook_targets(repo_root, discrepancies)
     _check_consumer_refs(repo_root, discrepancies)
     _check_legacy_plugin_names(repo_root, discrepancies)
+    _check_canonical_repo_urls(repo_root, discrepancies)
 
     root_skills_count = _count_dirs(repo_root / DIR_SKILLS)
     root_agents_count = _count_md(repo_root / DIR_AGENTS)

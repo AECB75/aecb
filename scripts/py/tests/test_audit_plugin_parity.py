@@ -228,3 +228,29 @@ def test_audit_parity_detects_legacy_root_dir_and_manifest_name(mock_repo_struct
     assert result.is_valid is False
     assert any("Directorio heredado 'claude/'" in d for d in result.discrepancies)
     assert any("aecb-cc/package.json" in d and "nombre heredado" in d for d in result.discrepancies)
+
+
+def test_audit_parity_detects_non_canonical_org_in_manifest_and_readme(mock_repo_structure: Path):
+    manifest = mock_repo_structure / "aecb-agy" / "plugin.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    data["repository"] = "https://github.com/ACB75/aecb"
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    (mock_repo_structure / "aecb-agy" / "README.md").write_text(
+        "/plugin install aecb-agy --marketplace ACB75/aecb\n",
+        encoding="utf-8",
+    )
+
+    result = audit_parity(mock_repo_structure)
+    assert result.is_valid is False
+    assert any("aecb-agy/plugin.json" in d and "ACB75" in d for d in result.discrepancies)
+    assert any("aecb-agy/README.md" in d and "ACB75" in d for d in result.discrepancies)
+
+    data["repository"] = "https://github.com/AECB75/aecb"
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    (mock_repo_structure / "aecb-agy" / "README.md").write_text(
+        "/plugin install aecb-agy --marketplace AECB75/aecb\n",
+        encoding="utf-8",
+    )
+    ok_result = audit_parity(mock_repo_structure)
+    assert ok_result.is_valid is True
+

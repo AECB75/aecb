@@ -15,7 +15,7 @@ python3 ../install.py aecb-agy --profile full
 ```
 
 ```text
-/plugin install aecb-agy --marketplace ACB75/aecb
+/plugin install aecb-agy --marketplace AECB75/aecb
 ```
 
 ## Licencia

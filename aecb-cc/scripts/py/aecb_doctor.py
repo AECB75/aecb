@@ -25,7 +25,6 @@ Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -39,7 +38,6 @@ import harness_registry  # noqa: E402
 
 HARNESS_ALL = "all"
 DEFAULT_HARNESSES: Tuple[str, ...] = ("agy", "claude")
-CLAUDE_MARKERS = ("CLAUDE_PLUGIN_ROOT", "CLAUDECODE")
 EXIT_INTERNAL = 2
 
 
@@ -72,15 +70,6 @@ def doctor_path(harness_id: str, repo_root: Optional[Path]) -> Optional[Path]:
         if harness is not None:
             candidates.append(harness.root(repo_root) / "scripts" / "py" / name)
     return next((path for path in candidates if path.is_file()), None)
-
-
-def current_harness(environ: Optional[Dict[str, str]] = None) -> str:
-    environ = dict(os.environ) if environ is None else environ
-    if any(environ.get(marker) for marker in CLAUDE_MARKERS):
-        return "claude"
-    if (_HERE / "doctor_claude.py").is_file() and not (_HERE / "doctor_agy.py").is_file():
-        return "claude"
-    return "agy"
 
 
 def split_args(argv: Sequence[str]) -> Tuple[Optional[str], List[str]]:
@@ -139,7 +128,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     known = known_harnesses(repo_root)
     if harness == HARNESS_ALL:
         return run_all(known, repo_root, rest)
-    harness = harness or current_harness()
+    harness = harness or harness_registry.current_harness(here=_HERE)
     if harness not in known:
         print(f"[aecb-doctor] Harness desconocido '{harness}'. Usa uno de: {', '.join(known)} o all.", file=sys.stderr)
         return EXIT_INTERNAL

@@ -3,11 +3,11 @@
   "version": "0.1.0",
   "description": "Addon opcional agnóstico de desarrollo seguro SDLC para aecb: modelado de riesgo 3x3, OWASP 2025, cuarentena de lectura untrusted (secdev-quarantine-reader), triaje SAST/SCA/VEX, privacidad RGPD, logs de auditoría, HTTP pasivo y acta de salida con presupuesto 0 $.",
   "author": {
-    "name": "ACB75",
-    "url": "https://github.com/ACB75"
+    "name": "AECB75",
+    "url": "https://github.com/AECB75"
   },
-  "homepage": "https://github.com/ACB75/aecb",
-  "repository": "https://github.com/ACB75/aecb",
+  "homepage": "https://github.com/AECB75/aecb",
+  "repository": "https://github.com/AECB75/aecb",
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
   "keywords": [

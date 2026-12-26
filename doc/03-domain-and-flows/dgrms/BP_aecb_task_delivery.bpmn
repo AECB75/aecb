@@ -2,7 +2,7 @@
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                   id="Definitions_aecb_delivery"
-                  targetNamespace="https://github.com/ACB75/aecb/bpmn">
+                  targetNamespace="https://github.com/AECB75/aecb/bpmn">
   <bpmn:process id="Process_AecbTaskDelivery" name="Flexible Task Delivery Lifecycle" isExecutable="false">
     <bpmn:startEvent id="StartEvent_Entry" name="Entrada Flexible (IDEAS / REQ / PLAN / TODO)" />
     <bpmn:task id="Task_ResolveDocsMap" name="Resolver rutas en .governance/docs-map.json (v2 o fallback clásico)" />
