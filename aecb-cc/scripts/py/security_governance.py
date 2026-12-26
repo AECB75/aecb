@@ -38,7 +38,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Callable, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -49,7 +49,7 @@ import security_policy as sp  # noqa: E402
 ENCODING = "utf-8"
 COL_CONTROL = "control_or_cve"
 COL_COMPENSATING = "compensating_control"
-EXCEPTION_COLUMNS: Tuple[str, ...] = (
+EXCEPTION_COLUMNS: tuple[str, ...] = (
     "id", COL_CONTROL, "justification", "risk", COL_COMPENSATING,
     "owner", "approver", "review_date", "expiry_date", "remediation_plan",
 )
@@ -61,21 +61,21 @@ _VEX_EVIDENCE_RE = re.compile(r"\b(?:vex:|not_affected|unreachable|reachability:
 @dataclass(frozen=True)
 class ExceptionEntry:
     """Una fila de EXCEPTIONS.md."""
-    values: Tuple[Tuple[str, str], ...]
+    values: tuple[tuple[str, str], ...]
     line: int
 
     def get(self, key: str) -> str:
         return dict(self.values).get(key, "")
 
 
-def _cells(line: str) -> List[str]:
+def _cells(line: str) -> list[str]:
     return [c.strip().strip("`").strip() for c in line.strip().strip("|").split("|")]
 
 
-def parse_exceptions(text: str) -> Tuple[List[ExceptionEntry], List[str]]:
+def parse_exceptions(text: str) -> tuple[list[ExceptionEntry], list[str]]:
     """Lee la primera tabla con columna ``id`` y ``control_or_cve``."""
-    entries: List[ExceptionEntry] = []
-    header: List[str] = []
+    entries: list[ExceptionEntry] = []
+    header: list[str] = []
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.lstrip().startswith("|"):
             if header and entries:
@@ -96,7 +96,7 @@ def parse_exceptions(text: str) -> Tuple[List[ExceptionEntry], List[str]]:
     return entries, ([f"faltan columnas: {', '.join(missing)}"] if missing else [])
 
 
-def _parse_date(raw: str) -> Optional[dt.date]:
+def _parse_date(raw: str) -> dt.date | None:
     if not _DATE_RE.match(raw):
         return None
     try:
@@ -105,7 +105,7 @@ def _parse_date(raw: str) -> Optional[dt.date]:
         return None
 
 
-def entry_problems(entry: ExceptionEntry, today: dt.date, policy: sp.SecurityPolicy) -> List[str]:
+def entry_problems(entry: ExceptionEntry, today: dt.date, policy: sp.SecurityPolicy) -> list[str]:
     ref = f"{entry.get('id') or '?'} (línea {entry.line})"
     problems = []
     expiry = _parse_date(entry.get("expiry_date"))
@@ -130,7 +130,7 @@ def entry_problems(entry: ExceptionEntry, today: dt.date, policy: sp.SecurityPol
 
 
 def exceptions_report(root: Path, policy: sp.SecurityPolicy,
-                      today: Optional[dt.date] = None) -> Tuple[List[ExceptionEntry], List[str], frozenset]:
+                      today: dt.date | None = None) -> tuple[list[ExceptionEntry], list[str], frozenset]:
     """(entradas, problemas, controles exceptuados con una excepción válida)."""
     path = root / policy.exceptions_file
     if not path.is_file():
@@ -149,8 +149,8 @@ def exceptions_report(root: Path, policy: sp.SecurityPolicy,
 # --------------------------------------------------------------------------- doctor (DOC-18)
 
 
-def doctor_findings(start: Optional[Path] = None,
-                    environ: Optional[Mapping[str, str]] = None) -> Tuple[str, str, List[str]]:
+def doctor_findings(start: Path | None = None,
+                    environ: Mapping[str, str] | None = None) -> tuple[str, str, list[str]]:
     """(estado, mensaje, evidencias) para DOC-18."""
     root_dir = sp._git_root(start or Path.cwd())
     loaded = sp.load_policy(root_dir, environ)
@@ -175,7 +175,7 @@ STATE_OK = "Cumple"
 STATE_FAIL = "Incumple"
 STATE_PENDING = "Pendiente"
 STATE_NA = "No aplicable"
-STATES: Tuple[str, ...] = (STATE_OK, STATE_FAIL, STATE_PENDING, STATE_NA)
+STATES: tuple[str, ...] = (STATE_OK, STATE_FAIL, STATE_PENDING, STATE_NA)
 DECISION_APPROVE = "APROBAR"
 DECISION_CONDITIONS = "APROBAR CON CONDICIONES"
 DECISION_BLOCK = "BLOQUEAR"
@@ -198,16 +198,16 @@ class Control:
 @dataclass(frozen=True)
 class GateResult:
     decision: str
-    stale: Tuple[str, ...]
-    controls: Tuple[Control, ...]
-    problems: Tuple[str, ...]
+    stale: tuple[str, ...]
+    controls: tuple[Control, ...]
+    problems: tuple[str, ...]
 
 
-def _tables(text: str) -> List[List[Dict[str, str]]]:
+def _tables(text: str) -> list[list[dict[str, str]]]:
     """Todas las tablas Markdown como listas de filas {cabecera: celda}."""
-    tables: List[List[Dict[str, str]]] = []
-    header: List[str] = []
-    rows: List[Dict[str, str]] = []
+    tables: list[list[dict[str, str]]] = []
+    header: list[str] = []
+    rows: list[dict[str, str]] = []
     for line in text.splitlines() + [""]:
         if not line.lstrip().startswith("|"):
             if header:
@@ -228,7 +228,7 @@ def _plain(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch)).replace(" ", "_")
 
 
-def _table_with(tables: List[List[Dict[str, str]]], column: str) -> List[Dict[str, str]]:
+def _table_with(tables: list[list[dict[str, str]]], column: str) -> list[dict[str, str]]:
     return next((rows for rows in tables if rows and column in rows[0]), [])
 
 
@@ -246,7 +246,7 @@ def git_head(root: Path) -> str:
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
-def _stale(candidate: Dict[str, str], head: str, policy_hash: str) -> List[str]:
+def _stale(candidate: dict[str, str], head: str, policy_hash: str) -> list[str]:
     stale = []
     commit = candidate.get("git_commit", "").lower()
     if len(commit) < 7 or not head.lower().startswith(commit):
@@ -258,7 +258,7 @@ def _stale(candidate: Dict[str, str], head: str, policy_hash: str) -> List[str]:
     return stale
 
 
-def _evaluate(row: Dict[str, str], stale: bool) -> Control:
+def _evaluate(row: dict[str, str], stale: bool) -> Control:
     mandatory = row.get(COL_MANDATORY, "").strip().lower() in _YES
     state = next((s for s in STATES if s.lower() == row.get("estado", "").strip().lower()), "")
     name, cid = row.get("control", ""), row.get("id", "")
@@ -298,7 +298,7 @@ def evaluate_matrix(text: str, head: str, policy_hash: str) -> GateResult:
     return GateResult(decision, tuple(stale), controls, tuple(problems))
 
 
-def release_gate(root: Path, environ: Optional[Mapping[str, str]] = None,
+def release_gate(root: Path, environ: Mapping[str, str] | None = None,
                  head_of: Callable[[Path], str] = git_head) -> GateResult:
     policy = sp.load_policy(root, environ).policy
     path = root / policy.verification_matrix
@@ -316,7 +316,7 @@ def _print_gate(result: GateResult) -> None:
     print(f"[release-gate] Decisión: {result.decision}")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     parser = argparse.ArgumentParser(description="Política y excepciones de seguridad (DOC-18).")

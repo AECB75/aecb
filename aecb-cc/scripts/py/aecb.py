@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 import subprocess
 import sys
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 
 ENCODING = "utf-8"
 HELP_TOKENS = frozenset({"help", "-h", "--help"})
@@ -27,11 +27,11 @@ EXIT_USAGE = 2
 EXIT_OK = 0
 
 
-def list_commands(py_dir: Path = PY_DIR) -> List[str]:
+def list_commands(py_dir: Path = PY_DIR) -> list[str]:
     """Lista los scripts ejecutables (con ``__main__``) en ``py_dir`` en formato kebab-case."""
     if not py_dir.is_dir():
         return []
-    commands: List[str] = []
+    commands: list[str] = []
     for path in sorted(py_dir.glob("*.py")):
         if path.name == Path(__file__).name:
             continue
@@ -44,7 +44,7 @@ def list_commands(py_dir: Path = PY_DIR) -> List[str]:
     return commands
 
 
-def resolve_command(command: str, py_dir: Path = PY_DIR, cc_py_dir: Path = CC_PY_DIR) -> Optional[Path]:
+def resolve_command(command: str, py_dir: Path = PY_DIR, cc_py_dir: Path = CC_PY_DIR) -> Path | None:
     """Resuelve ``<comando>`` en ``py_dir`` o ``cc_py_dir`` bloqueando path traversal."""
     if not command or "/" in command or "\\" in command or ".." in command:
         return None
@@ -64,7 +64,7 @@ def print_help(py_dir: Path = PY_DIR) -> int:
     return EXIT_OK
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     cmd = args[0] if args else "help"
     if cmd in HELP_TOKENS:

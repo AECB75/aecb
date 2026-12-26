@@ -9,7 +9,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 import pytest
 
@@ -35,18 +36,18 @@ class MockGhRunner:
         mergeable: str = "MERGEABLE",
         merge_state: str = "CLEAN",
         review_decision: str = "APPROVED",
-        checks: Optional[List[Dict[str, Any]]] = None,
-        comments: Optional[List[Dict[str, Any]]] = None,
-        reviews: Optional[List[Dict[str, Any]]] = None,
-        inline_comments: Optional[List[Dict[str, Any]]] = None,
+        checks: list[dict[str, Any]] | None = None,
+        comments: list[dict[str, Any]] | None = None,
+        reviews: list[dict[str, Any]] | None = None,
+        inline_comments: list[dict[str, Any]] | None = None,
         local_ci_rc: int = 0,
-        local_ci_seq: Optional[List[int]] = None,
+        local_ci_seq: list[int] | None = None,
         rebase_rc: int = 0,
         merge_tree_rc: int = 0,
         ahead_behind: str = "0\t0",
         fix_clears_state: bool = False,
     ) -> None:
-        self.calls: List[List[str]] = []
+        self.calls: list[list[str]] = []
         self.pr_number = pr_number
         self.state = state
         self.mergeable = mergeable
@@ -64,7 +65,7 @@ class MockGhRunner:
         self.fix_clears_state = fix_clears_state
         self.dirty = ""
 
-    def __call__(self, argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+    def __call__(self, argv: Sequence[str], cwd: Path) -> tuple[int, str]:
         cmd = list(argv)
         self.calls.append(cmd)
         if cmd[:3] == ["gh", "pr", "view"]:
@@ -116,7 +117,7 @@ class MockGhRunner:
         return any(c[: len(prefix)] == list(prefix) for c in self.calls)
 
 
-def _setup_env(tmp_path: Path, *, mode: str = "manual", project_cfg: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+def _setup_env(tmp_path: Path, *, mode: str = "manual", project_cfg: dict[str, Any] | None = None) -> dict[str, str]:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True, exist_ok=True)
     if project_cfg is not None:
@@ -193,7 +194,7 @@ def test_ca02_manual_mode_proposes_asks_and_never_mutates_or_merges(tmp_path: Pa
     environ = _setup_env(tmp_path, mode="manual", project_cfg={"workflow": {"mode": "auto"}})
     repo = tmp_path / "repo"
     runner = MockGhRunner(local_ci_rc=1, ahead_behind="1\t0")
-    asked: List[str] = []
+    asked: list[str] = []
 
     res = ps.run_steward(
         repo,
@@ -450,7 +451,7 @@ def test_ca02_commit_push_fix_and_cli_plain_paths(tmp_path: Path, monkeypatch, c
 
     # Dirty tree after fix_cmd -> commits & pushes; conflict resolved on rebase via fix_cmd
     class DirtyRebaseRunner(MockGhRunner):
-        def __call__(self, argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+        def __call__(self, argv: Sequence[str], cwd: Path) -> tuple[int, str]:
             if argv[:2] == ["git", "diff"] and "--diff-filter=U" in argv:
                 return 0, ""
             if argv[:2] == ["git", "rebase"] and "--continue" in argv:

@@ -14,9 +14,10 @@ import sys
 import unicodedata
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Iterator, Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -29,7 +30,7 @@ from file_lock import LockTimeout, file_lock, write_atomic  # noqa: E402
 
 logger = logging.getLogger("backlog")
 
-AGENTS: Tuple[str, ...] = ("claude", "agy", "human")
+AGENTS: tuple[str, ...] = ("claude", "agy", "human")
 ST_TODO = "todo"
 ST_IN_PROGRESS = "in_progress"
 ST_REVIEW = "review"
@@ -49,7 +50,7 @@ LOCK_FILE_NAME = "state.lock"
 WORKTREE_SUFFIX = ".wt"
 STORE_JSON = "json"
 STORE_SQLITE = "sqlite"
-VALID_STORES: Tuple[str, ...] = (STORE_JSON, STORE_SQLITE)
+VALID_STORES: tuple[str, ...] = (STORE_JSON, STORE_SQLITE)
 ENV_AGENT = "AECB_AGENT"
 ENV_TTL = "AECB_BACKLOG_TTL_HOURS"
 ENV_STORE = "AECB_BACKLOG_STORE"
@@ -83,18 +84,18 @@ class BacklogError(Exception):
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(microsecond=0)
+    return datetime.now(UTC).replace(microsecond=0)
 
 
 def iso(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def parse_iso(text: Optional[str]) -> Optional[datetime]:
+def parse_iso(text: str | None) -> datetime | None:
     if not text:
         return None
     try:
-        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     except ValueError:
         return None
 
@@ -124,14 +125,14 @@ def validate_id(task_id: str) -> str:
     return cleaned
 
 
-def validate_agent(agent: Optional[str]) -> str:
+def validate_agent(agent: str | None) -> str:
     value = (agent or os.environ.get(ENV_AGENT, "")).strip().lower()
     if value not in AGENTS:
         raise BacklogError(f"Indica el agente con --agent ({'|'.join(AGENTS)}) o la variable {ENV_AGENT}.")
     return value
 
 
-def run_git(cwd: Path, *args: str) -> Optional[str]:
+def run_git(cwd: Path, *args: str) -> str | None:
     try:
         proc = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True, check=False, timeout=10)
     except (OSError, subprocess.SubprocessError):
@@ -141,7 +142,7 @@ def run_git(cwd: Path, *args: str) -> Optional[str]:
     return proc.stdout.strip()
 
 
-def run_gh(cwd: Path, *args: str) -> Optional[str]:
+def run_gh(cwd: Path, *args: str) -> str | None:
     try:
         proc = subprocess.run(["gh", *args], cwd=str(cwd), capture_output=True, text=True, check=False, timeout=15)
     except (OSError, subprocess.SubprocessError):
@@ -155,10 +156,10 @@ def run_gh(cwd: Path, *args: str) -> Optional[str]:
 class Task:
     task_id: str
     title: str
-    epic: Optional[str]
+    epic: str | None
     done_mark: bool
     line_no: int
-    issue: Optional[int] = None
+    issue: int | None = None
 
 
 @dataclass(frozen=True)
@@ -170,8 +171,8 @@ class Epic:
 
 @dataclass(frozen=True)
 class Backlog:
-    tasks: Tuple[Task, ...]
-    epics: Tuple[Epic, ...]
+    tasks: tuple[Task, ...]
+    epics: tuple[Epic, ...]
 
     def find(self, task_id: str) -> Task:
         for task in self.tasks:
@@ -186,9 +187,9 @@ def clean_title(raw: str) -> str:
     return title.replace("**", "").strip()
 
 
-def _meta_from(lines: Sequence[str], start: int) -> Dict[str, str]:
+def _meta_from(lines: Sequence[str], start: int) -> dict[str, str]:
     """Lee el comentario aecb-task de la línea de tarea o de su cuerpo indentado."""
-    meta: Dict[str, str] = {}
+    meta: dict[str, str] = {}
     idx = start
     while idx < len(lines):
         line = lines[idx]
@@ -202,7 +203,7 @@ def _meta_from(lines: Sequence[str], start: int) -> Dict[str, str]:
     return meta
 
 
-def _extract_issue(meta: Dict[str, str], task_id: str, title: str) -> Optional[int]:
+def _extract_issue(meta: dict[str, str], task_id: str, title: str) -> int | None:
     raw = meta.get("issue", "")
     if raw.isdigit():
         return int(raw)
@@ -215,10 +216,10 @@ def _extract_issue(meta: Dict[str, str], task_id: str, title: str) -> Optional[i
 
 def parse_backlog(text: str) -> Backlog:
     lines = text.splitlines()
-    tasks: List[Task] = []
-    epics: List[Epic] = []
-    current_epic: Optional[str] = None
-    seen: Dict[str, int] = {}
+    tasks: list[Task] = []
+    epics: list[Epic] = []
+    current_epic: str | None = None
+    seen: dict[str, int] = {}
     for idx, line in enumerate(lines):
         epic_match = EPIC_HEADER.match(line)
         if epic_match:
@@ -256,7 +257,7 @@ class Repo:
     root: Path
     state_dir: Path
     is_git: bool
-    store: Optional[str] = None
+    store: str | None = None
 
     @property
     def todo_path(self) -> Path:
@@ -284,7 +285,7 @@ def _sqlite_wal_enabled() -> bool:
     return os.environ.get(ENV_SQLITE_WAL, "1").strip().lower() not in ("0", "false", "no")
 
 
-def locate_repo(start: Path, store: Optional[str] = None) -> Repo:
+def locate_repo(start: Path, store: str | None = None) -> Repo:
     start = start.resolve()
     top = run_git(start, GIT_REV_PARSE, "--show-toplevel")
     if top is None:
@@ -297,7 +298,7 @@ def locate_repo(start: Path, store: Optional[str] = None) -> Repo:
     return Repo(root=root, state_dir=common_path / STATE_DIR_NAME, is_git=True, store=store)
 
 
-def load_state(repo: Repo) -> Dict[str, Any]:
+def load_state(repo: Repo) -> dict[str, Any]:
     if store_backend(repo) == STORE_SQLITE:
         return backlog_sqlite.load_state(repo.state_dir / DB_FILE_NAME, wal=_sqlite_wal_enabled())
     path = repo.state_dir / STATE_FILE_NAME
@@ -310,7 +311,7 @@ def load_state(repo: Repo) -> Dict[str, Any]:
     return data
 
 
-def save_state(repo: Repo, state: Dict[str, Any]) -> None:
+def save_state(repo: Repo, state: dict[str, Any]) -> None:
     if store_backend(repo) == STORE_SQLITE:
         backlog_sqlite.save_state(repo.state_dir / DB_FILE_NAME, state, wal=_sqlite_wal_enabled())
         return
@@ -331,7 +332,7 @@ def state_lock(repo: Repo) -> Iterator[None]:
         raise BacklogError(f"El backlog está bloqueado por otro proceso ({lock}).") from exc
 
 
-def entry_for(state: Dict[str, Any], task_id: str) -> Dict[str, Any]:
+def entry_for(state: dict[str, Any], task_id: str) -> dict[str, Any]:
     entry = state["tasks"].get(task_id)
     if not isinstance(entry, dict):
         entry = {"status": ST_TODO}
@@ -339,7 +340,7 @@ def entry_for(state: Dict[str, Any], task_id: str) -> Dict[str, Any]:
     return entry
 
 
-def is_stale(entry: Dict[str, Any], now: Optional[datetime] = None) -> bool:
+def is_stale(entry: dict[str, Any], now: datetime | None = None) -> bool:
     if entry.get("status") not in ACTIVE_STATES:
         return False
     updated = parse_iso(entry.get(K_UPDATED))
@@ -348,14 +349,14 @@ def is_stale(entry: Dict[str, Any], now: Optional[datetime] = None) -> bool:
     return (now or utc_now()) - updated > timedelta(hours=ttl_hours())
 
 
-def effective_status(task: Task, state: Dict[str, Any]) -> str:
+def effective_status(task: Task, state: dict[str, Any]) -> str:
     if task.done_mark:
         return ST_DONE
     entry = state["tasks"].get(task.task_id) or {}
     return entry.get("status", ST_TODO)
 
 
-def is_available(task: Task, state: Dict[str, Any], agent: str) -> bool:
+def is_available(task: Task, state: dict[str, Any], agent: str) -> bool:
     status = effective_status(task, state)
     entry = state["tasks"].get(task.task_id) or {}
     if status in (ST_TODO, ST_HANDOFF):
@@ -365,7 +366,7 @@ def is_available(task: Task, state: Dict[str, Any], agent: str) -> bool:
     return False
 
 
-def record(entry: Dict[str, Any], agent: str, action: str, note: Optional[str] = None) -> None:
+def record(entry: dict[str, Any], agent: str, action: str, note: str | None = None) -> None:
     now = iso(utc_now())
     entry[K_UPDATED] = now
     history = entry.setdefault("history", [])
@@ -376,12 +377,12 @@ def record(entry: Dict[str, Any], agent: str, action: str, note: Optional[str] =
     del history[:-HISTORY_MAX]
 
 
-def git_snapshot(cwd: Path) -> Dict[str, Any]:
+def git_snapshot(cwd: Path) -> dict[str, Any]:
     branch = run_git(cwd, GIT_REV_PARSE, "--abbrev-ref", "HEAD")
     head = run_git(cwd, "log", "-1", "--format=%h %s")
     porcelain = run_git(cwd, "status", "--porcelain") or ""
     dirty = [line[3:] for line in porcelain.splitlines() if len(line) > 3][:30]
-    snap: Dict[str, Any] = {"dirty": dirty}
+    snap: dict[str, Any] = {"dirty": dirty}
     if branch:
         snap["current_branch"] = branch
     if head:
@@ -389,7 +390,7 @@ def git_snapshot(cwd: Path) -> Dict[str, Any]:
     return snap
 
 
-def apply_snapshot(entry: Dict[str, Any], cwd: Path) -> None:
+def apply_snapshot(entry: dict[str, Any], cwd: Path) -> None:
     """Guarda el estado git; si el agente trabaja en otra rama de tarea, esa pasa a ser la rama de la tarea."""
     snap = git_snapshot(cwd)
     entry.update(snap)

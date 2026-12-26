@@ -26,7 +26,8 @@ import shutil
 import subprocess  # nosec B404 - comando del registry de la capa de entorno, sin shell
 import threading
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol
+from typing import Any, Protocol
+from collections.abc import Callable, Mapping
 
 import aecb_llm_http
 from mcp_registry import MCPRegistry, TRANSPORT_STDIO, Transport
@@ -56,12 +57,12 @@ class RpcError(PoolError):
 class Client(Protocol):
     def start(self) -> None: ...
 
-    def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]: ...
+    def request(self, method: str, params: Mapping[str, Any]) -> dict[str, Any]: ...
 
     def close(self) -> None: ...
 
 
-def _result(message: Mapping[str, Any]) -> Dict[str, Any]:
+def _result(message: Mapping[str, Any]) -> dict[str, Any]:
     error = message.get("error")
     if error is not None:
         detail = error if isinstance(error, Mapping) else {}
@@ -73,11 +74,11 @@ def _result(message: Mapping[str, Any]) -> Dict[str, Any]:
     return result
 
 
-def _initialize_params() -> Dict[str, Any]:
+def _initialize_params() -> dict[str, Any]:
     return {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": dict(CLIENT_INFO)}
 
 
-def child_env(declared: Mapping[str, str], base: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+def child_env(declared: Mapping[str, str], base: Mapping[str, str] | None = None) -> dict[str, str]:
     """Entorno mínimo del sistema más las variables declaradas en el registry."""
     source = os.environ if base is None else base
     env = {key: source[key] for key in CHILD_ENV_KEYS if source.get(key)}
@@ -88,13 +89,13 @@ def child_env(declared: Mapping[str, str], base: Optional[Mapping[str, str]] = N
 class StdioClient:
     """Servidor MCP como proceso hijo, JSON-RPC por líneas en stdin/stdout."""
 
-    def __init__(self, transport: Transport, timeout_s: float, base_env: Optional[Mapping[str, str]] = None) -> None:
+    def __init__(self, transport: Transport, timeout_s: float, base_env: Mapping[str, str] | None = None) -> None:
         self._transport = transport
         self._timeout = timeout_s
         self._env = child_env(dict(transport.env), base_env)
         self._lock = threading.Lock()
-        self._lines: "queue.Queue[Optional[bytes]]" = queue.Queue()
-        self._proc: Optional[subprocess.Popen] = None
+        self._lines: "queue.Queue[bytes | None]" = queue.Queue()
+        self._proc: subprocess.Popen | None = None
         self._next_id = 0
 
     def start(self) -> None:
@@ -127,7 +128,7 @@ class StdioClient:
         except OSError:
             raise PoolError("El servidor MCP cerró su entrada.") from None
 
-    def _wait_for(self, request_id: int) -> Dict[str, Any]:
+    def _wait_for(self, request_id: int) -> dict[str, Any]:
         deadline = time.monotonic() + self._timeout
         while True:
             remaining = deadline - time.monotonic()
@@ -144,7 +145,7 @@ class StdioClient:
             if isinstance(message, dict) and message.get("id") == request_id and "method" not in message:
                 return _result(message)
 
-    def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+    def request(self, method: str, params: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
             self._next_id += 1
             self._send({JSONRPC: JSONRPC_VERSION, "id": self._next_id, "method": method, "params": dict(params)})
@@ -173,10 +174,10 @@ def _loads(text: str) -> Any:
         return None
 
 
-def _sse_messages(body: bytes) -> List[Any]:
+def _sse_messages(body: bytes) -> list[Any]:
     """Mensajes JSON de los eventos ``data:`` de un cuerpo ``text/event-stream``."""
-    messages: List[Any] = []
-    data: List[str] = []
+    messages: list[Any] = []
+    data: list[str] = []
     for raw in body.decode(aecb_llm_http.ENCODING, errors="replace").splitlines() + [""]:
         if raw.startswith("data:"):
             data.append(raw[5:].lstrip())
@@ -197,7 +198,7 @@ class HttpClient:
         self._protocol = ""
         self._next_id = 0
 
-    def _headers(self) -> Dict[str, str]:
+    def _headers(self) -> dict[str, str]:
         headers = dict(self._transport.headers)
         headers["Accept"] = "application/json, text/event-stream"
         if self._session:
@@ -218,7 +219,7 @@ class HttpClient:
         self._protocol = str(result.get("protocolVersion") or PROTOCOL_VERSION)
         self._post({JSONRPC: JSONRPC_VERSION, "method": INITIALIZED})
 
-    def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+    def request(self, method: str, params: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
             self._next_id += 1
             request_id = self._next_id
@@ -251,7 +252,7 @@ def default_factory(transport: Transport, timeout_s: float) -> Client:
 @dataclass
 class _Slot:
     lock: threading.Lock = field(default_factory=threading.Lock)
-    client: Optional[Client] = None
+    client: Client | None = None
     in_flight: int = 0
     last_used: float = 0.0
 
@@ -259,7 +260,7 @@ class _Slot:
 class MCPPool:
     """Conexiones perezosas y deduplicadas por servidor del registry. No aplica RBAC (#179)."""
 
-    def __init__(self, registry: MCPRegistry, environ: Optional[Mapping[str, str]] = None,
+    def __init__(self, registry: MCPRegistry, environ: Mapping[str, str] | None = None,
                  factory: Callable[[Transport, float], Client] = default_factory,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self._registry = registry
@@ -267,7 +268,7 @@ class MCPPool:
         self._factory = factory
         self._clock = clock
         self._lock = threading.Lock()
-        self._slots: Dict[str, _Slot] = {}
+        self._slots: dict[str, _Slot] = {}
 
     def _acquire(self, server_id: str) -> _Slot:
         spec = self._registry.get(server_id)
@@ -288,7 +289,7 @@ class MCPPool:
             slot.in_flight += 1
         return slot
 
-    def _release(self, slot: _Slot, broken: Optional[Client]) -> None:
+    def _release(self, slot: _Slot, broken: Client | None) -> None:
         with slot.lock:
             slot.in_flight -= 1
             slot.last_used = self._clock()
@@ -296,10 +297,10 @@ class MCPPool:
                 slot.client = None
                 broken.close()
 
-    def request(self, server_id: str, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+    def request(self, server_id: str, method: str, params: Mapping[str, Any]) -> dict[str, Any]:
         slot = self._acquire(server_id)
         client = slot.client
-        broken: Optional[Client] = None
+        broken: Client | None = None
         try:
             return client.request(method, params)
         except RpcError:
@@ -310,10 +311,10 @@ class MCPPool:
         finally:
             self._release(slot, broken)
 
-    def list_tools(self, server_id: str) -> List[Dict[str, Any]]:
+    def list_tools(self, server_id: str) -> list[dict[str, Any]]:
         """``tools/list`` completo, siguiendo ``nextCursor`` hasta ``MAX_PAGES`` páginas."""
-        tools: List[Dict[str, Any]] = []
-        params: Dict[str, Any] = {}
+        tools: list[dict[str, Any]] = []
+        params: dict[str, Any] = {}
         for _ in range(MAX_PAGES):
             result = self.request(server_id, "tools/list", params)
             tools.extend(t for t in result.get("tools") or [] if isinstance(t, dict))
@@ -323,7 +324,7 @@ class MCPPool:
             params = {"cursor": cursor}
         return tools
 
-    def call_tool(self, server_id: str, name: str, arguments: Mapping[str, Any]) -> Dict[str, Any]:
+    def call_tool(self, server_id: str, name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
         return self.request(server_id, "tools/call", {"name": name, "arguments": dict(arguments)})
 
     def close_idle(self) -> int:

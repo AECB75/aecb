@@ -21,7 +21,8 @@ import shlex
 import subprocess
 import sys
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -59,8 +60,8 @@ STOP_ACTION_FAILED = "remediation_failed"
 
 @dataclass(frozen=True)
 class StewardHooks:
-    run: Optional[ops.Runner] = None
-    gate_run: Optional[ops.Runner] = None
+    run: ops.Runner | None = None
+    gate_run: ops.Runner | None = None
     ask: Callable[[str], str] = input
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
@@ -73,11 +74,11 @@ class _RunState:
     started: float
     spent_usd: float = 0.0
     tokens_used: int = 0
-    last_info: Optional[ops.PrInspection] = None
-    history: List[ops.IterationRecord] = field(default_factory=list)
+    last_info: ops.PrInspection | None = None
+    history: list[ops.IterationRecord] = field(default_factory=list)
 
 
-def _parse_fix_metrics(stdout: str) -> Tuple[float, int]:
+def _parse_fix_metrics(stdout: str) -> tuple[float, int]:
     for line in reversed((stdout or "").splitlines()):
         text = line.strip()
         if not text.startswith("{"):
@@ -99,7 +100,7 @@ def _run_fix_subprocess(
     info: ops.PrInspection,
     cfg: ops.StewardConfig,
     event: str,
-) -> Tuple[int, float, int, str]:
+) -> tuple[int, float, int, str]:
     env = os.environ.copy()
     env["AECB_STEWARD_PR"] = str(info.pr_number)
     env["AECB_STEWARD_EVENT"] = event
@@ -128,7 +129,7 @@ def _spend_exceeded(cfg: ops.StewardConfig, spent_usd: float) -> bool:
 
 def _remediate_rebase(
     root: Path, info: ops.PrInspection, cfg: ops.StewardConfig, run: ops.Runner,
-) -> Tuple[bool, str, float, int]:
+) -> tuple[bool, str, float, int]:
     if run(["git", "fetch", "origin", info.base_branch], root)[0] != 0:
         return False, STOP_ACTION_FAILED, 0.0, 0
     rc, _ = run(["git", _GIT_REBASE, f"origin/{info.base_branch}"], root)
@@ -187,7 +188,7 @@ def _finish(
     return result
 
 
-def _try_merge(root: Path, mode: str, info: ops.PrInspection, hooks: StewardHooks) -> Tuple[bool, str]:
+def _try_merge(root: Path, mode: str, info: ops.PrInspection, hooks: StewardHooks) -> tuple[bool, str]:
     if not info.is_green:
         return False, "No se fusiona: existen checks en rojo, pendientes, conflictos o comentarios."
     if mode != workflow_mode.MODE_AUTO:
@@ -203,8 +204,8 @@ def _try_merge(root: Path, mode: str, info: ops.PrInspection, hooks: StewardHook
 
 def _apply_iteration_step(
     root: Path, info: ops.PrInspection, cfg: ops.StewardConfig, hooks: StewardHooks,
-) -> Tuple[List[str], float, int, Optional[Tuple[str, str]]]:
-    actions: List[str] = []
+) -> tuple[list[str], float, int, tuple[str, str] | None]:
+    actions: list[str] = []
     step_cost, step_tokens = 0.0, 0
     active_run = hooks.run or ops.default_runner
     if (info.has_rebase_conflict or info.behind_base) and cfg.auto_rebase:
@@ -234,7 +235,7 @@ def _apply_iteration_step(
 
 def _precheck_limits(
     root: Path, state: _RunState, cfg: ops.StewardConfig, clock: Callable[[], float],
-) -> Optional[Tuple[str, str, int]]:
+) -> tuple[str, str, int] | None:
     stopped, stop_msg = ops.is_stop_requested(root, state.pr_number)
     if stopped:
         return STOP_USER_STOP, stop_msg, 0
@@ -249,7 +250,7 @@ def _precheck_limits(
 
 def _terminal_outcome(
     root: Path, state: _RunState, info: ops.PrInspection, cfg: ops.StewardConfig, hooks: StewardHooks,
-) -> Optional[ops.StewardResult]:
+) -> ops.StewardResult | None:
     if info.state == "MERGED":
         return _finish(root, state, STOP_MERGED, "La PR ya está fusionada.", 0, merged=True)
     if info.state == "CLOSED":
@@ -270,7 +271,7 @@ def _run_one_iteration(
     cfg: ops.StewardConfig,
     hooks: StewardHooks,
     iteration: int,
-) -> Optional[ops.StewardResult]:
+) -> ops.StewardResult | None:
     limit_hit = _precheck_limits(repo_root, state, cfg, hooks.clock)
     if limit_hit:
         return _finish(repo_root, state, limit_hit[0], limit_hit[1], limit_hit[2])
@@ -310,9 +311,9 @@ def _run_one_iteration(
 def run_steward(
     root: Path,
     pr_number: int = 0,
-    config: Optional[ops.StewardConfig] = None,
-    hooks: Optional[StewardHooks] = None,
-    environ: Optional[Mapping[str, str]] = None,
+    config: ops.StewardConfig | None = None,
+    hooks: StewardHooks | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> ops.StewardResult:
     """Ejecuta el flujo post-PR respetando `workflow.mode`, límites y parada segura."""
     repo_root = Path(root).resolve()
@@ -333,8 +334,8 @@ def stop_steward(
     pr_number: int = 0,
     reason: str = "Parada segura solicitada",
     abort_rebase: bool = False,
-    run: Optional[ops.Runner] = None,
-) -> Dict[str, Any]:
+    run: ops.Runner | None = None,
+) -> dict[str, Any]:
     """Activa la parada segura atómica en `.agents/` sin operaciones git destructivas."""
     repo_root = Path(root).resolve()
     active_run = run or ops.default_runner
@@ -345,7 +346,7 @@ def stop_steward(
     return {"stopped": True, "pr": pr_number, "reason": reason, "sentinel": str(sentinel), "rebase_aborted": aborted}
 
 
-def _normalize_argv(argv: Optional[Sequence[str]]) -> List[str]:
+def _normalize_argv(argv: Sequence[str] | None) -> list[str]:
     tokens = list(sys.argv[1:] if argv is None else argv)
     if not tokens:
         return [_CMD_INSPECT]
@@ -363,7 +364,7 @@ def _add_shared_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true")
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Automatización post-PR local $0 (aecb pr-steward).")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -420,7 +421,7 @@ def _cmd_run(args: argparse.Namespace, root: Path) -> int:
     if args.clear_stop:
         ops.clear_stop_signal(root, pr_number=args.pr)
     fix_tokens = tuple(shlex.split(args.fix_cmd, posix=(sys.platform != "win32"))) if args.fix_cmd.strip() else ()
-    overrides: Dict[str, Any] = {"fast_ci": args.fast, "auto_merge": args.merge, ops.K_AUTO_REBASE: not args.no_rebase}
+    overrides: dict[str, Any] = {"fast_ci": args.fast, "auto_merge": args.merge, ops.K_AUTO_REBASE: not args.no_rebase}
     if fix_tokens:
         overrides["fix_cmd"] = fix_tokens
     for key, val in ((ops.K_MAX_ITERS, args.max_iters), (ops.K_MAX_MINUTES, args.max_minutes), (ops.K_SPEND_CAP, args.spend_cap), (ops.K_TOKEN_CAP, args.token_cap)):
@@ -434,7 +435,7 @@ def _cmd_run(args: argparse.Namespace, root: Path) -> int:
     return res.exit_code
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)

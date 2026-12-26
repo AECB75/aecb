@@ -25,7 +25,6 @@ from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Tuple
 
 REGISTRY_FILE = "harnesses.json"
 EVIDENCE_HOOK = "hook:"
@@ -46,7 +45,7 @@ class Harness:
     marketplace: str = ""
     install_dir: str = ""
     plugin_root_var: str = ""
-    implements: Dict[str, Tuple[str, ...]] = field(default_factory=dict)
+    implements: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def root(self, repo_root: Path) -> Path:
         return repo_root / self.dir
@@ -58,11 +57,11 @@ class Addon:
     id: str
     dir: str
     plugin_id: str
-    manifests: Dict[str, str]
-    hooks: Dict[str, str] = field(default_factory=dict)
+    manifests: dict[str, str]
+    hooks: dict[str, str] = field(default_factory=dict)
     mcp_server: str = ""
     server_script: str = ""
-    mcp_configs: Dict[str, str] = field(default_factory=dict)
+    mcp_configs: dict[str, str] = field(default_factory=dict)
 
     def root(self, repo_root: Path) -> Path:
         return repo_root / self.dir
@@ -70,12 +69,12 @@ class Addon:
 
 @dataclass(frozen=True)
 class Registry:
-    capabilities: Tuple[str, ...]
-    harnesses: Dict[str, Harness]
-    asymmetries: Dict[str, Dict[str, str]]
-    addons: Dict[str, Addon] = field(default_factory=dict)
+    capabilities: tuple[str, ...]
+    harnesses: dict[str, Harness]
+    asymmetries: dict[str, dict[str, str]]
+    addons: dict[str, Addon] = field(default_factory=dict)
 
-    def mirrored(self) -> List[Harness]:
+    def mirrored(self) -> list[Harness]:
         return [h for h in self.harnesses.values() if h.mirror]
 
     def get(self, harness_id: str) -> Harness:
@@ -84,7 +83,7 @@ class Registry:
         return self.harnesses[harness_id]
 
 
-def _harness(harness_id: str, data: Dict[str, object]) -> Harness:
+def _harness(harness_id: str, data: dict[str, object]) -> Harness:
     implements = data.get("implements") or {}
     return Harness(
         id=harness_id,
@@ -102,11 +101,11 @@ def _harness(harness_id: str, data: Dict[str, object]) -> Harness:
     )
 
 
-def _str_map(value: object) -> Dict[str, str]:
+def _str_map(value: object) -> dict[str, str]:
     return {str(k): str(v) for k, v in dict(value or {}).items()}  # type: ignore[call-overload]
 
 
-def _addon(addon_id: str, data: Dict[str, object]) -> Addon:
+def _addon(addon_id: str, data: dict[str, object]) -> Addon:
     return Addon(
         id=addon_id,
         dir=str(data["dir"]),
@@ -137,7 +136,7 @@ def load(repo_root: Path) -> Registry:
     )
 
 
-def hook_events(hooks_file: Path) -> List[str]:
+def hook_events(hooks_file: Path) -> list[str]:
     """Eventos declarados en un fichero de hooks (formato Claude {hooks: {Evento: ...}} o agy {grupo: {Evento: ...}})."""
     try:
         data = json.loads(hooks_file.read_text(encoding="utf-8"))
@@ -154,7 +153,7 @@ def hook_events(hooks_file: Path) -> List[str]:
     return sorted(events)
 
 
-def _evidence_ok(repo_root: Path, harness: Harness, evidence: str, events: List[str]) -> bool:
+def _evidence_ok(repo_root: Path, harness: Harness, evidence: str, events: list[str]) -> bool:
     if evidence.startswith(EVIDENCE_HOOK):
         return evidence[len(EVIDENCE_HOOK):] in events
     if evidence.startswith(EVIDENCE_FILE):
@@ -162,7 +161,7 @@ def _evidence_ok(repo_root: Path, harness: Harness, evidence: str, events: List[
     return False
 
 
-def _manifest_problems(repo_root: Path, harness: Harness) -> List[str]:
+def _manifest_problems(repo_root: Path, harness: Harness) -> list[str]:
     try:
         manifest = json.loads((harness.root(repo_root) / harness.manifest).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -174,8 +173,8 @@ def _manifest_problems(repo_root: Path, harness: Harness) -> List[str]:
     return []
 
 
-def _capability_problems(repo_root: Path, registry: Registry, harness: Harness, events: List[str]) -> List[str]:
-    problems: List[str] = []
+def _capability_problems(repo_root: Path, registry: Registry, harness: Harness, events: list[str]) -> list[str]:
+    problems: list[str] = []
     declared_gaps = registry.asymmetries.get(harness.id, {})
     for capability in registry.capabilities:
         evidences = harness.implements.get(capability, ())
@@ -187,7 +186,7 @@ def _capability_problems(repo_root: Path, registry: Registry, harness: Harness, 
     return problems
 
 
-def check_harness(repo_root: Path, registry: Registry, harness: Harness) -> List[str]:
+def check_harness(repo_root: Path, registry: Registry, harness: Harness) -> list[str]:
     """Discrepancias de un harness: carpeta, manifiesto, hooks y capacidades comunes."""
     if not harness.root(repo_root).is_dir():
         return [f"[{harness.id}] falta la carpeta '{harness.dir}/'."]
@@ -198,7 +197,7 @@ def check_harness(repo_root: Path, registry: Registry, harness: Harness) -> List
     return problems + _capability_problems(repo_root, registry, harness, events)
 
 
-def _read_json(path: Path) -> Optional[Dict[str, object]]:
+def _read_json(path: Path) -> dict[str, object] | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -206,10 +205,10 @@ def _read_json(path: Path) -> Optional[Dict[str, object]]:
     return data if isinstance(data, dict) else None
 
 
-def _addon_manifest_problems(repo_root: Path, registry: Registry, addon: Addon) -> List[str]:
+def _addon_manifest_problems(repo_root: Path, registry: Registry, addon: Addon) -> list[str]:
     tag = f"[addon {addon.id}]"
-    problems: List[str] = []
-    versions: Dict[str, str] = {}
+    problems: list[str] = []
+    versions: dict[str, str] = {}
     for harness_id in registry.harnesses:
         rel = addon.manifests.get(harness_id)
         if not rel:
@@ -227,11 +226,11 @@ def _addon_manifest_problems(repo_root: Path, registry: Registry, addon: Addon) 
     return problems
 
 
-def _addon_mcp_problems(repo_root: Path, addon: Addon) -> List[str]:
+def _addon_mcp_problems(repo_root: Path, addon: Addon) -> list[str]:
     tag = f"[addon {addon.id}]"
     if not addon.mcp_server:
         return []
-    problems: List[str] = []
+    problems: list[str] = []
     if not (addon.root(repo_root) / addon.server_script).is_file():
         problems.append(f"{tag} falta el servidor MCP '{addon.dir}/{addon.server_script}'.")
     for harness_id, rel in addon.mcp_configs.items():
@@ -245,18 +244,18 @@ def _addon_mcp_problems(repo_root: Path, addon: Addon) -> List[str]:
     return problems
 
 
-def check_addon(repo_root: Path, registry: Registry, addon: Addon) -> List[str]:
+def check_addon(repo_root: Path, registry: Registry, addon: Addon) -> list[str]:
     """Discrepancias de un addon: carpeta, un manifiesto por harness, misma versión y registro MCP."""
     if not addon.root(repo_root).is_dir():
         return [f"[addon {addon.id}] falta la carpeta '{addon.dir}/'."]
     return _addon_manifest_problems(repo_root, registry, addon) + _addon_mcp_problems(repo_root, addon)
 
 
-def check(repo_root: Path, registry: Optional[Registry] = None, only: Optional[str] = None) -> List[str]:
+def check(repo_root: Path, registry: Registry | None = None, only: str | None = None) -> list[str]:
     """Discrepancias de un harness (o de todos los del registro y sus addons)."""
     registry = registry or load(repo_root)
     targets = [registry.get(only)] if only else list(registry.harnesses.values())
-    problems: List[str] = []
+    problems: list[str] = []
     for harness in targets:
         problems.extend(check_harness(repo_root, registry, harness))
     if not only:
@@ -265,7 +264,7 @@ def check(repo_root: Path, registry: Optional[Registry] = None, only: Optional[s
     return problems
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     import argparse
     parser = argparse.ArgumentParser(description="Valida el registro de harnesses de aecb.")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent.parent)

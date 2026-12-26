@@ -31,7 +31,8 @@ import json
 from pathlib import Path
 import sys
 import time
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -88,9 +89,9 @@ class Settings:
     anthropic_url: str = ""
     strict_code_model: bool = False
     tasks: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
-    private_globs: Tuple[str, ...] = ()
+    private_globs: tuple[str, ...] = ()
     private_policy: str = POLICY_ASK
-    project_file: Optional[Path] = None
+    project_file: Path | None = None
     env_error: str = ""
     telemetry: telemetry.TelemetryConfig = telemetry.TelemetryConfig()
     environ: Mapping[str, str] = field(default_factory=dict, repr=False, compare=False)
@@ -120,7 +121,7 @@ class Status:
     tool_model_present: bool
     code_model: str = ""
     code_model_present: bool = False
-    models: List[str] = field(default_factory=list)
+    models: list[str] = field(default_factory=list)
     reason: str = ""
 
 
@@ -151,7 +152,7 @@ def _env_error(cfg: aecb_config.Config) -> str:
     return ""
 
 
-def load_settings(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> Settings:
+def load_settings(start: Path | None = None, environ: Mapping[str, str] | None = None) -> Settings:
     cfg = aecb_config.load(start, environ)
 
     def get(key: str, default: Any = "") -> Any:
@@ -216,7 +217,7 @@ def get_status(settings: Settings) -> Status:
     return status
 
 
-def resolve_model(settings: Settings, spec: Mapping[str, Any], args: Mapping[str, Any]) -> Tuple[str, str]:
+def resolve_model(settings: Settings, spec: Mapping[str, Any], args: Mapping[str, Any]) -> tuple[str, str]:
     """(modelo, motivo del respaldo o ``""``) según el rol de la tarea y el que pida la llamada."""
     override = str(args.get(tasks.K_MODEL_ROLE) or "").strip().lower()
     role = override if override in (tasks.ROLE_TOOL, tasks.ROLE_CODE) else str(
@@ -265,7 +266,7 @@ def _check_private(settings: Settings, args: Mapping[str, Any], root: Path, allo
 
 
 def _run(settings: Settings, args: Mapping[str, Any], root: Path, allow_paths: bool,
-         result: Dict[str, Any]) -> Tuple[str, Optional[client.ChatResult], bool]:
+         result: dict[str, Any]) -> tuple[str, client.ChatResult | None, bool]:
     if settings.mode == MODE_OFF:
         raise LLMError("Conector LLM desactivado (mode=off).")
     name = str(args.get("task", ""))
@@ -292,12 +293,12 @@ def _run(settings: Settings, args: Mapping[str, Any], root: Path, allow_paths: b
     return prompt, chat, private
 
 
-def run_task(settings: Settings, args: Mapping[str, Any], root: Optional[Path] = None,
-             allow_paths: bool = True) -> Dict[str, Any]:
+def run_task(settings: Settings, args: Mapping[str, Any], root: Path | None = None,
+             allow_paths: bool = True) -> dict[str, Any]:
     """Ejecuta una tarea del catálogo. Siempre devuelve un dict; ``error`` si algo falla."""
     started = time.monotonic()
     base = (root or Path.cwd()).resolve()
-    result: Dict[str, Any] = {"model": settings.tool_model, K_DURATION: 0, "truncated": False,
+    result: dict[str, Any] = {"model": settings.tool_model, K_DURATION: 0, "truncated": False,
                               "fallback_used": False}
     prompt, chat, private = "", None, False
     try:
@@ -311,12 +312,12 @@ def run_task(settings: Settings, args: Mapping[str, Any], root: Optional[Path] =
     return result
 
 
-def usage_log_path(root: Optional[Path] = None) -> Optional[Path]:
+def usage_log_path(root: Path | None = None) -> Path | None:
     common = aecb_llm_env.git_common_dir((root or Path.cwd()).resolve())
     return common / SERVER_NAME / "usage.jsonl" if common else None
 
 
-def log_usage(result: Mapping[str, Any], task: str, root: Optional[Path] = None) -> None:
+def log_usage(result: Mapping[str, Any], task: str, root: Path | None = None) -> None:
     """Una línea por llamada, sin contenido: tarea, modelo, duración, bytes y si hubo error."""
     path = usage_log_path(root)
     if path is None:

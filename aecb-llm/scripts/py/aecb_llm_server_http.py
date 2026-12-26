@@ -29,7 +29,8 @@ import ssl
 import sys
 import threading
 import time
-from typing import Any, Callable, Deque, Dict, List, Mapping, Optional, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping
 import urllib.parse
 
 _HERE = Path(__file__).resolve().parent
@@ -72,8 +73,8 @@ class ServerConfig:
     tls_cert: str = ""
     tls_key: str = ""
     behind_proxy: bool = False
-    tokens: Tuple[Token, ...] = ()
-    allowed_origins: Tuple[str, ...] = ()
+    tokens: tuple[Token, ...] = ()
+    allowed_origins: tuple[str, ...] = ()
     max_request_bytes: int = DEFAULT_MAX_REQUEST_BYTES
     rate_per_min: int = DEFAULT_RATE_PER_MIN
 
@@ -90,15 +91,15 @@ def _positive(value: Any, default: int) -> int:
     return number if number > 0 else default
 
 
-def _tokens(raw: Mapping[str, Any]) -> Tuple[Token, ...]:
-    found: List[Token] = []
+def _tokens(raw: Mapping[str, Any]) -> tuple[Token, ...]:
+    found: list[Token] = []
     for item in [raw, *(raw.get("tokens") or [])]:
         if isinstance(item, Mapping) and str(item.get(K_TOKEN_ENV) or "").strip():
             found.append(Token(str(item[K_TOKEN_ENV]).strip(), str(item.get("role") or "")))
     return tuple(found)
 
 
-def load_config(environ: Optional[Mapping[str, str]] = None) -> ServerConfig:
+def load_config(environ: Mapping[str, str] | None = None) -> ServerConfig:
     """``llm.server`` de la capa de entorno (nunca del repo consumidor)."""
     raw = aecb_llm_env.section(environ, "llm").get(K_SERVER)
     raw = raw if isinstance(raw, Mapping) else {}
@@ -128,9 +129,9 @@ def is_loopback(host: str) -> bool:
         return False
 
 
-def config_problems(conf: ServerConfig, environ: Mapping[str, str]) -> List[str]:
+def config_problems(conf: ServerConfig, environ: Mapping[str, str]) -> list[str]:
     """Motivos por los que el modo ``http`` no debe arrancar (vacío = puede)."""
-    problems: List[str] = []
+    problems: list[str] = []
     if not conf.tokens:
         problems.append("Falta llm.server.token_env (o llm.server.tokens): el modo http exige Bearer.")
     for token in conf.tokens:
@@ -152,7 +153,7 @@ class RateLimiter:
     """Ventana deslizante de 60 s por token. ``clock`` inyectable en las pruebas."""
     per_min: int
     clock: Callable[[], float] = time.monotonic
-    _hits: Dict[str, Deque[float]] = field(default_factory=dict)
+    _hits: dict[str, deque[float]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def allow(self, key: str) -> bool:
@@ -192,7 +193,7 @@ class Gate:
         self._hosts = LOOPBACK_HOSTS | {conf.bind.lower()} | {h for h in origin_hosts if h}
         self._limiter = RateLimiter(conf.rate_per_min, clock)
 
-    def _token(self, authorization: str) -> Optional[Token]:
+    def _token(self, authorization: str) -> Token | None:
         if not authorization.lower().startswith(BEARER):
             return None
         given = authorization[len(BEARER):].strip().encode("utf-8")
@@ -223,12 +224,12 @@ class Gate:
 class Metrics:
     """Solo métricas: nada de prompts, argumentos ni resultados. ``path=None`` las apaga."""
 
-    def __init__(self, path: Optional[Path]) -> None:
+    def __init__(self, path: Path | None) -> None:
         self.path = path
         self._lock = threading.Lock()
 
     @classmethod
-    def for_root(cls, root: Optional[Path] = None) -> "Metrics":
+    def for_root(cls, root: Path | None = None) -> "Metrics":
         return cls(aecb_llm_env.state_dir(root) / METRICS_FILE)
 
     def record(self, **fields: Any) -> None:
@@ -249,7 +250,7 @@ class Metrics:
 ServerFactory = Callable[[str], Any]
 
 
-def _describe(message: Any) -> Tuple[str, str]:
+def _describe(message: Any) -> tuple[str, str]:
     if not isinstance(message, dict):
         return "", ""
     params = message.get("params") if isinstance(message.get("params"), dict) else {}
@@ -257,7 +258,7 @@ def _describe(message: Any) -> Tuple[str, str]:
     return str(message.get("method") or ""), tool[:128]
 
 
-def _content_length(raw: Optional[str]) -> int:
+def _content_length(raw: str | None) -> int:
     try:
         value = int(raw or 0)
     except ValueError:
@@ -275,7 +276,7 @@ def make_handler(conf: ServerConfig, gate: Gate, factory: ServerFactory, metrics
         def log_message(self, *_args: Any) -> None:
             return
 
-        def _reply(self, status: int, payload: Optional[Dict[str, Any]] = None) -> int:
+        def _reply(self, status: int, payload: dict[str, Any] | None = None) -> int:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else b""
             self.send_response(status)
             if payload is not None:
@@ -327,7 +328,7 @@ def make_handler(conf: ServerConfig, gate: Gate, factory: ServerFactory, metrics
 
 
 def build_http_server(conf: ServerConfig, environ: Mapping[str, str], factory: ServerFactory,
-                      metrics: Optional[Metrics] = None) -> ThreadingHTTPServer:
+                      metrics: Metrics | None = None) -> ThreadingHTTPServer:
     """Servidor listo para ``serve_forever``. Lanza ``ValueError`` si la configuración no es segura."""
     problems = config_problems(conf, environ)
     if problems:

@@ -14,7 +14,8 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Mapping, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -49,17 +50,17 @@ class TaskError(RuntimeError):
 
 
 def _task(instruction: str, params: Sequence[str], max_chars: int = DEFAULT_MAX_CHARS,
-          fmt: str = FORMAT_TEXT, **extra: Any) -> Dict[str, Any]:
-    spec: Dict[str, Any] = {K_INSTRUCTION: instruction, K_PARAMS: list(params), K_FORMAT: fmt, K_MAX_CHARS: max_chars}
+          fmt: str = FORMAT_TEXT, **extra: Any) -> dict[str, Any]:
+    spec: dict[str, Any] = {K_INSTRUCTION: instruction, K_PARAMS: list(params), K_FORMAT: fmt, K_MAX_CHARS: max_chars}
     spec.update(extra)
     return spec
 
 
-def _code_task(instruction: str, defaults: Mapping[str, str], allow_empty: bool) -> Dict[str, Any]:
+def _code_task(instruction: str, defaults: Mapping[str, str], allow_empty: bool) -> dict[str, Any]:
     return _task(instruction, ["prompt"], defaults=dict(defaults), model_role=ROLE_CODE, allow_empty_source=allow_empty)
 
 
-DEFAULT_TASKS: Dict[str, Dict[str, Any]] = {
+DEFAULT_TASKS: dict[str, dict[str, Any]] = {
     "classify": _task("Clasifica el texto en una sola de estas etiquetas: {labels}. Responde solo con la etiqueta.",
                       ["labels"], 8000),
     "summarize": _task("Resume el texto en español en {max_words} palabras como máximo. Sin preámbulos.",
@@ -88,7 +89,7 @@ DEFAULT_TASKS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def merge_tasks(overrides: Any) -> Dict[str, Dict[str, Any]]:
+def merge_tasks(overrides: Any) -> dict[str, dict[str, Any]]:
     """Catálogo del plugin más el del proyecto. ``null`` quita una tarea; un objeto la añade o la amplía."""
     tasks = {name: dict(spec) for name, spec in DEFAULT_TASKS.items()}
     if not isinstance(overrides, Mapping):
@@ -116,9 +117,9 @@ def build_instruction(spec: Mapping[str, Any], params: Mapping[str, Any]) -> str
 within = private.within
 
 
-def read_paths(paths: Sequence[str], root: Path, max_chars: int) -> Tuple[str, bool]:
+def read_paths(paths: Sequence[str], root: Path, max_chars: int) -> tuple[str, bool]:
     """Lee los ficheros dentro de ``root``. El contenido nunca vuelve al agente, solo al modelo."""
-    parts: List[str] = []
+    parts: list[str] = []
     total = 0
     truncated = False
     for raw in paths:
@@ -137,7 +138,7 @@ def read_paths(paths: Sequence[str], root: Path, max_chars: int) -> Tuple[str, b
     return "\n\n".join(parts), truncated
 
 
-def source(args: Mapping[str, Any], root: Path, max_chars: int, allow_empty: bool = False) -> Tuple[str, bool]:
+def source(args: Mapping[str, Any], root: Path, max_chars: int, allow_empty: bool = False) -> tuple[str, bool]:
     """Texto de entrada (``text`` o ``paths``) recortado a ``max_chars``."""
     text = args.get("text")
     paths = args.get("paths")

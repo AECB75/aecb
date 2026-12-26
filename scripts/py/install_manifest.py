@@ -31,14 +31,14 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import json
 from pathlib import Path
 import hashlib
 import shutil
 import subprocess
 import sys
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
 
 MANIFEST_FILE = ".aecb-install.json"
 MANIFEST_SCHEMA = 2
@@ -53,7 +53,7 @@ CLAUDE_EXCLUDE_TOP = ("packs",)
 SKIP_PARTS = frozenset({".data", "__pycache__", ".pytest_cache", ".git", ".DS_Store", "Thumbs.db"})
 HASH_CHUNK = 1 << 16
 
-FileHashes = Dict[str, str]
+FileHashes = dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -67,11 +67,11 @@ class InstallManifest:
     source_repo: str
     schema: int = MANIFEST_SCHEMA
     # Perfil -> {ruta relativa POSIX: sha256}. Un fichero común (reglas, scripts) sale en varios perfiles.
-    files: Dict[str, FileHashes] = field(default_factory=dict)
+    files: dict[str, FileHashes] = field(default_factory=dict)
     # Huérfanos conservados (sin --hard): {ruta: sha256 cuando se instaló}.
     orphans: FileHashes = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, object]:
+    def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
 
@@ -103,9 +103,9 @@ def read_commit(repo_root: Path) -> str:
     return proc.stdout.strip() if proc.returncode == 0 else ""
 
 
-def build_manifest(repo_root: Path, harness: str, profile: str, now: Optional[datetime] = None,
-                   files: Optional[Dict[str, FileHashes]] = None, orphans: Optional[FileHashes] = None) -> InstallManifest:
-    stamp = (now or datetime.now(timezone.utc)).replace(microsecond=0).isoformat()
+def build_manifest(repo_root: Path, harness: str, profile: str, now: datetime | None = None,
+                   files: dict[str, FileHashes] | None = None, orphans: FileHashes | None = None) -> InstallManifest:
+    stamp = (now or datetime.now(UTC)).replace(microsecond=0).isoformat()
     return InstallManifest(
         harness=harness,
         profile=profile,
@@ -143,7 +143,7 @@ def tree_hashes(root: Path, exclude_top: Sequence[str] = ()) -> FileHashes:
     return hashes
 
 
-def all_files(manifest: Optional[InstallManifest]) -> FileHashes:
+def all_files(manifest: InstallManifest | None) -> FileHashes:
     """Unión de los ficheros de todos los perfiles instalados."""
     merged: FileHashes = {}
     for entries in (manifest.files.values() if manifest else ()):
@@ -153,19 +153,19 @@ def all_files(manifest: Optional[InstallManifest]) -> FileHashes:
 
 @dataclass
 class SyncPlan:
-    copy: List[str] = field(default_factory=list)
-    unchanged: List[str] = field(default_factory=list)
-    modified: List[str] = field(default_factory=list)
-    delete: List[str] = field(default_factory=list)
-    kept_orphans: List[str] = field(default_factory=list)
+    copy: list[str] = field(default_factory=list)
+    unchanged: list[str] = field(default_factory=list)
+    modified: list[str] = field(default_factory=list)
+    delete: list[str] = field(default_factory=list)
+    kept_orphans: list[str] = field(default_factory=list)
 
 
-def _hand_edited(dest_file: Path, recorded: Optional[str]) -> bool:
+def _hand_edited(dest_file: Path, recorded: str | None) -> bool:
     return recorded is not None and sha256_file(dest_file) != recorded
 
 
-def plan_sync(stage: Path, dest: Path, profile: str, old: Optional[InstallManifest],
-              hard: bool = False, force: bool = False) -> Tuple[SyncPlan, FileHashes]:
+def plan_sync(stage: Path, dest: Path, profile: str, old: InstallManifest | None,
+              hard: bool = False, force: bool = False) -> tuple[SyncPlan, FileHashes]:
     """Plan de la sincronización y los hashes nuevos de ``profile``."""
     new = tree_hashes(stage)
     recorded = {**(old.orphans if old else {}), **all_files(old)}
@@ -213,7 +213,7 @@ def apply_plan(plan: SyncPlan, stage: Path, dest: Path) -> None:
         _remove_empty_parents(target, dest)
 
 
-def next_manifest(base: InstallManifest, old: Optional[InstallManifest], profile: str,
+def next_manifest(base: InstallManifest, old: InstallManifest | None, profile: str,
                   hashes: FileHashes, plan: SyncPlan) -> InstallManifest:
     files = {name: dict(entries) for name, entries in (old.files.items() if old else ())}
     files[profile] = hashes
@@ -227,10 +227,10 @@ def next_manifest(base: InstallManifest, old: Optional[InstallManifest], profile
     return InstallManifest(**{**base.to_dict(), "files": files, "orphans": orphans})
 
 
-def drift(dest: Path, manifest: Optional[InstallManifest]) -> Tuple[List[str], List[str], List[str]]:
+def drift(dest: Path, manifest: InstallManifest | None) -> tuple[list[str], list[str], list[str]]:
     """(modificados a mano, que faltan, huérfanos que siguen en disco) respecto al manifiesto."""
-    modified: List[str] = []
-    missing: List[str] = []
+    modified: list[str] = []
+    missing: list[str] = []
     for rel, digest in sorted(all_files(manifest).items()):
         target = dest / rel
         if not target.is_file():
@@ -241,10 +241,10 @@ def drift(dest: Path, manifest: Optional[InstallManifest]) -> Tuple[List[str], L
     return modified, missing, orphans
 
 
-def drift_problems(dest: Path, manifest: Optional[InstallManifest], fix_hint: str) -> List[str]:
+def drift_problems(dest: Path, manifest: InstallManifest | None, fix_hint: str) -> list[str]:
     """Avisos del doctor (DOC-04) sobre ficheros del plugin editados a mano, borrados o huérfanos."""
     modified, missing, orphans = drift(dest, manifest)
-    problems: List[str] = []
+    problems: list[str] = []
     for label, items in (("modificados a mano", modified), ("borrados", missing), ("huérfanos", orphans)):
         if items:
             shown = ", ".join(items[:3]) + (" ..." if len(items) > 3 else "")
@@ -273,7 +273,7 @@ def write_manifest(dest: Path, manifest: InstallManifest) -> Path:
     return target
 
 
-def _files_field(raw: object) -> Dict[str, FileHashes]:
+def _files_field(raw: object) -> dict[str, FileHashes]:
     if not isinstance(raw, Mapping):
         return {}
     return {
@@ -282,7 +282,7 @@ def _files_field(raw: object) -> Dict[str, FileHashes]:
     }
 
 
-def read_manifest(dest: Path) -> Optional[InstallManifest]:
+def read_manifest(dest: Path) -> InstallManifest | None:
     """Manifiesto de un destino, o None si falta o está corrupto."""
     try:
         data = json.loads((dest / MANIFEST_FILE).read_text(encoding=ENCODING))
@@ -306,7 +306,7 @@ def read_manifest(dest: Path) -> Optional[InstallManifest]:
         return None
 
 
-def parse_args(args: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(args: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Escribe o muestra el manifiesto de instalación .aecb-install.json.")
     parser.add_argument("action", choices=("write", "apply", "show"))
     parser.add_argument("--dest", type=Path, required=True, help="Directorio de instalación.")
@@ -338,7 +338,7 @@ def run_apply(parsed: argparse.Namespace, dest: Path, repo_root: Path) -> int:
     return 0
 
 
-def main(args: Optional[Sequence[str]] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     parsed = parse_args(args)
     dest = parsed.dest.expanduser()
     if parsed.action == "show":

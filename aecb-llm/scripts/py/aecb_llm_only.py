@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import inspect
 import json
 import os
@@ -22,7 +22,8 @@ import re
 import shutil
 import subprocess  # nosec B404 - lanza claude sin shell
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 import uuid
 
 _HERE = Path(__file__).resolve().parent
@@ -41,7 +42,7 @@ LOCAL_KEY = "ollama"
 DEFAULT_ONLY_MODEL = "gemma4:12b"
 BACKEND_OPENAI = "openai"
 BACKEND_LITERT = "litert"
-VALID_BACKENDS: Tuple[str, ...] = (BACKEND_OPENAI, BACKEND_LITERT)
+VALID_BACKENDS: tuple[str, ...] = (BACKEND_OPENAI, BACKEND_LITERT)
 LLM_CALLS_REL = Path(".agents") / "llm-calls"
 DELEGATE_SCRIPT_KEY = "llm.delegate_script"
 DELEGATE_CMD = "gemma-delegate"
@@ -57,14 +58,14 @@ REDUCED_RULES = (
 SEND_API_KEY_ENV = "AECB_LLM_SEND_API_KEY"
 ENV_ANTHROPIC_API_KEY = "ANTHROPIC_API_KEY"
 _TRUTHY = frozenset({"1", "true", "yes", "si"})
-_SECRET_RES: Tuple[re.Pattern[str], ...] = (
+_SECRET_RES: tuple[re.Pattern[str], ...] = (
     re.compile(r"(Bearer\s+)[A-Za-z0-9._\-]{8,}", re.IGNORECASE),
     re.compile(r"\b(sk-[A-Za-z0-9_\-]{12,}|gh[pousr]_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{12,})\b"),
     re.compile(r"((?:api[_-]?key|token|password|secret)\s*[=:]\s*)['\"]?([^\s'\"]{6,})['\"]?", re.IGNORECASE),
 )
 
 
-def _candidate_py_dirs() -> Tuple[Path, ...]:
+def _candidate_py_dirs() -> tuple[Path, ...]:
     root = _HERE.parents[2]
     return (root / "scripts" / "py", root / "aecb-cc" / "scripts" / "py")
 
@@ -90,7 +91,7 @@ def load_adapter() -> Any:
     return _lazy_import_shared("agy_sdk_adapter")
 
 
-def redact_text(text: str) -> Tuple[str, int]:
+def redact_text(text: str) -> tuple[str, int]:
     """Redacta secretos reutilizando ``instinct_manager.redact_secrets`` más regex stdlib."""
     cleaned, total = str(text or ""), 0
     im = _lazy_import_shared("instinct_manager")
@@ -105,7 +106,7 @@ def redact_text(text: str) -> Tuple[str, int]:
     return cleaned, total
 
 
-def resolve_delegate_script(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> str:
+def resolve_delegate_script(start: Path | None = None, environ: Mapping[str, str] | None = None) -> str:
     """Resuelve el delegador: ``llm.delegate_script`` > ``gemma-delegate`` en ``PATH`` > ``$AECB_BENCH_DIR/gemma4/gemma_delegate.py`` > ``""``."""
     val = str(aecb_config.get(DELEGATE_SCRIPT_KEY, "", start=start, environ=environ) or "").strip()
     if val:
@@ -152,7 +153,7 @@ def context_warning(environ: Mapping[str, str], settings: core.Settings) -> str:
 
 
 def should_send_api_key(
-    settings: core.Settings, environ: Mapping[str, str], send_api_key: Optional[bool] = None,
+    settings: core.Settings, environ: Mapping[str, str], send_api_key: bool | None = None,
 ) -> bool:
     """True si se debe enviar ``ANTHROPIC_API_KEY`` (compatibilidad ``x-api-key`` de Claude Code v2.1.353)."""
     if send_api_key is not None:
@@ -166,8 +167,8 @@ def should_send_api_key(
 
 
 def claude_env(
-    settings: core.Settings, environ: Mapping[str, str], send_api_key: Optional[bool] = None,
-) -> Dict[str, str]:
+    settings: core.Settings, environ: Mapping[str, str], send_api_key: bool | None = None,
+) -> dict[str, str]:
     env = dict(environ)
     token = api_key(settings)
     updates = {
@@ -184,11 +185,11 @@ def claude_env(
     return env
 
 
-def claude_argv(settings: core.Settings, extra: Sequence[str], claude: str = "claude") -> List[str]:
+def claude_argv(settings: core.Settings, extra: Sequence[str], claude: str = "claude") -> list[str]:
     return [claude, "--model", settings.only_model, *extra]
 
 
-def preflight(settings: core.Settings, needs_anthropic: bool) -> Optional[str]:
+def preflight(settings: core.Settings, needs_anthropic: bool) -> str | None:
     """Motivo por el que no se puede arrancar, o ``None``."""
     if not settings.only_model:
         return "Falta llm.only (modelo del modo only)."
@@ -203,7 +204,7 @@ def preflight(settings: core.Settings, needs_anthropic: bool) -> Optional[str]:
     return None
 
 
-def run_claude(settings: core.Settings, extra: Sequence[str], environ: Optional[Mapping[str, str]] = None) -> int:
+def run_claude(settings: core.Settings, extra: Sequence[str], environ: Mapping[str, str] | None = None) -> int:
     env_in = dict(os.environ if environ is None else environ)
     problem = preflight(settings, needs_anthropic=True)
     if problem:
@@ -222,7 +223,7 @@ def run_claude(settings: core.Settings, extra: Sequence[str], environ: Optional[
 
 def agy_config(
     sdk: object, settings: core.Settings, *, backend: str = BACKEND_OPENAI,
-    model_path: str = "", repo_root: Optional[Path] = None,
+    model_path: str = "", repo_root: Path | None = None,
 ) -> object:
     """Construye la configuración del agente reutilizando ``agy_sdk_adapter`` cuando está disponible."""
     adapter = load_adapter()
@@ -261,7 +262,7 @@ async def _collect_async_iter(stream: Any) -> str:
     return "".join([str(tok) async for tok in stream])
 
 
-def _invoke_agent_turn(agent: Any, prompt: str) -> Tuple[Any, str]:
+def _invoke_agent_turn(agent: Any, prompt: str) -> tuple[Any, str]:
     if hasattr(agent, "run"):
         raw = agent.run(prompt)
     elif hasattr(agent, "chat"):
@@ -283,12 +284,12 @@ def run_headless(
     prompt: str,
     *,
     backend: str = BACKEND_OPENAI,
-    settings: Optional[core.Settings] = None,
-    repo_root: Optional[Path] = None,
+    settings: core.Settings | None = None,
+    repo_root: Path | None = None,
     model_path: str = "",
     sdk: Any = None,
-    environ: Optional[Mapping[str, str]] = None,
-) -> Dict[str, Any]:
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """Ejecuta una consulta *one-shot* usando ``agy_sdk_adapter`` y registra log redactado en ``.agents/llm-calls/``."""
     chosen = (backend or BACKEND_OPENAI).strip().lower()
     if chosen not in VALID_BACKENDS:
@@ -302,7 +303,7 @@ def run_headless(
     redacted_prompt, red_count = redact_text(prompt)
     adapter = load_adapter()
     status, response_text, error_text = "ok", "", ""
-    usage: Dict[str, Any] = {}
+    usage: dict[str, Any] = {}
     try:
         mod = sdk if sdk is not None else (adapter.load_sdk() if adapter is not None else __import__("google.antigravity", fromlist=["*"]))
         agent = getattr(mod, "Agent")(agy_config(mod, cfg_settings, backend=chosen, model_path=model_path, repo_root=root))
@@ -315,8 +316,8 @@ def run_headless(
         status = "error"
         error_text, err_red = redact_text(str(exc))
         red_count += err_red
-    record: Dict[str, Any] = {
-        "call_id": call_id, "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    record: dict[str, Any] = {
+        "call_id": call_id, "timestamp_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "backend": chosen, "model": model_path if (chosen == BACKEND_LITERT and model_path) else model_name,
         "prompt": redacted_prompt, "response": response_text, "error": error_text, "usage": usage,
         "redactions": red_count, "delegate_script": delegate, "triple_check_required": True, "status": status,
@@ -341,11 +342,11 @@ def run_skill_headless(
     skill_name: str,
     prompt: str,
     *,
-    repo_root: Optional[Path] = None,
+    repo_root: Path | None = None,
     backend: str = BACKEND_OPENAI,
     sdk: Any = None,
-    options: Optional[Mapping[str, Any]] = None,
-) -> Dict[str, Any]:
+    options: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """Ejecuta una skill elegible en el LLM local con guardas ``aecb_private``, redacción y validador."""
     import aecb_llm_skill as skill_helper  # noqa: PLC0415 - carga perezosa modular
 
@@ -361,8 +362,8 @@ def run_skill_headless(
     _, skill_body = skill_helper.load_skill_content(skill_name, root)
     allowed, reason = skill_helper.check_skill_delegation(skill_name, prompt, root, _lazy_import_shared, files=files)
     if not allowed:
-        blocked: Dict[str, Any] = {
-            "call_id": call_id, "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        blocked: dict[str, Any] = {
+            "call_id": call_id, "timestamp_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "backend": backend, "model": cfg_settings.only_model or DEFAULT_ONLY_MODEL, "skill": skill_name,
             "prompt": redacted_prompt, K_RESPONSE: "", "error": reason, "usage": {}, K_REDACTIONS: red_count,
             "delegate_script": delegate, K_TRIPLE_CHECK: True, K_VALIDATE_PASS: validate_pass,
@@ -412,7 +413,7 @@ def run_agy(settings: core.Settings) -> int:
     return 0  # pragma: no cover
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Modo only e invocación headless de aecb-llm.")
     parser.add_argument("--prompt", default="", help="Consulta puntual en modo headless/one-shot.")
     parser.add_argument("--skill", default="", help="Nombre de la skill a delegar al LLM local.")

@@ -7,7 +7,6 @@ import datetime as dt
 import json
 from pathlib import Path
 import sys
-from typing import Dict
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -21,7 +20,7 @@ HEADER = ("| id | control_or_cve | justification | risk | compensating_control |
           "| review_date | expiry_date | remediation_plan |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 
 
-def _repo(tmp_path: Path, policy: Dict = None) -> Path:
+def _repo(tmp_path: Path, policy: dict = None) -> Path:
     root = tmp_path / "repo"
     (root / ".git").mkdir(parents=True)
     if policy is not None:
@@ -30,7 +29,7 @@ def _repo(tmp_path: Path, policy: Dict = None) -> Path:
     return root
 
 
-def _env(tmp_path: Path, security: Dict = None, **variables: str) -> Dict[str, str]:
+def _env(tmp_path: Path, security: dict = None, **variables: str) -> dict[str, str]:
     env = {k: v for k, v in variables.items()}
     if security is not None:
         env_dir = tmp_path / "envrepo"

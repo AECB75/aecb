@@ -19,7 +19,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence
+from collections.abc import Callable, Sequence
 from urllib.parse import quote
 
 DEFAULT_MANIFEST = Path(__file__).resolve().parents[2] / ".github" / "labels.json"
@@ -40,7 +40,7 @@ class LabelSpec:
 class Action:
     kind: str  # rename | update | create | delete
     target: str  # nombre actual en el repo (o nuevo en create)
-    spec: Optional[LabelSpec] = None
+    spec: LabelSpec | None = None
 
     def describe(self) -> str:
         if self.kind == "rename" and self.spec:
@@ -48,7 +48,7 @@ class Action:
         return f"{self.kind:<7} {self.target!r}"
 
 
-def _spec(raw: Dict[str, object], default_color: str = "") -> LabelSpec:
+def _spec(raw: dict[str, object], default_color: str = "") -> LabelSpec:
     return LabelSpec(
         name=str(raw["name"]),
         color=str(raw.get("color") or default_color).upper(),
@@ -57,7 +57,7 @@ def _spec(raw: Dict[str, object], default_color: str = "") -> LabelSpec:
     )
 
 
-def load_specs(manifest: Dict[str, object], repo: str) -> List[LabelSpec]:
+def load_specs(manifest: dict[str, object], repo: str) -> list[LabelSpec]:
     repos = manifest.get("repos") or {}
     key = next((k for k in repos if k.lower() == repo.lower()), None)
     if key is None:
@@ -70,7 +70,7 @@ def load_specs(manifest: Dict[str, object], repo: str) -> List[LabelSpec]:
     return specs
 
 
-def _plan_one(spec: LabelSpec, by_lower: Dict[str, Dict[str, str]], consumed: set) -> Optional[Action]:
+def _plan_one(spec: LabelSpec, by_lower: dict[str, dict[str, str]], consumed: set) -> Action | None:
     existing = by_lower.get(spec.name.lower())
     if existing is None:
         alias = next((a for a in spec.aliases if a.lower() in by_lower and a.lower() not in consumed), None)
@@ -83,7 +83,7 @@ def _plan_one(spec: LabelSpec, by_lower: Dict[str, Dict[str, str]], consumed: se
     return None if same else Action("update", str(existing["name"]), spec)
 
 
-def plan(specs: Sequence[LabelSpec], current: Sequence[Dict[str, str]], prune: bool) -> List[Action]:
+def plan(specs: Sequence[LabelSpec], current: Sequence[dict[str, str]], prune: bool) -> list[Action]:
     by_lower = {str(c["name"]).lower(): c for c in current}
     consumed: set = set()
     actions = [a for a in (_plan_one(spec, by_lower, consumed) for spec in specs) if a]
@@ -102,8 +102,8 @@ def default_gh(args: Sequence[str]) -> str:
     return proc.stdout
 
 
-def fetch_labels(repo: str, gh: GhRunner) -> List[Dict[str, str]]:
-    labels: List[Dict[str, str]] = []
+def fetch_labels(repo: str, gh: GhRunner) -> list[dict[str, str]]:
+    labels: list[dict[str, str]] = []
     page = 1
     while True:
         raw = gh(["api", f"repos/{repo}/labels?per_page=100&page={page}"])
@@ -131,7 +131,7 @@ def apply(repo: str, actions: Sequence[Action], gh: GhRunner) -> None:
             gh(["api", "-X", "PATCH", path, *fields])
 
 
-def main(argv: Optional[Sequence[str]] = None, gh: GhRunner = default_gh) -> int:
+def main(argv: Sequence[str] | None = None, gh: GhRunner = default_gh) -> int:
     parser = argparse.ArgumentParser(description="Sincroniza labels de GitHub con .github/labels.json")
     parser.add_argument("--repo", action="append", required=True, help="owner/name; repetible")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)

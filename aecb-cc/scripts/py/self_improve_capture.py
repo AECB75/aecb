@@ -16,7 +16,8 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any
+from collections.abc import Iterator
 
 _SCRIPT_DIR: str = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -46,7 +47,7 @@ TIER_SCRIPT: str = "script"
 TIER_HOOK: str = "hook"
 TIER_RULE: str = "rule"
 TIER_AGENT: str = "agent"
-VALID_TIERS: Tuple[str, ...] = (TIER_SKILL, TIER_SCRIPT, TIER_HOOK, TIER_RULE, TIER_AGENT)
+VALID_TIERS: tuple[str, ...] = (TIER_SKILL, TIER_SCRIPT, TIER_HOOK, TIER_RULE, TIER_AGENT)
 
 STATUS_PROMOTED: str = "PROMOTED"
 STATUS_PENDING_CONFIRMATION: str = "PENDING_CONFIRMATION"
@@ -81,7 +82,7 @@ KEY_COMMAND: str = "command"
 
 TRANSCRIPT_TAIL_BYTES: int = 2 * 1024 * 1024
 TRANSCRIPT_TEXT_MAX: int = 200
-SHELL_TOOL_NAMES: Tuple[str, ...] = ("Bash", "PowerShell", "run_command")
+SHELL_TOOL_NAMES: tuple[str, ...] = ("Bash", "PowerShell", "run_command")
 
 
 @dataclass(frozen=True)
@@ -94,9 +95,9 @@ class PromotionCandidate:
     occurrences: int
     confidence: float
     recommended_tier: str
-    sources: Tuple[str, ...] = field(default_factory=tuple)
+    sources: tuple[str, ...] = field(default_factory=tuple)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -110,9 +111,9 @@ class PromotionResult:
     status: str
     target_path: str
     proposal_path: str
-    violations: Tuple[str, ...] = field(default_factory=tuple)
+    violations: tuple[str, ...] = field(default_factory=tuple)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -120,7 +121,7 @@ class PromotionResult:
 class AxisEvaluation:
     name: str
     score: int
-    evidence: Tuple[str, ...]
+    evidence: tuple[str, ...]
     improvement: str = ""
 
 
@@ -128,14 +129,14 @@ class AxisEvaluation:
 class EvaluationReport:
     overall_score: float
     verdict: str
-    axes: Tuple[AxisEvaluation, ...]
+    axes: tuple[AxisEvaluation, ...]
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 @contextmanager
-def _plugin_data_env(plugin_data_dir: Optional[Path]) -> Iterator[None]:
+def _plugin_data_env(plugin_data_dir: Path | None) -> Iterator[None]:
     prev_env = os.environ.get(ENV_AGY_PLUGIN_DATA)
     if plugin_data_dir is not None:
         os.environ[ENV_AGY_PLUGIN_DATA] = str(plugin_data_dir)
@@ -149,7 +150,7 @@ def _plugin_data_env(plugin_data_dir: Optional[Path]) -> Iterator[None]:
                 os.environ[ENV_AGY_PLUGIN_DATA] = prev_env
 
 
-def _observations_file(repo_root: Path, scope: str, plugin_data_dir: Optional[Path]) -> Path:
+def _observations_file(repo_root: Path, scope: str, plugin_data_dir: Path | None) -> Path:
     if scope == SCOPE_GLOBAL:
         base = resolve_plugin_data_dir(plugin_data_dir) / DIR_INSTINCTS
     else:
@@ -171,8 +172,8 @@ def record_observation(
     learning: str,
     domain: str = DEFAULT_DOMAIN,
     scope: str = SCOPE_PROJECT,
-    plugin_data_dir: Optional[Path] = None,
-) -> Optional[Dict[str, Any]]:
+    plugin_data_dir: Path | None = None,
+) -> dict[str, Any] | None:
     """Registra una observación sanitizada en observations.jsonl."""
     combined = f"{trigger}\n{learning}"
     if check_prompt_injection(combined):
@@ -185,14 +186,14 @@ def record_observation(
     norm_scope = scope if scope in (SCOPE_PROJECT, SCOPE_GLOBAL) else SCOPE_PROJECT
 
     obs_path = _observations_file(repo_root, norm_scope, plugin_data_dir)
-    entry: Dict[str, Any] = {
+    entry: dict[str, Any] = {
         "id": clean_id,
         "fingerprint": _fingerprint_pattern(clean_trigger, clean_learning),
         KEY_TRIGGER: clean_trigger,
         KEY_LEARNING: clean_learning,
         KEY_DOMAIN: domain,
         KEY_SCOPE: norm_scope,
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
     }
 
     try:
@@ -218,7 +219,7 @@ def append_observation(
         if obs_path.stat().st_size <= max_bytes:
             return
         lines = [ln for ln in obs_path.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
-        kept: List[str] = []
+        kept: list[str] = []
         budget = max_bytes // 2  # deja margen para no recortar en cada escritura
         for ln in reversed(lines[-max(1, keep):]):
             budget -= len(ln.encode("utf-8")) + 1
@@ -229,9 +230,9 @@ def append_observation(
 
 
 def _ingest_single_learning(
-    item: Dict[str, Any],
+    item: dict[str, Any],
     repo_root: Path,
-    plugin_data_dir: Optional[Path],
+    plugin_data_dir: Path | None,
 ) -> None:
     lid = str(item.get("id") or item.get("pattern_id") or "session-learning")
     trig = str(item.get(KEY_TRIGGER) or "session stop observation")
@@ -247,7 +248,7 @@ def _ingest_single_learning(
 def _ingest_explicit_learnings(
     learnings: Any,
     repo_root: Path,
-    plugin_data_dir: Optional[Path],
+    plugin_data_dir: Path | None,
 ) -> None:
     if not isinstance(learnings, list):
         return
@@ -262,7 +263,7 @@ def _ingest_repeated_items(
     prefix: str,
     domain: str,
     repo_root: Path,
-    plugin_data_dir: Optional[Path],
+    plugin_data_dir: Path | None,
 ) -> None:
     if not isinstance(items, list):
         return
@@ -290,14 +291,14 @@ def _first_line(text: str) -> str:
     return stripped.splitlines()[0][:TRANSCRIPT_TEXT_MAX] if stripped else ""
 
 
-def _tool_result_text(block: Dict[str, Any]) -> str:
+def _tool_result_text(block: dict[str, Any]) -> str:
     content = block.get("content")
     if isinstance(content, list):
         content = " ".join(str(c.get("text") or "") for c in content if isinstance(c, dict))
     return _first_line(str(content or ""))
 
 
-def _read_transcript_tail(transcript: Path) -> List[str]:
+def _read_transcript_tail(transcript: Path) -> list[str]:
     with transcript.open("rb") as handle:
         handle.seek(0, os.SEEK_END)
         size = handle.tell()
@@ -307,7 +308,7 @@ def _read_transcript_tail(transcript: Path) -> List[str]:
     return lines[1:] if size > TRANSCRIPT_TAIL_BYTES else lines
 
 
-def _collect_from_block(block: Dict[str, Any], commands: List[str], errors: List[str]) -> None:
+def _collect_from_block(block: dict[str, Any], commands: list[str], errors: list[str]) -> None:
     kind = block.get("type")
     if kind == "tool_use" and block.get("name") in SHELL_TOOL_NAMES:
         tool_input = block.get("input")
@@ -320,10 +321,10 @@ def _collect_from_block(block: Dict[str, Any], commands: List[str], errors: List
             errors.append(err)
 
 
-def extract_transcript_signals(transcript_path: str) -> Tuple[List[str], List[str]]:
+def extract_transcript_signals(transcript_path: str) -> tuple[list[str], list[str]]:
     """Extrae comandos de shell y errores de herramientas del transcript JSONL (Claude Code)."""
-    commands: List[str] = []
-    errors: List[str] = []
+    commands: list[str] = []
+    errors: list[str] = []
     path = Path(transcript_path).expanduser() if transcript_path else None
     if path is None or not path.is_file():
         return commands, errors
@@ -341,7 +342,7 @@ def extract_transcript_signals(transcript_path: str) -> Tuple[List[str], List[st
     return commands, errors
 
 
-def _payload_signals(data: Dict[str, Any]) -> Tuple[Any, Any]:
+def _payload_signals(data: dict[str, Any]) -> tuple[Any, Any]:
     commands = data.get("commands")
     errors = data.get("errors")
     if commands is None and errors is None:
@@ -349,7 +350,7 @@ def _payload_signals(data: Dict[str, Any]) -> Tuple[Any, Any]:
     return commands, errors
 
 
-def _parse_observation_file(obs_file: Path) -> List[Dict[str, Any]]:
+def _parse_observation_file(obs_file: Path) -> list[dict[str, Any]]:
     if not obs_file.is_file():
         return []
     try:
@@ -357,7 +358,7 @@ def _parse_observation_file(obs_file: Path) -> List[Dict[str, Any]]:
     except OSError:
         return []
 
-    records: List[Dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
     for line in lines:
         if not line.strip():
             continue
@@ -370,8 +371,8 @@ def _parse_observation_file(obs_file: Path) -> List[Dict[str, Any]]:
     return records
 
 
-def _load_observations(repo_root: Path, scope: str, plugin_data_dir: Optional[Path]) -> List[Dict[str, Any]]:
-    records: List[Dict[str, Any]] = []
+def _load_observations(repo_root: Path, scope: str, plugin_data_dir: Path | None) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
     if scope in (SCOPE_PROJECT, SCOPE_ALL):
         records.extend(_parse_observation_file(repo_root / DIR_AGENTS / DIR_INSTINCTS / OBSERVATIONS_FILENAME))
     if scope in (SCOPE_GLOBAL, SCOPE_ALL):

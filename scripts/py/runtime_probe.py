@@ -17,7 +17,8 @@ import json
 from pathlib import Path
 import sys
 import time
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,7 +53,7 @@ class HealthCheck:
     latency_ms: int
     error: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -64,18 +65,18 @@ class LogSummary:
     warnings: int
     sample: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
 @dataclass(frozen=True)
 class ProbeReport:
     status: str
-    health: Tuple[HealthCheck, ...]
-    logs: Tuple[LogSummary, ...]
-    slo_breaches: Tuple[str, ...]
+    health: tuple[HealthCheck, ...]
+    logs: tuple[LogSummary, ...]
+    slo_breaches: tuple[str, ...]
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "status": self.status,
             "health": [h.to_dict() for h in self.health],
@@ -118,7 +119,7 @@ def summarize_log(path: Path, max_lines: int = MAX_TAIL_LINES) -> LogSummary:
     except OSError as exc:
         return LogSummary(path=str(path), lines_read=0, errors=1, warnings=0, sample=_safe_redact(str(exc), 120))
     tail = lines[-max_lines:] if max_lines > 0 else lines
-    err_lines: List[str] = []
+    err_lines: list[str] = []
     warn_count = 0
     for line in tail:
         low = line.lower()
@@ -136,7 +137,7 @@ def summarize_log(path: Path, max_lines: int = MAX_TAIL_LINES) -> LogSummary:
     )
 
 
-def _str_list(raw: Any) -> Tuple[str, ...]:
+def _str_list(raw: Any) -> tuple[str, ...]:
     if isinstance(raw, list):
         return tuple(str(x).strip() for x in raw if str(x).strip())
     if isinstance(raw, str) and raw.strip():
@@ -145,8 +146,8 @@ def _str_list(raw: Any) -> Tuple[str, ...]:
 
 
 def _check_slo_breaches(health: Sequence[HealthCheck], logs: Sequence[LogSummary],
-                        slo: Mapping[str, Any]) -> Tuple[str, ...]:
-    breaches: List[str] = []
+                        slo: Mapping[str, Any]) -> tuple[str, ...]:
+    breaches: list[str] = []
     for h in health:
         if not h.ok:
             breaches.append(f"Health FAIL {h.url} ({h.error or h.status_code})")
@@ -164,7 +165,7 @@ def _check_slo_breaches(health: Sequence[HealthCheck], logs: Sequence[LogSummary
 
 
 def probe(root: Path, urls: Sequence[str] = (), log_files: Sequence[Path] = (),
-          environ: Optional[Mapping[str, str]] = None) -> ProbeReport:
+          environ: Mapping[str, str] | None = None) -> ProbeReport:
     repo_root = root.resolve()
     cfg = aecb_config.load(repo_root, environ)
     target_urls = tuple(dict.fromkeys([*_str_list(cfg.get(KEY_HEALTH_URLS)), *urls]))
@@ -183,7 +184,7 @@ def probe(root: Path, urls: Sequence[str] = (), log_files: Sequence[Path] = (),
 
 
 def render_compact(report: ProbeReport, max_bytes: int = MAX_OUTPUT_BYTES) -> str:
-    lines: List[str] = [f"[runtime-probe] status={report.status}"]
+    lines: list[str] = [f"[runtime-probe] status={report.status}"]
     for h in report.health:
         state = "OK" if h.ok else "FAIL"
         lines.append(f"- health {state} {h.url} code={h.status_code} {h.latency_ms}ms {h.error}".rstrip())
@@ -203,7 +204,7 @@ def render_compact(report: ProbeReport, max_bytes: int = MAX_OUTPUT_BYTES) -> st
     return clipped + suffix
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Sonda de runtime acotada (<= 4 KB) con redacción.")
     parser.add_argument("--repo", type=Path, default=Path("."))
     parser.add_argument("--url", action="append", default=[])
@@ -212,7 +213,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     report = probe(args.repo, urls=args.url, log_files=args.log_file)
     if args.json:

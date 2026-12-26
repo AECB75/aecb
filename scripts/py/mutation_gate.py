@@ -20,7 +20,8 @@ import shlex
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -61,16 +62,16 @@ class MutationResult:
     status: str
     profile: str
     tool: str
-    score: Optional[float]
+    score: float | None
     min_score: float
     returncode: int
     message: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def parse_mutation_score(output: str) -> Optional[float]:
+def parse_mutation_score(output: str) -> float | None:
     text = output or ""
     labeled = _SCORE_LABEL_RE.search(text)
     if labeled:
@@ -101,7 +102,7 @@ def _has_stryker_config(root: Path) -> bool:
     )
 
 
-def _adapter_for_profile(root: Path, prof: str) -> Tuple[str, Tuple[str, ...]]:
+def _adapter_for_profile(root: Path, prof: str) -> tuple[str, tuple[str, ...]]:
     if prof == PROFILE_PYTHON and shutil.which("mutmut") and _has_python_mutmut_config(root):
         return "mutmut", ("mutmut", "run")
     if prof == PROFILE_JAVA and (root / "pom.xml").is_file() and shutil.which("mvn"):
@@ -117,7 +118,7 @@ def _adapter_for_profile(root: Path, prof: str) -> Tuple[str, Tuple[str, ...]]:
 
 
 def resolve_mutation_command(root: Path, profile: str = "",
-                             environ: Optional[Mapping[str, str]] = None) -> Tuple[str, str, Tuple[str, ...]]:
+                             environ: Mapping[str, str] | None = None) -> tuple[str, str, tuple[str, ...]]:
     repo_root = root.resolve()
     cfg = aecb_config.load(repo_root, environ)
     raw = cfg.get(KEY_CMD)
@@ -152,8 +153,8 @@ def _clip(text: str) -> str:
     return cleaned[: MAX_MSG_CHARS - 3].rstrip() + "..."
 
 
-def run_mutation_gate(root: Path, profile: str = "", min_score: Optional[float] = None,
-                      environ: Optional[Mapping[str, str]] = None) -> MutationResult:
+def run_mutation_gate(root: Path, profile: str = "", min_score: float | None = None,
+                      environ: Mapping[str, str] | None = None) -> MutationResult:
     repo_root = root.resolve()
     try:
         cfg = aecb_config.load(repo_root, environ)
@@ -186,7 +187,7 @@ def run_mutation_gate(root: Path, profile: str = "", min_score: Optional[float] 
     return MutationResult(STATUS_OK if passed else STATUS_FAIL, eff_prof, tool, score, eff_min, proc.returncode, msg)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Compuerta opcional de mutation testing.")
     parser.add_argument("--repo", type=Path, default=Path("."))
     parser.add_argument("--profile", default="")
@@ -195,7 +196,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     res = run_mutation_gate(args.repo, profile=args.profile, min_score=args.min_score)
     if args.json:

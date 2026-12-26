@@ -31,7 +31,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -62,7 +63,7 @@ CCUSAGE_HINT = "ccusage no está en el PATH. Es gratuito (MIT): npm install -g c
 EXTENSIONS_REL = Path(".vscode") / "extensions.json"
 
 # Extensiones gratuitas, publicadas en el Marketplace de VS Code y en Open VSX (Antigravity).
-RECOMMENDED_EXTENSIONS: Tuple[Tuple[str, str], ...] = (
+RECOMMENDED_EXTENSIONS: tuple[tuple[str, str], ...] = (
     ("anthropic.claude-code", "Claude Code en el editor (diffs, @-menciones, /ide)"),
     ("gruntfuggly.todo-tree", "panel de TODO/FIXME del código"),
     ("eamodio.gitlens", "estado Git, blame y ramas (las funciones Pro no hacen falta)"),
@@ -77,7 +78,7 @@ class UiError(RuntimeError):
 
 # --------------------------------------------------------------------------- settings.json de Claude Code
 
-def repo_root(start: Optional[Path] = None) -> Path:
+def repo_root(start: Path | None = None) -> Path:
     current = (start or Path.cwd()).resolve()
     for folder in (current, *current.parents):
         if (folder / ".git").exists():
@@ -85,7 +86,7 @@ def repo_root(start: Optional[Path] = None) -> Path:
     return current
 
 
-def settings_path(scope: str, start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> Path:
+def settings_path(scope: str, start: Path | None = None, environ: Mapping[str, str] | None = None) -> Path:
     env = os.environ if environ is None else environ
     if scope == "user":
         base = env.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
@@ -94,7 +95,7 @@ def settings_path(scope: str, start: Optional[Path] = None, environ: Optional[Ma
     return repo_root(start) / ".claude" / name
 
 
-def agy_settings_path(home: Optional[Path] = None) -> Path:
+def agy_settings_path(home: Path | None = None) -> Path:
     """settings.json del CLI de Antigravity (allí vive su ``statusLine``)."""
     return (home or Path.home()) / ".gemini" / "antigravity-cli" / SETTINGS_JSON
 
@@ -103,7 +104,7 @@ def _quoted(path: str) -> str:
     return f'"{path}"' if " " in path else path
 
 
-def statusline_command(script: Optional[Path] = None, harness: str = HARNESSES[0]) -> str:
+def statusline_command(script: Path | None = None, harness: str = HARNESSES[0]) -> str:
     target = (script or _HERE / SCRIPT_NAME).resolve().as_posix()
     if harness == HARNESSES[1]:
         # El CLI de Antigravity usa sh -c o cmd /c: el intérprete va con ruta absoluta y sin sintaxis de shell.
@@ -111,7 +112,7 @@ def statusline_command(script: Optional[Path] = None, harness: str = HARNESSES[0
     return f'P=$(command -v python || command -v python3); "$P" "{target}"'
 
 
-def _read_json(path: Path) -> Dict[str, Any]:
+def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     data = json.loads(path.read_text(encoding=ENCODING) or "{}")
@@ -129,7 +130,7 @@ def is_ours(entry: Any) -> bool:
     return isinstance(entry, dict) and SCRIPT_NAME in str(entry.get(KEY_COMMAND, ""))
 
 
-def statusline_on(path: Path, force: bool = False, script: Optional[Path] = None, harness: str = HARNESSES[0]) -> bool:
+def statusline_on(path: Path, force: bool = False, script: Path | None = None, harness: str = HARNESSES[0]) -> bool:
     """Escribe la status line de aecb. Devuelve True si cambió algo."""
     data = _read_json(path)
     current = data.get(KEY_STATUSLINE)
@@ -155,16 +156,16 @@ def statusline_off(path: Path) -> bool:
     return True
 
 
-def _script_in(command: str) -> Optional[Path]:
+def _script_in(command: str) -> Path | None:
     for chunk in command.split('"'):
         if chunk.endswith(SCRIPT_NAME):
             return Path(chunk)
     return None
 
 
-def repair(paths: Sequence[Path], script: Optional[Path] = None) -> List[Path]:
+def repair(paths: Sequence[Path], script: Path | None = None) -> list[Path]:
     """Actualiza la ruta de las status lines de aecb que apuntan a un script que ya no existe."""
-    fixed: List[Path] = []
+    fixed: list[Path] = []
     for path in paths:
         try:
             data = _read_json(path)
@@ -185,7 +186,7 @@ def repair(paths: Sequence[Path], script: Optional[Path] = None) -> List[Path]:
 
 # --------------------------------------------------------------------------- .governance/aecb.json
 
-def set_project_value(key: str, value: Any, start: Optional[Path] = None) -> Path:
+def set_project_value(key: str, value: Any, start: Path | None = None) -> Path:
     """Guarda ``key`` (con puntos) en .governance/aecb.json del repo (idempotente)."""
     path = aecb_config.find_project_file(start) or (repo_root(start) / aecb_config.PROJECT_FILE)
     data = _read_json(path)
@@ -201,9 +202,9 @@ def set_project_value(key: str, value: Any, start: Optional[Path] = None) -> Pat
 
 # --------------------------------------------------------------------------- VS Code / Antigravity
 
-def merge_recommendations(path: Path, ids: Sequence[str]) -> Tuple[bool, List[str]]:
+def merge_recommendations(path: Path, ids: Sequence[str]) -> tuple[bool, list[str]]:
     """Añade ``ids`` a ``recommendations`` sin quitar nada. (cambió, añadidas)."""
-    data: Dict[str, Any] = {}
+    data: dict[str, Any] = {}
     if path.is_file():
         try:
             data = json.loads(path.read_text(encoding=ENCODING) or "{}")
@@ -220,7 +221,7 @@ def merge_recommendations(path: Path, ids: Sequence[str]) -> Tuple[bool, List[st
 
 # --------------------------------------------------------------------------- comandos
 
-def _scope_paths(start: Optional[Path] = None) -> List[Path]:
+def _scope_paths(start: Path | None = None) -> list[Path]:
     return [*(settings_path(scope, start) for scope in SCOPES), agy_settings_path()]
 
 
@@ -287,9 +288,9 @@ def _token_monitor() -> Any:
     return session_token_monitor
 
 
-def agy_usage_rows(report: str, transcripts: Sequence[Path]) -> List[Tuple[str, int, int]]:
+def agy_usage_rows(report: str, transcripts: Sequence[Path]) -> list[tuple[str, int, int]]:
     """(clave, sesiones, tokens estimados) por día, mes o sesión; lo más reciente primero."""
-    totals: Dict[str, List[int]] = {}
+    totals: dict[str, list[int]] = {}
     for path in transcripts:
         tokens = _token_monitor().analyze_transcript(path).estimated_tokens
         if report == REPORT_SESSION:
@@ -304,7 +305,7 @@ def agy_usage_rows(report: str, transcripts: Sequence[Path]) -> List[Tuple[str, 
     return [(key, n, tok) for key, (n, tok) in sorted(totals.items(), reverse=True)]
 
 
-def cmd_usage_agy(report: str, home: Optional[Path] = None) -> int:
+def cmd_usage_agy(report: str, home: Path | None = None) -> int:
     if report not in AGY_REPORTS:
         print(f"{PREFIX} usage {report}: no aplica en Antigravity (usa {', '.join(AGY_REPORTS)}).")
         return 0
@@ -347,7 +348,7 @@ def cmd_vscode(args: argparse.Namespace) -> int:
     return 0
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="UI de aecb: status line, avisos, ccusage y extensiones.")
     parser.add_argument("--quiet", action="store_true")
     sub = parser.add_subparsers(dest="command")
@@ -371,7 +372,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     handlers = {
         "statusline": cmd_statusline,

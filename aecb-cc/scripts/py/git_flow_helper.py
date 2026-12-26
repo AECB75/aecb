@@ -16,7 +16,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -45,7 +45,7 @@ def _run(
     cwd: Path,
     check: bool = True,
     capture: bool = False,
-    env: Optional[Dict[str, str]] = None,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         list(cmd),
@@ -233,7 +233,7 @@ def _action_create_pr(args: argparse.Namespace, repo_root: Path) -> int:
 
 def _action_complete_task(args: argparse.Namespace, extra: Sequence[str], repo_root: Path) -> int:
     aecb_script = repo_root / "scripts" / "py" / "aecb.py"
-    cmd: List[str] = [sys.executable, str(aecb_script), "complete-task-pr"]
+    cmd: list[str] = [sys.executable, str(aecb_script), "complete-task-pr"]
     if args.title:
         cmd.extend([FLAG_TITLE, args.title])
     if args.body:
@@ -246,7 +246,7 @@ def _action_complete_task(args: argparse.Namespace, extra: Sequence[str], repo_r
     return int(_run(cmd, repo_root, check=False).returncode)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> tuple[argparse.Namespace, List[str]]:
+def parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, list[str]]:
     parser = argparse.ArgumentParser(description="Asistente Git Flow multiplataforma para aecb.")
     parser.add_argument("--action", "-Action", choices=ACTIONS, required=True)
     parser.add_argument("--type", "-Type", choices=BRANCH_TYPES, default="feat")
@@ -266,7 +266,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> tuple[argparse.Namespace
     return parser.parse_known_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args, extra = parse_args(argv)
     repo_root = args.repo.resolve()
     try:

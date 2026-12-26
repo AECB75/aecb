@@ -15,7 +15,6 @@ from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
 import time
-from typing import List, Optional
 
 import aecb_llm_env
 
@@ -38,17 +37,17 @@ class AuditEvent:
     tool: str = ""
     duration_ms: int = 0
     confirmation: str = ""
-    hits: List[str] = field(default_factory=list)
+    hits: list[str] = field(default_factory=list)
 
 
 class AuditLog:
     """Registro de solo añadir. ``path=None`` lo desactiva (pruebas o sin estado)."""
 
-    def __init__(self, path: Optional[Path]) -> None:
+    def __init__(self, path: Path | None) -> None:
         self.path = path
 
     @classmethod
-    def for_root(cls, root: Optional[Path] = None) -> "AuditLog":
+    def for_root(cls, root: Path | None = None) -> "AuditLog":
         return cls(aecb_llm_env.state_dir(root) / AUDIT_FILE)
 
     def record(self, event: AuditEvent) -> None:

@@ -13,7 +13,8 @@ from pathlib import Path
 import re
 import shutil
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -36,8 +37,8 @@ from ledger_fs import (  # noqa: E402, F401
 SPRINT_VALUE_RE = re.compile(r"^(unassigned|[1-9][0-9]*)$")
 BACKUP_RE = re.compile(r"^backup-[0-9]+$")
 SEP_ROW_RE = re.compile(r"^\|(?:\s*:?-{3,}:?\s*\|)+\s*$")
-STATUSES: Tuple[str, ...] = ("todo", "in-progress", "review", "done")
-POINTS: Tuple[str, ...] = ("1", "2", "3", "5", "8")
+STATUSES: tuple[str, ...] = ("todo", "in-progress", "review", "done")
+POINTS: tuple[str, ...] = ("1", "2", "3", "5", "8")
 DERIVED = "<!-- Derived from story files"
 _MAX_COUNT = 50
 _EPIC_HEADER = "| ID | Title | Status |\n| --- | --- | --- |"
@@ -87,12 +88,12 @@ def recover(ledger_dir: Path) -> int:
     return rolled_back
 
 
-def _field(md: str, name: str) -> Optional[str]:
+def _field(md: str, name: str) -> str | None:
     match = re.search(rf"^\*\*{re.escape(name)}:\*\*[ \t]*(.+)$", md, re.MULTILINE)
     return match.group(1).strip() if match else None
 
 
-def _parse_story(rel: str, md: str) -> Dict[str, Any]:
+def _parse_story(rel: str, md: str) -> dict[str, Any]:
     match = STORY_FILE_RE.match(rel)
     if not match:
         raise LedgerError(f"invalid story file: {rel}")
@@ -157,13 +158,13 @@ def _escape_cell(text: str) -> str:
     return text.replace("\\", "\\\\").replace("|", "\\|")
 
 
-def project(ledger_dir: Path, pending: Optional[Mapping[str, str]] = None) -> Tuple[List[Dict[str, Any]], Dict[str, str]]:
+def project(ledger_dir: Path, pending: Mapping[str, str] | None = None) -> tuple[list[dict[str, Any]], dict[str, str]]:
     overlay = pending or {}
 
     def _read(rel: str) -> str:
         return overlay[rel] if rel in overlay else lfs.read_snapshot(resolve_ledger_path(ledger_dir, rel))[0]
 
-    def _list(sub: str, pattern: re.Pattern[str]) -> List[str]:
+    def _list(sub: str, pattern: re.Pattern[str]) -> list[str]:
         target = ledger_dir / sub if sub else ledger_dir
         on_disk = [f"{sub}/{p.name}" if sub else p.name for p in target.iterdir()] if target.is_dir() else []
         return sorted({r for r in (*on_disk, *overlay.keys()) if pattern.match(r)})
@@ -173,7 +174,7 @@ def project(ledger_dir: Path, pending: Optional[Mapping[str, str]] = None) -> Tu
     for st in stories:
         if st[_KEY_SPRINT] != "unassigned" and f"sprints/sprint-{st[_KEY_SPRINT]}.md" not in sprints:
             raise LedgerError(f"{st['id']}.md: sprint {st[_KEY_SPRINT]} does not exist")
-    derived: Dict[str, str] = {}
+    derived: dict[str, str] = {}
     for rel in _list("epics", EPIC_FILE_RE):
         slug_match = EPIC_FILE_RE.match(rel)
         slug = slug_match.group(1) if slug_match else ""
@@ -196,7 +197,7 @@ def project(ledger_dir: Path, pending: Optional[Mapping[str, str]] = None) -> Tu
     return stories, derived
 
 
-def _init(ledger_dir: Path) -> Dict[str, Any]:
+def _init(ledger_dir: Path) -> dict[str, Any]:
     for sub in ("epics", "sprints"):
         (ledger_dir / sub).mkdir(parents=True, exist_ok=True)
     ignore = ledger_dir / ".gitignore"
@@ -208,7 +209,7 @@ def _init(ledger_dir: Path) -> Dict[str, Any]:
     return {"ok": True, "dir": str(ledger_dir)}
 
 
-def _allocate(root: Path, ledger_dir: Path, epic: str, count: int) -> Dict[str, Any]:
+def _allocate(root: Path, ledger_dir: Path, epic: str, count: int) -> dict[str, Any]:
     if not SLUG_RE.match(epic or "") or len(epic) > 64:
         raise LedgerError(f"invalid epic slug: {epic}")
     if not (ledger_dir / "epics" / f"{epic}.md").exists():
@@ -220,7 +221,7 @@ def _allocate(root: Path, ledger_dir: Path, epic: str, count: int) -> Dict[str, 
     names = [p.name for p in ledger_dir.iterdir()] + [f"{p.name}.md" for p in reg.iterdir()]
     taken = [int(m.group(2)) for name in names if (m := STORY_FILE_RE.match(name)) and m.group(1) == epic]
     num = max(taken, default=0)
-    ids: List[str] = []
+    ids: list[str] = []
     while len(ids) < count:
         num += 1
         sid = f"{epic}-{num}"
@@ -232,8 +233,8 @@ def _allocate(root: Path, ledger_dir: Path, epic: str, count: int) -> Dict[str, 
     return {"ids": ids}
 
 
-def _publish(ledger_dir: Path, txn: Path, all_files: Mapping[str, str], create: Mapping[str, str]) -> Dict[str, Any]:
-    entries: List[Dict[str, Any]] = []
+def _publish(ledger_dir: Path, txn: Path, all_files: Mapping[str, str], create: Mapping[str, str]) -> dict[str, Any]:
+    entries: list[dict[str, Any]] = []
     for idx, (rel, content) in enumerate(all_files.items()):
         target = resolve_ledger_path(ledger_dir, rel)
         existed = target.exists()
@@ -265,11 +266,11 @@ def _publish(ledger_dir: Path, txn: Path, all_files: Mapping[str, str], create: 
     return {"ok": True, "written": [e[_KEY_PATH] for e in entries]}
 
 
-def _normalize_batch(changes: Mapping[str, Any]) -> Tuple[Dict[str, str], Dict[str, str]]:
+def _normalize_batch(changes: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
     seen: set[str] = set()
 
-    def _norm(raw: Any) -> Dict[str, str]:
-        out: Dict[str, str] = {}
+    def _norm(raw: Any) -> dict[str, str]:
+        out: dict[str, str] = {}
         for rel, content in (raw or {}).items():
             key = str(rel).replace("\\", "/")
             if key in seen:
@@ -281,7 +282,7 @@ def _normalize_batch(changes: Mapping[str, Any]) -> Tuple[Dict[str, str], Dict[s
     return _norm(changes.get("create")), _norm(changes.get("update"))
 
 
-def _apply(root: Path, ledger_dir: Path, changes: Mapping[str, Any]) -> Dict[str, Any]:
+def _apply(root: Path, ledger_dir: Path, changes: Mapping[str, Any]) -> dict[str, Any]:
     create, update = _normalize_batch(changes)
     reg = lfs.registry_dir(root, ledger_dir)
     for rel, content in create.items():
@@ -313,9 +314,9 @@ def _apply(root: Path, ledger_dir: Path, changes: Mapping[str, Any]) -> Dict[str
         raise
 
 
-def _parse_args(argv: Sequence[str]) -> Tuple[Optional[str], Dict[str, str]]:
-    pos: List[str] = []
-    opts: Dict[str, str] = {}
+def _parse_args(argv: Sequence[str]) -> tuple[str | None, dict[str, str]]:
+    pos: list[str] = []
+    opts: dict[str, str] = {}
     idx = 0
     while idx < len(argv):
         if argv[idx].startswith("--"):
@@ -328,7 +329,7 @@ def _parse_args(argv: Sequence[str]) -> Tuple[Optional[str], Dict[str, str]]:
     return (pos[0] if pos else None), opts
 
 
-def _dispatch_write(cmd: Optional[str], root: Path, ledger_dir: Path, opts: Mapping[str, str]) -> Dict[str, Any]:
+def _dispatch_write(cmd: str | None, root: Path, ledger_dir: Path, opts: Mapping[str, str]) -> dict[str, Any]:
     wait_ms = int(opts.get("wait-ms", "5000"))
     if wait_ms < 0 or wait_ms > 60000:
         raise LedgerError("--wait-ms must be an integer in 0..60000")
@@ -346,7 +347,7 @@ def _dispatch_write(cmd: Optional[str], root: Path, ledger_dir: Path, opts: Mapp
         raise LedgerError(f"unknown command: {cmd}")
 
 
-def _status(ledger_dir: Path) -> Dict[str, Any]:
+def _status(ledger_dir: Path) -> dict[str, Any]:
     holder = lfs.read_lock(ledger_dir)
     pending_txn = (ledger_dir / TXN_DIR).exists()
     rec_pending = pending_txn and (holder is None or lfs.is_stale(holder))
@@ -356,7 +357,7 @@ def _status(ledger_dir: Path) -> Dict[str, Any]:
     return {"stories": stories, "drift": list(derived.keys()), "recoveryPending": rec_pending}
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     try:
         cmd, opts = _parse_args(list(sys.argv[1:] if argv is None else argv))
         root = Path(opts.get("root") or ".").resolve()

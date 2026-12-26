@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
@@ -35,17 +35,17 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def _govern(repo: Path, llm: Dict[str, Any]) -> None:
+def _govern(repo: Path, llm: dict[str, Any]) -> None:
     gov = repo / ".governance"
     gov.mkdir(exist_ok=True)
     (gov / "aecb.json").write_text(json.dumps({"llm": llm}), encoding="utf-8")
 
 
-def _claude(path: str, cwd: Path, tool: str = "Read") -> Dict[str, Any]:
+def _claude(path: str, cwd: Path, tool: str = "Read") -> dict[str, Any]:
     return {"tool_name": tool, "tool_input": {"file_path": path}, "cwd": str(cwd)}
 
 
-def _decision(out: Dict[str, Any]) -> str:
+def _decision(out: dict[str, Any]) -> str:
     return out["hookSpecificOutput"]["permissionDecision"]
 
 
@@ -95,7 +95,7 @@ def test_guard_noop_without_globs(repo: Path) -> None:
     ({"url": "https://gw.example/v1", "allow_private_remote": True}, "no pase por el contexto"),
 ])
 def test_guard_advice_depends_on_addon_destination(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                                    env_llm: Dict[str, Any], expected: str) -> None:
+                                                    env_llm: dict[str, Any], expected: str) -> None:
     monkeypatch.setattr(locate, "find", lambda *_a, **_k: tmp_path)
     env = tmp_path / "envdir" / "aecb"
     env.mkdir(parents=True)

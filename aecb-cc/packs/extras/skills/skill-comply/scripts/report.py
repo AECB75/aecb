@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from pathlib import Path
 
 from scripts.grader import ComplianceResult
@@ -24,7 +24,7 @@ def generate_report(
         results: List of (scenario_level_name, ComplianceResult, observations) tuples.
         scenarios: Original scenario definitions with prompts.
     """
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     overall = _overall_compliance(results)
     threshold = spec.threshold_promote_to_hook
 

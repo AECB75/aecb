@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import List
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -68,7 +67,7 @@ def test_max_minutes_and_max_iters_limits(tmp_path: Path) -> None:
     fl_path = _setup_repo(tmp_path)
     fl.add_feature(fl_path, "F-ERR", "Falla", ["fail"], [sys.executable, "-c", "import sys; sys.exit(1)"])
 
-    ticks: List[float] = [0.0, 120.0]
+    ticks: list[float] = [0.0, 120.0]
     res_time = al.run_loop(
         tmp_path,
         al.LoopConfig(max_iters=3, max_minutes=1.0, run_init_first=False),

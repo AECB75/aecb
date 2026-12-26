@@ -20,7 +20,8 @@ from pathlib import Path
 import re
 import sys
 import threading
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR: str = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -109,10 +110,10 @@ import workflow_mode  # noqa: E402
 
 
 def capture_stop_event(
-    payload: Optional[Dict[str, Any]] = None,
-    repo_root: Optional[Path] = None,
-    plugin_data_dir: Optional[Path] = None,
-) -> Dict[str, Any]:
+    payload: dict[str, Any] | None = None,
+    repo_root: Path | None = None,
+    plugin_data_dir: Path | None = None,
+) -> dict[str, Any]:
     """
     Hook pasivo Stop (RF-01 / CA-01):
     Ejecución sub-segundo (< 500 ms), 0 tokens en prompt, aislamiento total de fallos (devuelve {}).
@@ -142,7 +143,7 @@ def capture_stop_event(
     return {}
 
 
-def evaluate_agent_output(task: Optional[str], output: str) -> EvaluationReport:
+def evaluate_agent_output(task: str | None, output: str) -> EvaluationReport:
     """Evalúa la respuesta del agente en los 5 ejes de agent-self-evaluation."""
     text = output.strip()
     words = len(text.split())
@@ -194,7 +195,7 @@ class GotchaCandidate:
     markdown_bullet: str
     target_section: str = GOTCHA_SECTION_HEADING
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -211,8 +212,8 @@ def suggest_gotcha_candidates(
     scope: str = SCOPE_ALL,
     min_occurrences: int = DEFAULT_MIN_OCCURRENCES,
     limit: int = DEFAULT_LIMIT,
-    plugin_data_dir: Optional[Path] = None,
-) -> List[GotchaCandidate]:
+    plugin_data_dir: Path | None = None,
+) -> list[GotchaCandidate]:
     """Sugiere candidatos de ``## Gotchas`` tras fallos repetidos sin modificar skills."""
     candidates = discover_candidates(
         repo_root=repo_root,
@@ -221,7 +222,7 @@ def suggest_gotcha_candidates(
         limit=max(limit * 4, 20),
         plugin_data_dir=plugin_data_dir,
     )
-    gotchas: List[GotchaCandidate] = []
+    gotchas: list[GotchaCandidate] = []
     for cand in candidates:
         if not _is_failure_candidate(cand):
             continue
@@ -242,7 +243,7 @@ def suggest_gotcha_candidates(
     return gotchas
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Motor Unificado de Autodescubrimiento y Automejora (aecb)."
     )
@@ -275,7 +276,7 @@ def _read_stdin_nonblocking(timeout_sec: float = 0.05) -> str:
     if isinstance(sys.stdin, io.TextIOBase) and not hasattr(sys.stdin, "fileno"):
         return sys.stdin.read()
 
-    buf: List[str] = []
+    buf: list[str] = []
 
     def _reader() -> None:
         try:
@@ -289,8 +290,8 @@ def _read_stdin_nonblocking(timeout_sec: float = 0.05) -> str:
     return buf[0] if buf else ""
 
 
-def _handle_capture_stop_cli(repo_root: Path, plugin_data: Optional[Path]) -> int:
-    payload: Dict[str, Any] = {}
+def _handle_capture_stop_cli(repo_root: Path, plugin_data: Path | None) -> int:
+    payload: dict[str, Any] = {}
     try:
         raw = _read_stdin_nonblocking()
         if raw and raw.strip():
@@ -374,7 +375,7 @@ def _run_discover_cli(args: argparse.Namespace, repo_root: Path) -> int:
     return 0
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout, force=True)
     repo_root = args.repo_root.resolve()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Any, List
+from typing import Any
 
 import pytest
 
@@ -22,7 +22,7 @@ import agy_sdk_fakes as fakes  # noqa: E402
 
 
 class _SkillFakeAgent(fakes.FakeAgent):
-    calls: List[str] = []
+    calls: list[str] = []
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config=config, sandbox_status={"enabled": True})

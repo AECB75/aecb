@@ -19,7 +19,8 @@ import shlex
 import subprocess
 import sys
 import time
-from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -51,12 +52,12 @@ REL_INIT_PS1 = Path(".governance") / "init.ps1"
 @dataclass(frozen=True)
 class InitResult:
     status: str
-    command: Tuple[str, ...]
+    command: tuple[str, ...]
     returncode: int
     duration_ms: int
     output: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["command"] = list(self.command)
         return data
@@ -70,7 +71,7 @@ def _clamp_timeout(raw: Any) -> float:
     return max(MIN_TIMEOUT_S, min(MAX_TIMEOUT_S, val))
 
 
-def _configured_command(cfg: aecb_config.Config) -> Tuple[str, ...]:
+def _configured_command(cfg: aecb_config.Config) -> tuple[str, ...]:
     raw = cfg.get(CONFIG_CMD_KEY)
     if isinstance(raw, list):
         return tuple(str(x).strip() for x in raw if str(x).strip())
@@ -79,7 +80,7 @@ def _configured_command(cfg: aecb_config.Config) -> Tuple[str, ...]:
     return ()
 
 
-def _script_command(repo_root: Path, rel: Path, launcher: Tuple[str, ...]) -> Tuple[str, ...]:
+def _script_command(repo_root: Path, rel: Path, launcher: tuple[str, ...]) -> tuple[str, ...]:
     candidate = repo_root / rel
     if not candidate.is_file():
         return ()
@@ -89,9 +90,9 @@ def _script_command(repo_root: Path, rel: Path, launcher: Tuple[str, ...]) -> Tu
     return launcher + (str(resolved),)
 
 
-def resolve_init_command(root: Path, environ: Optional[Mapping[str, str]] = None) -> Tuple[str, ...]:
+def resolve_init_command(root: Path, environ: Mapping[str, str] | None = None) -> tuple[str, ...]:
     repo_root = root.resolve()
-    explicit: Tuple[str, ...] = ()
+    explicit: tuple[str, ...] = ()
     try:
         cfg = aecb_config.load(repo_root, environ)
         explicit = _configured_command(cfg)
@@ -113,8 +114,8 @@ def _clip(text: str, limit: int) -> str:
     return cleaned[: max(0, limit - 3)].rstrip() + "..."
 
 
-def run_init(root: Path, timeout_s: Optional[float] = None,
-             environ: Optional[Mapping[str, str]] = None) -> InitResult:
+def run_init(root: Path, timeout_s: float | None = None,
+             environ: Mapping[str, str] | None = None) -> InitResult:
     repo_root = root.resolve()
     cmd = resolve_init_command(repo_root, environ)
     if not cmd:
@@ -155,7 +156,7 @@ def _hook_line(res: InitResult) -> str:
     return _clip(f"[session-init] FAIL (exit {res.returncode}){detail}", ONE_LINE_MAX)
 
 
-def _read_stdin_cwd() -> Optional[Path]:
+def _read_stdin_cwd() -> Path | None:
     try:
         raw = sys.stdin.read() if sys.stdin is not None and not sys.stdin.isatty() else ""
         data = json.loads(raw) if raw.strip() else {}
@@ -166,7 +167,7 @@ def _read_stdin_cwd() -> Optional[Path]:
     return None
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Contrato de inicialización de sesión (session-init).")
     parser.add_argument("--repo", type=Path, default=None, help="Raíz del repositorio.")
     parser.add_argument("--hook", action="store_true", help="Modo hook fail-open para SessionStart.")
@@ -176,7 +177,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     stdin_cwd = _read_stdin_cwd() if args.hook and args.repo is None else None
     repo = (args.repo or stdin_cwd or Path.cwd()).resolve()

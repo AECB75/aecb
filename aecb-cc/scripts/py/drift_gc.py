@@ -13,12 +13,13 @@ Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import hashlib
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -39,11 +40,11 @@ _K_UNFILLED = "unfilled_postmortems"
 _K_DOCS_ISSUES = "docs_map_issues"
 _K_MANIFEST = "manifest_drift"
 _K_CORRUPT = "corrupt_agent_files"
-AGENT_JSON_NAMES: Tuple[str, ...] = ("feature_list.json", "task_graph.json", "bookmarks.json")
+AGENT_JSON_NAMES: tuple[str, ...] = ("feature_list.json", "task_graph.json", "bookmarks.json")
 
 
-def _rel_list(paths: Sequence[Path], root: Path) -> List[str]:
-    out: List[str] = []
+def _rel_list(paths: Sequence[Path], root: Path) -> list[str]:
+    out: list[str] = []
     for p in paths:
         try:
             out.append(p.resolve().relative_to(root).as_posix())
@@ -52,8 +53,8 @@ def _rel_list(paths: Sequence[Path], root: Path) -> List[str]:
     return out
 
 
-def _scan_corrupt_agent_jsons(root: Path) -> List[str]:
-    issues: List[str] = []
+def _scan_corrupt_agent_jsons(root: Path) -> list[str]:
+    issues: list[str] = []
     agents_dir = root / ".agents"
     if not agents_dir.is_dir():
         return issues
@@ -72,7 +73,7 @@ def _scan_corrupt_agent_jsons(root: Path) -> List[str]:
     return issues
 
 
-def scan_drift(root: Path) -> Dict[str, Any]:
+def scan_drift(root: Path) -> dict[str, Any]:
     repo_root = root.resolve()
     hygiene = wa.scan_hygiene(repo_root)
     backups = _rel_list(hygiene.backups, repo_root)
@@ -92,7 +93,7 @@ def scan_drift(root: Path) -> Dict[str, Any]:
         + len(modified) + len(missing) + len(orphans)
         + len(corrupt_agents)
     )
-    stamp = datetime.now(timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = datetime.now(UTC).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
     return {
         "schema_version": 1,
         "generated_at": stamp,
@@ -119,7 +120,7 @@ def _report_cursor(report: Mapping[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(raw.encode(ENCODING)).hexdigest()[:24]
 
 
-def run_gc(root: Path) -> Tuple[Path, Dict[str, Any]]:
+def run_gc(root: Path) -> tuple[Path, dict[str, Any]]:
     repo_root = root.resolve()
     report = scan_drift(repo_root)
     target = repo_root / REPORT_REL
@@ -136,14 +137,14 @@ def run_gc(root: Path) -> Tuple[Path, Dict[str, Any]]:
     return target, report
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Barrido de deriva y Garbage Collection sin mutar código.")
     parser.add_argument("--repo", type=Path, default=Path("."))
     parser.add_argument("--json", action="store_true")
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     target, report = run_gc(args.repo)
     if args.json:

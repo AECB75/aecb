@@ -20,7 +20,8 @@ import logging
 from pathlib import Path
 import sys
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping
 import uuid
 
 logger = logging.getLogger("agy-sdk-hooks")
@@ -54,7 +55,7 @@ DECISION_DENY = "deny"
 K_ELAPSED_S = "elapsed_s"
 K_REMAINING_S = "remaining_s"
 
-HOOK_NAMES: Tuple[str, ...] = (
+HOOK_NAMES: tuple[str, ...] = (
     "on_session_start", "on_session_end", "pre_turn", "post_turn", "pre_tool_call_decide",
     "post_tool_call", "on_tool_error", "on_interaction", "on_compaction", "stop",
 )
@@ -69,14 +70,14 @@ class SessionContext:
     agent: str = DEFAULT_AGENT
     unattended: bool = True
     max_continuations: int = DEFAULT_STOP_CONTINUATION_CAP
-    deadline_s: Optional[float] = None
+    deadline_s: float | None = None
     started_at: float = field(default_factory=time.monotonic)
     turn_count: int = 0
     compaction_count: int = 0
     errors_recorded: int = 0
-    metrics: Dict[str, Any] = field(default_factory=dict)
-    last_usage: Optional[Dict[str, Any]] = None
-    total_usage: Optional[Dict[str, Any]] = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+    last_usage: dict[str, Any] | None = None
+    total_usage: dict[str, Any] | None = None
 
 
 @dataclass
@@ -88,9 +89,9 @@ class TurnContext:
     started_at: float = field(default_factory=time.monotonic)
     prompt: str = ""
     elapsed_s: float = 0.0
-    remaining_s: Optional[float] = None
+    remaining_s: float | None = None
     private_blocked: bool = False
-    routing: Optional[Dict[str, Any]] = None
+    routing: dict[str, Any] | None = None
 
 
 @dataclass
@@ -99,9 +100,9 @@ class OperationContext:
 
     turn: TurnContext
     tool_name: str
-    args: Dict[str, Any] = field(default_factory=dict)
+    args: dict[str, Any] = field(default_factory=dict)
     decision: str = DECISION_ALLOW
-    modified_args: Optional[Dict[str, Any]] = None
+    modified_args: dict[str, Any] | None = None
     reason: str = ""
 
 
@@ -110,10 +111,10 @@ class HookContext:
 
     def __init__(self, session: SessionContext) -> None:
         self.session = session
-        self.turn: Optional[TurnContext] = None
-        self.operation: Optional[OperationContext] = None
+        self.turn: TurnContext | None = None
+        self.operation: OperationContext | None = None
 
-    def clock_signals(self) -> Dict[str, Optional[float]]:
+    def clock_signals(self) -> dict[str, float | None]:
         elapsed = max(0.0, time.monotonic() - self.session.started_at)
         remaining = max(0.0, self.session.deadline_s - elapsed) if self.session.deadline_s is not None else None
         return {K_ELAPSED_S: round(elapsed, 4), K_REMAINING_S: round(remaining, 4) if remaining is not None else None}
@@ -144,10 +145,10 @@ class HookOptions:
     agent: str = DEFAULT_AGENT
     unattended: bool = True
     max_continuations: int = DEFAULT_STOP_CONTINUATION_CAP
-    deadline_s: Optional[float] = None
+    deadline_s: float | None = None
     token_threshold: int = DEFAULT_COMPACTION_THRESHOLD
-    arg_sanitizer: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]] = None
-    interaction_handler: Optional[Callable[[Any], Any]] = None
+    arg_sanitizer: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None
+    interaction_handler: Callable[[Any], Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -156,10 +157,10 @@ class HookBundle:
 
     context: HookContext
     compaction_config: Any
-    hooks: Tuple[Any, ...]
-    by_name: Dict[str, Any]
+    hooks: tuple[Any, ...]
+    by_name: dict[str, Any]
 
-    def as_list(self) -> List[Any]:
+    def as_list(self) -> list[Any]:
         return list(self.hooks)
 
 
@@ -185,7 +186,7 @@ def _safe_live_status(repo_root: Path, agent: str, event: str) -> None:
         logger.debug("live_status omitido (%s): %s", event, exc)
 
 
-def _make_hook_result(sdk: Any, *, allow: bool, reason: str = "", modified_args: Optional[Dict[str, Any]] = None) -> Any:
+def _make_hook_result(sdk: Any, *, allow: bool, reason: str = "", modified_args: dict[str, Any] | None = None) -> Any:
     cls = getattr(sdk, "HookResult", None)
     return cls(allow=allow, reason=reason, modified_args=modified_args) if cls is not None else {
         "allow": allow, "reason": reason, "modified_args": modified_args,
@@ -209,8 +210,8 @@ def _make_question_skipped(sdk: Any) -> Any:
 
 
 def _sanitize_modified_args(
-    tool_name: str, args: Dict[str, Any], sanitizer: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]],
-) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]], Optional[str]]:
+    tool_name: str, args: dict[str, Any], sanitizer: Callable[[str, dict[str, Any]], dict[str, Any]] | None,
+) -> tuple[dict[str, Any], dict[str, Any] | None, str | None]:
     if sanitizer is None:
         return args, None, None
     candidate = sanitizer(tool_name, dict(args))
@@ -234,15 +235,15 @@ def _register_with_sdk(sdk: Any, name: str, fn: Callable[..., Any]) -> Callable[
     return fn
 
 
-def _build_session_hooks(ctx: HookContext) -> Tuple[Callable[..., Any], Callable[..., Any]]:
-    def on_session_start(args: Any = None) -> Dict[str, Any]:
+def _build_session_hooks(ctx: HookContext) -> tuple[Callable[..., Any], Callable[..., Any]]:
+    def on_session_start(args: Any = None) -> dict[str, Any]:
         _ = args
         init_res = session_init.run_init(ctx.session.repo_root)
         _safe_live_status(ctx.session.repo_root, ctx.session.agent, live_status.EVENT_SESSION_START)
         ctx.session.metrics["init_status"] = init_res.status
         return {"init_status": init_res.status, "session_id": ctx.session.session_id}
 
-    def on_session_end(args: Any = None) -> Dict[str, Any]:
+    def on_session_end(args: Any = None) -> dict[str, Any]:
         note = str(args.get("reason", "session_end")) if isinstance(args, Mapping) else "session_end"
         handoff_ok = _safe_backlog_op(ctx.session.repo_root, ctx.session.agent, "handoff", note)
         _safe_live_status(ctx.session.repo_root, ctx.session.agent, live_status.EVENT_STOP)
@@ -251,8 +252,8 @@ def _build_session_hooks(ctx: HookContext) -> Tuple[Callable[..., Any], Callable
     return on_session_start, on_session_end
 
 
-def _build_turn_hooks(ctx: HookContext) -> Tuple[Callable[..., Any], Callable[..., Any]]:
-    def pre_turn(args: Any = None) -> Dict[str, Any]:
+def _build_turn_hooks(ctx: HookContext) -> tuple[Callable[..., Any], Callable[..., Any]]:
+    def pre_turn(args: Any = None) -> dict[str, Any]:
         data = args if isinstance(args, Mapping) else {}
         turn = ctx.begin_turn(str(data.get("prompt") or ""))
         paths = [str(p) for p in (data.get("paths") or ())]
@@ -271,7 +272,7 @@ def _build_turn_hooks(ctx: HookContext) -> Tuple[Callable[..., Any], Callable[..
             "private_blocked": turn.private_blocked, "blocked_paths": blocked, "routing": turn.routing,
         }
 
-    def post_turn(args: Any = None) -> Dict[str, Any]:
+    def post_turn(args: Any = None) -> dict[str, Any]:
         data = args if isinstance(args, Mapping) else {}
         redacted, count = instinct_manager.redact_secrets(str(data.get("text") or ""))
         usage = adapter.extract_usage(response=data.get("response"), conversation=data.get("conversation"))
@@ -283,8 +284,8 @@ def _build_turn_hooks(ctx: HookContext) -> Tuple[Callable[..., Any], Callable[..
     return pre_turn, post_turn
 
 
-def _build_tool_hooks(sdk: Any, ctx: HookContext, opts: HookOptions) -> Tuple[Callable[..., Any], ...]:
-    def pre_tool_call_decide(tool_name: str, args: Optional[Mapping[str, Any]] = None) -> Any:
+def _build_tool_hooks(sdk: Any, ctx: HookContext, opts: HookOptions) -> tuple[Callable[..., Any], ...]:
+    def pre_tool_call_decide(tool_name: str, args: Mapping[str, Any] | None = None) -> Any:
         raw_args = dict(args or {})
         op = ctx.begin_operation(tool_name, raw_args)
         try:
@@ -307,7 +308,7 @@ def _build_tool_hooks(sdk: Any, ctx: HookContext, opts: HookOptions) -> Tuple[Ca
             op.decision, op.reason = DECISION_DENY, reason
             return _make_hook_result(sdk, allow=False, reason=reason)
 
-    def post_tool_call(payload: Any = None) -> Dict[str, Any]:
+    def post_tool_call(payload: Any = None) -> dict[str, Any]:
         data = dict(payload) if isinstance(payload, Mapping) else {}
         written = hook_post_write.extract_path(data, hook_post_write.FMT_AGY)
         linted = hook_post_write.lint_markdown(written) if written is not None else False
@@ -335,11 +336,11 @@ def _build_tool_hooks(sdk: Any, ctx: HookContext, opts: HookOptions) -> Tuple[Ca
     return pre_tool_call_decide, post_tool_call, on_tool_error
 
 
-def _build_control_hooks(sdk: Any, ctx: HookContext, opts: HookOptions) -> Tuple[Callable[..., Any], ...]:
+def _build_control_hooks(sdk: Any, ctx: HookContext, opts: HookOptions) -> tuple[Callable[..., Any], ...]:
     def on_interaction(request: Any = None) -> Any:
         return _make_question_skipped(sdk) if opts.unattended or opts.interaction_handler is None else opts.interaction_handler(request)
 
-    def on_compaction(args: Any = None) -> Dict[str, Any]:
+    def on_compaction(args: Any = None) -> dict[str, Any]:
         ctx.session.compaction_count += 1
         tokens = int(args.get("tokens", 0)) if isinstance(args, Mapping) else 0
         ckpt_ok = _safe_backlog_op(ctx.session.repo_root, ctx.session.agent, "checkpoint", f"compaction:{tokens}")
@@ -363,7 +364,7 @@ def _build_control_hooks(sdk: Any, ctx: HookContext, opts: HookOptions) -> Tuple
     return on_interaction, on_compaction, stop
 
 
-def build_hooks(sdk: Any, repo_root: Path, options: Optional[HookOptions] = None) -> HookBundle:
+def build_hooks(sdk: Any, repo_root: Path, options: HookOptions | None = None) -> HookBundle:
     """Construye y registra los 10 hooks de ciclo de vida del SDK con HookContext jerárquico."""
     opts = options or HookOptions()
     session = SessionContext(
@@ -380,8 +381,8 @@ def build_hooks(sdk: Any, repo_root: Path, options: Optional[HookOptions] = None
         *_build_tool_hooks(sdk, ctx, opts),
         *_build_control_hooks(sdk, ctx, opts),
     )
-    registered: Dict[str, Any] = {}
-    ordered: List[Any] = []
+    registered: dict[str, Any] = {}
+    ordered: list[Any] = []
     for name, fn in zip(HOOK_NAMES, raw_hooks):
         wrapped = _register_with_sdk(sdk, name, fn)
         registered[name] = wrapped

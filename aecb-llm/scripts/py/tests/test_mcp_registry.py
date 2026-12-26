@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
@@ -18,7 +18,7 @@ import aecb_llm_env  # noqa: E402
 import mcp_registry as reg  # noqa: E402
 
 
-def _http_server(server_id: str = "tickets", **extra: Any) -> Dict[str, Any]:
+def _http_server(server_id: str = "tickets", **extra: Any) -> dict[str, Any]:
     return {
         "id": server_id,
         "description": "Tickets del equipo",
@@ -28,12 +28,12 @@ def _http_server(server_id: str = "tickets", **extra: Any) -> Dict[str, Any]:
     }
 
 
-def _stdio_server(server_id: str = "files", **transport: Any) -> Dict[str, Any]:
+def _stdio_server(server_id: str = "files", **transport: Any) -> dict[str, Any]:
     return {"id": server_id, "description": "Ficheros",
             "transport": {"type": "stdio", "command": "python", **transport}}
 
 
-def _env_with(tmp_path: Path, env_json: Dict[str, Any], registry: Any = None) -> Dict[str, str]:
+def _env_with(tmp_path: Path, env_json: dict[str, Any], registry: Any = None) -> dict[str, str]:
     folder = tmp_path / "env" / "aecb"
     folder.mkdir(parents=True)
     (folder / "env.json").write_text(json.dumps(env_json), encoding="utf-8")
@@ -148,7 +148,7 @@ def test_invalid_http_urls_are_rejected(url: str) -> None:
     {"env": {"X": "%USERPROFILE%"}},
     {"env": {"X": "`id`"}},
 ])
-def test_literal_secrets_and_shell_interpolation_are_rejected(transport: Dict[str, Any]) -> None:
+def test_literal_secrets_and_shell_interpolation_are_rejected(transport: dict[str, Any]) -> None:
     with pytest.raises(reg.RegistryError):
         reg.parse_registry({"servers": [_stdio_server(**transport)]})
 

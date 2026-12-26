@@ -15,7 +15,8 @@ from __future__ import annotations
 from dataclasses import asdict
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Tuple
+from typing import Any
+from collections.abc import Mapping
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -34,11 +35,11 @@ K_DESCRIPTION = "description"
 T_STRING = "string"
 
 
-def _root_prop() -> Dict[str, Any]:
+def _root_prop() -> dict[str, Any]:
     return {"type": T_STRING, K_DESCRIPTION: "Ruta opcional del repositorio activo."}
 
 
-def definitions() -> List[Dict[str, Any]]:
+def definitions() -> list[dict[str, Any]]:
     """Las dos herramientas del núcleo. El esquema no depende de la configuración."""
     run_props = {
         "task": {"type": T_STRING, K_DESCRIPTION: "Tarea del catálogo (classify, summarize, extract, translate, "
@@ -69,16 +70,16 @@ _within = aecb_private.within
 class CoreTools:
     """``llm_status`` y ``llm_run``. La configuración se relee en cada llamada."""
 
-    def __init__(self, root: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None,
+    def __init__(self, root: Path | None = None, environ: Mapping[str, str] | None = None,
                  allow_paths: bool = True) -> None:
         self.root = (root or Path.cwd()).resolve()
         self._environ = environ
         self.allow_paths = allow_paths
 
-    def names(self) -> Tuple[str, ...]:
+    def names(self) -> tuple[str, ...]:
         return (LLM_STATUS, LLM_RUN)
 
-    def allowed_roots(self) -> List[Path]:
+    def allowed_roots(self) -> list[Path]:
         allowed = [self.root]
         workspace = str(aecb_config.load(self.root, self._environ).get("paths.workspace") or "").strip()
         if workspace:
@@ -96,7 +97,7 @@ class CoreTools:
             raise core.LLMError(f"Raíz fuera del workspace autorizado: {raw}")
         return candidate
 
-    def call(self, name: str, args: Mapping[str, Any], role: str = "", elicit: Any = None) -> Dict[str, Any]:
+    def call(self, name: str, args: Mapping[str, Any], role: str = "", elicit: Any = None) -> dict[str, Any]:
         try:
             root = self.effective_root(args)
             settings = core.load_settings(root, self._environ)

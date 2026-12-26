@@ -32,7 +32,8 @@ from pathlib import Path
 import re
 import shlex
 import sys
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -53,7 +54,7 @@ _SHELLS = (r"(?:sudo\s+)?(?:ba|z|k|da|fi)?sh\b|pwsh\b|powershell\b|iex\b|Invoke-
            r"(?:python3?|perl|ruby|node)(?:\s+-)?\s*(?:$|[;&|)])")
 R_REMOTE = "ejecución remota sin verificar"
 R_TLS = "TLS desactivado"
-CRITICAL_PATTERNS: Tuple[Tuple[str, re.Pattern], ...] = (
+CRITICAL_PATTERNS: tuple[tuple[str, re.Pattern], ...] = (
     (R_REMOTE, re.compile(rf"\b{_FETCH}\b[^|;]*\|\s*(?:{_SHELLS})", re.I)),
     (R_REMOTE, re.compile(rf"\b(?:ba|z)?sh\s+<\(\s*{_FETCH}\b", re.I)),
     (R_REMOTE, re.compile(
@@ -66,7 +67,7 @@ CRITICAL_PATTERNS: Tuple[Tuple[str, re.Pattern], ...] = (
     (R_TLS, re.compile(r"--trusted-host\b")),
     ("hooks de git saltados", re.compile(r"\bGIT_HOOKS_BYPASS\s*=\s*['\"]?1\b")),
 )
-REVIEW_PATTERNS: Tuple[Tuple[str, re.Pattern], ...] = (
+REVIEW_PATTERNS: tuple[tuple[str, re.Pattern], ...] = (
     ("CI local saltada", re.compile(r"\bAECB_CI_SKIP\s*=\s*['\"]?1\b")),
 )
 # Filtro barato: sin ninguna de estas palabras no hace falta cargar la política.
@@ -80,7 +81,7 @@ _INSTALLERS = frozenset({"pip", "pip3", "uv", "poetry", "pipx", "npm", "pnpm", "
 _SHA40 = re.compile(r"@[0-9a-f]{40}\b")
 
 
-def _words(segment: str) -> List[str]:
+def _words(segment: str) -> list[str]:
     try:
         words = shlex.split(segment, posix=True)
     except ValueError:
@@ -100,7 +101,7 @@ def _curl_insecure(tool: str, words: Sequence[str]) -> bool:
     return tool == "wget" and "--no-check-certificate" in words[1:]
 
 
-def _git_subcommand(words: Sequence[str]) -> Tuple[str, Sequence[str]]:
+def _git_subcommand(words: Sequence[str]) -> tuple[str, Sequence[str]]:
     """Devuelve (subcomando, args) saltando opciones globales de git (p. ej. -C dir, -c k=v)."""
     i = 1
     while i < len(words):
@@ -122,7 +123,7 @@ def _git_no_verify(tool: str, words: Sequence[str]) -> bool:
     sub, sub_args = _git_subcommand(words)
     if sub not in ("commit", "push", "merge", "rebase", "cherry-pick", "am"):
         return False
-    flags: List[str] = []
+    flags: list[str] = []
     for arg in sub_args:
         if arg == "--":
             break
@@ -130,7 +131,7 @@ def _git_no_verify(tool: str, words: Sequence[str]) -> bool:
     return "--no-verify" in flags or (sub == "commit" and any(re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", w) for w in flags))
 
 
-def _index_urls(words: Sequence[str]) -> List[str]:
+def _index_urls(words: Sequence[str]) -> list[str]:
     urls = []
     for i, word in enumerate(words):
         if word in _INDEX_FLAGS and i + 1 < len(words):
@@ -140,7 +141,7 @@ def _index_urls(words: Sequence[str]) -> List[str]:
     return urls
 
 
-def _registry_issue(tool: str, words: Sequence[str], policy: sp.SecurityPolicy) -> Optional[Tuple[str, str]]:
+def _registry_issue(tool: str, words: Sequence[str], policy: sp.SecurityPolicy) -> tuple[str, str] | None:
     if tool not in _INSTALLERS and not (tool.startswith("python") and "pip" in words[1:3]):
         return None
     for url in _index_urls(words):
@@ -155,10 +156,10 @@ def _registry_issue(tool: str, words: Sequence[str], policy: sp.SecurityPolicy) 
     return None
 
 
-def segment_issues(segment: str, policy: sp.SecurityPolicy) -> List[Tuple[str, str]]:
+def segment_issues(segment: str, policy: sp.SecurityPolicy) -> list[tuple[str, str]]:
     words = _words(segment)
     tool = _tool(words)
-    issues: List[Tuple[str, str]] = []
+    issues: list[tuple[str, str]] = []
     if _curl_insecure(tool, words):
         issues.append((CRITICAL, f"TLS desactivado en {tool}"))
     if _git_no_verify(tool, words):
@@ -176,9 +177,9 @@ _SHELL_OPS = frozenset({"&&", "||", ";", "|", "\n", "\r\n"})
 _SHELL_TOKEN = re.compile(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"|&&|\|\||\r?\n|[;|]")
 
 
-def _split_shell_ops(command: str) -> List[Tuple[str, str]]:
+def _split_shell_ops(command: str) -> list[tuple[str, str]]:
     """Divide un comando por &&, ||, ;, | y saltos de línea respetando comillas."""
-    parts: List[Tuple[str, str]] = []
+    parts: list[tuple[str, str]] = []
     start = 0
     for match in _SHELL_TOKEN.finditer(command):
         tok = match.group(0)
@@ -202,14 +203,14 @@ def _is_text_segment(segment: str, next_op: str) -> bool:
 
 def _scannable(command: str) -> str:
     """Quita el texto entre comillas solo en segmentos cuyo comando lo usa como texto."""
-    out: List[str] = []
+    out: list[str] = []
     for segment, op in _split_shell_ops(command):
         out.append(_QUOTED.sub("''", segment) if _is_text_segment(segment, op) else segment)
         out.append(op)
     return "".join(out)
 
 
-def find_issues(command: str, policy: sp.SecurityPolicy) -> List[Tuple[str, str]]:
+def find_issues(command: str, policy: sp.SecurityPolicy) -> list[tuple[str, str]]:
     """(nivel, motivo) de cada riesgo del comando; vacío si no hay ninguno."""
     command = _scannable(command)
     issues = [(CRITICAL, name) for name, pattern in CRITICAL_PATTERNS if pattern.search(command)]
@@ -220,7 +221,7 @@ def find_issues(command: str, policy: sp.SecurityPolicy) -> List[Tuple[str, str]
     return issues
 
 
-def decide(command: str, policy: sp.SecurityPolicy) -> Optional[Tuple[str, str]]:
+def decide(command: str, policy: sp.SecurityPolicy) -> tuple[str, str] | None:
     """(deny|ask, motivo) según la política, o None."""
     import security_policy as sp  # noqa: PLC0415,F811 - carga perezosa: el hook no paga la política si no hace falta
     if not command or policy.mode == sp.MODE_OFF:
@@ -235,14 +236,14 @@ def decide(command: str, policy: sp.SecurityPolicy) -> Optional[Tuple[str, str]]
     return verdict, f"{PREFIX} {reasons} (modo {policy.mode}).{tail}"
 
 
-def project_root(payload: Dict[str, Any]) -> Path:
+def project_root(payload: dict[str, Any]) -> Path:
     import security_policy as sp  # noqa: PLC0415,F811
 
     cwd = payload.get("cwd") if isinstance(payload, dict) else None
     return sp._git_root(Path(cwd) if isinstance(cwd, str) and cwd else Path.cwd())  # noqa: SLF001
 
 
-def guard(payload: Dict[str, Any], command: str, agent: str) -> Optional[Tuple[str, str]]:
+def guard(payload: dict[str, Any], command: str, agent: str) -> tuple[str, str] | None:
     """Punto de entrada del despachador: decide y registra el security-event."""
     if not command or not PREFILTER.search(command):
         return None

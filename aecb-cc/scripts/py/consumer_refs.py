@@ -33,7 +33,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Iterable, Iterator, List, Optional, Pattern, Sequence, Tuple
+from re import Pattern
+from collections.abc import Iterable, Iterator, Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -46,7 +47,7 @@ MAX_BYTES = 2_000_000
 
 # Patrones genéricos (nombre, regex sobre la línea normalizada, prefijo de ruta al que se limitan).
 # La línea normalizada está en minúsculas y con ``\\`` convertido en ``/``.
-GENERIC_PATTERNS: Tuple[Tuple[str, Pattern[str], str], ...] = (
+GENERIC_PATTERNS: tuple[tuple[str, Pattern[str], str], ...] = (
     ("ruta-de-usuario", re.compile(r"\b[a-z]:/+users/+(?P<name>[a-z0-9][\w.-]*)"), ""),
     ("ruta-de-usuario", re.compile(r"(?<![\w.-])/(?:home|users)/(?P<name>[a-z0-9][\w.-]*)/"), ""),
     ("uuid-de-sesion", re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b"), "doc/"),
@@ -66,10 +67,10 @@ class Hit:
     term: str
 
 
-def declared_terms(repo_root: Path) -> Tuple[str, ...]:
+def declared_terms(repo_root: Path) -> tuple[str, ...]:
     """Unión de ``consumer_refs`` de las capas de proyecto y de entorno, sin vacíos ni duplicados."""
     cfg = aecb_config.load(repo_root)
-    terms: List[str] = []
+    terms: list[str] = []
     for layer in (cfg.project, cfg.env):
         value = layer.data.get(KEY)
         if isinstance(value, list):
@@ -77,7 +78,7 @@ def declared_terms(repo_root: Path) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(terms))
 
 
-def _git_files(repo_root: Path) -> Optional[List[Path]]:
+def _git_files(repo_root: Path) -> list[Path] | None:
     try:
         out = subprocess.run(["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=True)
     except (OSError, subprocess.CalledProcessError):
@@ -101,11 +102,11 @@ def _normal(text: str) -> str:
     return text.lower().replace("\\", "/")
 
 
-def generic_hits(rel: str, line: str) -> List[str]:
+def generic_hits(rel: str, line: str) -> list[str]:
     """Nombres de los patrones genéricos que casan con ``line`` (ya normalizada) en el fichero ``rel``."""
     if FIXTURE_DIRS.intersection(rel.split("/")[:-1]):
         return []
-    found: List[str] = []
+    found: list[str] = []
     for name, pattern, prefix in GENERIC_PATTERNS:
         if prefix and not rel.startswith(prefix):
             continue
@@ -117,7 +118,7 @@ def generic_hits(rel: str, line: str) -> List[str]:
     return list(dict.fromkeys(found))
 
 
-def _text_lines(path: Path) -> Optional[List[str]]:
+def _text_lines(path: Path) -> list[str] | None:
     if not path.is_file() or path.stat().st_size > MAX_BYTES:
         return None
     data = path.read_bytes()
@@ -126,11 +127,11 @@ def _text_lines(path: Path) -> Optional[List[str]]:
     return _normal(data.decode(ENCODING, "replace")).splitlines()
 
 
-def scan(repo_root: Path, terms: Sequence[str], exclude: Sequence[Path] = (), generic: bool = False) -> List[Hit]:
+def scan(repo_root: Path, terms: Sequence[str], exclude: Sequence[Path] = (), generic: bool = False) -> list[Hit]:
     """Apariciones de ``terms`` (y, con ``generic``, de los patrones genéricos) en los ficheros de texto del repo."""
     lowered = [(t, _normal(t)) for t in terms]
     skipped = {p.resolve() for p in exclude}
-    hits: List[Hit] = []
+    hits: list[Hit] = []
     for path in candidate_files(repo_root):
         if path.resolve() in skipped:
             continue
@@ -145,14 +146,14 @@ def scan(repo_root: Path, terms: Sequence[str], exclude: Sequence[Path] = (), ge
     return hits
 
 
-def audit(repo_root: Path) -> Tuple[Tuple[str, ...], List[Hit]]:
+def audit(repo_root: Path) -> tuple[tuple[str, ...], list[Hit]]:
     """(términos declarados, apariciones de esos términos y de los patrones genéricos)."""
     terms = declared_terms(repo_root)
     declaring = aecb_config.find_project_file(repo_root)
     return terms, scan(repo_root, terms, [declaring] if declaring else [], generic=True)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Falla si el repo nombra a un proyecto consumidor.")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--json", action="store_true")

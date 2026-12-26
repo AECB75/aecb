@@ -29,7 +29,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -78,11 +78,11 @@ MSG_UNKNOWN_STATE = "No se pudo leer el estado de plugins de Claude Code"
 class EccContext:
     home: Path
     claude_home: Path
-    install_path: Optional[Path]
-    repo_root: Optional[Path]
+    install_path: Path | None
+    repo_root: Path | None
     project_dir: Path
-    manifest: Optional[InstallManifest]
-    installed_entry: Dict[str, object] = field(default_factory=dict)
+    manifest: InstallManifest | None
+    installed_entry: dict[str, object] = field(default_factory=dict)
 
     @property
     def installed(self) -> bool:
@@ -93,7 +93,7 @@ class EccContext:
         return self.claude_home / DIR_PLUGINS
 
     @property
-    def repo_plugin(self) -> Optional[Path]:
+    def repo_plugin(self) -> Path | None:
         return self.repo_root / PLUGIN_NAME if self.repo_root else None
 
 
@@ -105,10 +105,10 @@ def default_claude_home(home: Path) -> Path:
     return Path(env_val).expanduser() if env_val else home / ".claude"
 
 
-def plugin_entries(installed_data: Optional[Dict[str, object]]) -> Dict[str, List[Dict[str, object]]]:
+def plugin_entries(installed_data: dict[str, object] | None) -> dict[str, list[dict[str, object]]]:
     """Normaliza installed_plugins.json (v1: {clave: {...}}, v2: {clave: [{...}]}) a {clave: [entradas]}."""
     plugins = (installed_data or {}).get(DIR_PLUGINS, {})
-    normalized: Dict[str, List[Dict[str, object]]] = {}
+    normalized: dict[str, list[dict[str, object]]] = {}
     if not isinstance(plugins, dict):
         return normalized
     for key, value in plugins.items():
@@ -122,7 +122,7 @@ def looks_like_plugin(path: Path) -> bool:
     return data.get("name") == PLUGIN_NAME
 
 
-def find_install_path(claude_home: Path, entries: List[Dict[str, object]]) -> Optional[Path]:
+def find_install_path(claude_home: Path, entries: list[dict[str, object]]) -> Path | None:
     """installPath de installed_plugins.json, después la caché, después la carpeta de este script."""
     for entry in entries:
         raw = str(entry.get("installPath", "")).strip()
@@ -139,7 +139,7 @@ def find_install_path(claude_home: Path, entries: List[Dict[str, object]]) -> Op
     return own_root if looks_like_plugin(own_root) else None
 
 
-def resolve_repo_root(explicit: Optional[Path], manifest: Optional[InstallManifest], project_dir: Path) -> Optional[Path]:
+def resolve_repo_root(explicit: Path | None, manifest: InstallManifest | None, project_dir: Path) -> Path | None:
     if explicit is not None:
         return explicit.expanduser().resolve()
     if manifest and manifest.source_repo and core.find_repo_root(Path(manifest.source_repo)):
@@ -158,7 +158,7 @@ def build_context(args) -> EccContext:
     return EccContext(home, claude_home, install_path, repo_root, project_dir, manifest, entries[0] if entries else {})
 
 
-def manifest_version(plugin_root: Optional[Path]) -> str:
+def manifest_version(plugin_root: Path | None) -> str:
     if plugin_root is None:
         return ""
     data = core.load_json_dict(plugin_root / DIR_PLUGIN_META / FILE_PLUGIN_JSON) or {}
@@ -172,7 +172,7 @@ def _run_all(commands: Sequence[Sequence[str]]) -> None:
             raise OSError((proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()[:300])
 
 
-def reinstall_fix(ctx: EccContext) -> Optional[core.FixAction]:
+def reinstall_fix(ctx: EccContext) -> core.FixAction | None:
     """Refresca el marketplace local y (re)instala claude desde el repo."""
     claude = core.which(RUNTIME_BINARY)
     if claude is None or ctx.repo_plugin is None:
@@ -188,7 +188,7 @@ def reinstall_fix(ctx: EccContext) -> Optional[core.FixAction]:
     return core.FixAction(f"Reinstalar claude en Claude Code (claude {shown})", func=lambda: _run_all((marketplace_cmd, install_cmd)))
 
 
-def sync_fix(ctx: EccContext) -> Optional[core.FixAction]:
+def sync_fix(ctx: EccContext) -> core.FixAction | None:
     if ctx.repo_root is None:
         return None
     script = ctx.repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
@@ -215,7 +215,7 @@ def check_plugin_installed(ctx: EccContext) -> core.CheckResult:
         if ctx.installed:
             return core.result("DOC-02", core.STATUS_WARN, f"{MSG_UNKNOWN_STATE}; hay una copia en {ctx.install_path}.")
         return core.result("DOC-02", core.STATUS_FAIL, f"{MSG_UNKNOWN_STATE} ni hay copia instalada.", fix=reinstall_fix(ctx))
-    problems: List[str] = []
+    problems: list[str] = []
     if MARKETPLACE_NAME not in (known or {}):
         problems.append(f"Marketplace '{MARKETPLACE_NAME}' no registrado.")
     if PLUGIN_KEY not in plugin_entries(installed):
@@ -250,7 +250,7 @@ def check_manifests(ctx: EccContext) -> core.CheckResult:
     return core.result("DOC-03", core.STATUS_PASS, "plugin.json y marketplace.json válidos y coherentes.")
 
 
-def _root_version(repo_root: Optional[Path]) -> str:
+def _root_version(repo_root: Path | None) -> str:
     data = core.load_json_dict(repo_root / "aecb-agy" / FILE_PLUGIN_JSON) if repo_root else None
     return str((data or {}).get(KEY_VERSION, ""))
 
@@ -258,7 +258,7 @@ def _root_version(repo_root: Optional[Path]) -> str:
 def check_version(ctx: EccContext) -> core.CheckResult:
     if not ctx.installed:
         return core.result("DOC-04", core.STATUS_SKIP, MSG_NO_PLUGIN)
-    problems: List[str] = []
+    problems: list[str] = []
     if ctx.manifest is None:
         problems.append(f"Falta {core.MANIFEST_FILE} en la copia instalada (instala con python install.py).")
     elif ctx.install_path is not None:
@@ -329,13 +329,13 @@ def check_drift(ctx: EccContext) -> core.CheckResult:
     return core.result("DOC-07", core.STATUS_WARN, f"La copia instalada no refleja el repo: {diff.summary()}.", *diff.sample(), fix=reinstall_fix(ctx))
 
 
-def _command_names(plugin_root: Path) -> List[str]:
+def _command_names(plugin_root: Path) -> list[str]:
     commands_dir = plugin_root / DIR_COMMANDS
     return sorted(p.stem for p in commands_dir.glob("*.md")) if commands_dir.is_dir() else []
 
 
-def _other_plugin_roots(ctx: EccContext) -> Dict[str, Path]:
-    roots: Dict[str, Path] = {}
+def _other_plugin_roots(ctx: EccContext) -> dict[str, Path]:
+    roots: dict[str, Path] = {}
     installed = plugin_entries(core.load_json_dict(ctx.plugins_dir / FILE_INSTALLED_PLUGINS))
     for key, entries in installed.items():
         if key == PLUGIN_KEY:
@@ -385,7 +385,7 @@ def check_hook_targets(ctx: EccContext) -> core.CheckResult:
     return core.result("DOC-09", core.STATUS_PASS, f"{len(targets)} destinos de hooks existen dentro del plugin.")
 
 
-def hook_python() -> Optional[str]:
+def hook_python() -> str | None:
     """El Python que usan los hooks: `command -v python || command -v python3`."""
     for name in ("python", "python3"):
         found = core.which(name)
@@ -412,14 +412,14 @@ FMT_ARG = "--format"
 FMT_CLAUDE = "claude"
 
 
-def _run_hook(python: str, script: Path, payload: Dict[str, object], cwd: Path, *args: str) -> Tuple[int, str]:
+def _run_hook(python: str, script: Path, payload: dict[str, object], cwd: Path, *args: str) -> tuple[int, str]:
     code, out, err = core.run_capture([python, str(script), *args], json.dumps(payload), timeout_s=1.5, cwd=cwd)
     return code, out or err
 
 
-def _smoke_problems(python: str, scripts_dir: Path, tmp: Path) -> List[str]:
+def _smoke_problems(python: str, scripts_dir: Path, tmp: Path) -> list[str]:
     """Prueba los hooks: SessionStart en scripts/hooks; safety gate y linter en scripts/py (motor común)."""
-    problems: List[str] = []
+    problems: list[str] = []
     code, out = _run_hook(python, scripts_dir / "hooks" / "session_start_rules.py", {"hook_event_name": "SessionStart"}, tmp)
     if code != 0 or "additionalContext" not in out:
         problems.append("session_start_rules.py no devolvió las reglas.")
@@ -461,7 +461,7 @@ def data_dir() -> Path:
     return resolve_plugin_data_dir()
 
 
-def legacy_entries(ctx: EccContext) -> List[str]:
+def legacy_entries(ctx: EccContext) -> list[str]:
     known = core.load_json_dict(ctx.plugins_dir / FILE_KNOWN_MARKETPLACES) or {}
     installed = plugin_entries(core.load_json_dict(ctx.plugins_dir / FILE_INSTALLED_PLUGINS))
     found = [f"Plugin heredado instalado: {k}" for k in sorted(installed) if k != PLUGIN_KEY and _is_legacy(k)]
@@ -484,20 +484,20 @@ def _has_settings_protection(deny_list: object, target_marker: str) -> bool:
     return any("Read" in str(item) and target_marker in str(item) for item in deny_list)
 
 
-def _auto_mode_missing_defaults(settings_data: Dict[str, object]) -> bool:
+def _auto_mode_missing_defaults(settings_data: dict[str, object]) -> bool:
     auto_mode = settings_data.get("autoMode")
     if not isinstance(auto_mode, (dict, list)) or not auto_mode:
         return False
     return '"$defaults"' not in json.dumps(auto_mode)
 
 
-def _project_settings_warnings(project_settings: Path) -> List[str]:
+def _project_settings_warnings(project_settings: Path) -> list[str]:
     if not project_settings.is_file():
         return []
     data = core.load_json_dict(project_settings)
     if data is None:
         return [".claude/settings.json no es un JSON válido."]
-    warnings: List[str] = []
+    warnings: list[str] = []
     perms = data.get("permissions")
     deny = perms.get("deny") if isinstance(perms, dict) else None
     if not _has_settings_protection(deny, ".env"):
@@ -511,7 +511,7 @@ def _project_settings_warnings(project_settings: Path) -> List[str]:
 
 _KEY_PLUGIN_REDIRECTS = "pluginRedirects"
 _KEY_PREPEND_PLUGINS = "prependPlugins"
-ADMIN_RECOMMENDED_KEYS: Tuple[str, ...] = (
+ADMIN_RECOMMENDED_KEYS: tuple[str, ...] = (
     "allowManagedModsOnly",
     "allowManagedHooksOnly",
     "disableSideloadFlags",
@@ -519,14 +519,14 @@ ADMIN_RECOMMENDED_KEYS: Tuple[str, ...] = (
     _KEY_PLUGIN_REDIRECTS,
     _KEY_PREPEND_PLUGINS,
 )
-_ADMIN_KEY_TYPES: Dict[str, Tuple[type, str]] = {
+_ADMIN_KEY_TYPES: dict[str, tuple[type, str]] = {
     _KEY_PLUGIN_REDIRECTS: (dict, "dict"),
     _KEY_PREPEND_PLUGINS: (list, "list"),
 }
 _WIN_SANDBOX_RE = re.compile(r"(?:[A-Za-z]:\\|powershell(?:\.exe)?\b)", re.IGNORECASE)
 
 
-def _claude_config_dir_warnings(environ: Optional[Dict[str, str]] = None) -> List[str]:
+def _claude_config_dir_warnings(environ: dict[str, str] | None = None) -> list[str]:
     env = os.environ if environ is None else environ
     raw = str(env.get(ENV_CLAUDE_CONFIG_DIR, "")).strip()
     if raw.startswith("~"):
@@ -545,7 +545,7 @@ def _iter_string_values(node: object):
             yield from _iter_string_values(item)
 
 
-def _windows_sandbox_warnings(data: Dict[str, object], label: str, platform: Optional[str] = None) -> List[str]:
+def _windows_sandbox_warnings(data: dict[str, object], label: str, platform: str | None = None) -> list[str]:
     active_platform = sys.platform if platform is None else platform
     if active_platform == "win32":
         return []
@@ -559,7 +559,7 @@ def _windows_sandbox_warnings(data: Dict[str, object], label: str, platform: Opt
     return []
 
 
-def _admin_value_warning(label: str, key: str, val: object) -> Optional[str]:
+def _admin_value_warning(label: str, key: str, val: object) -> str | None:
     expected_type, expected_name = _ADMIN_KEY_TYPES.get(key, (bool, "bool"))
     if not isinstance(val, expected_type):
         return f"settings.json ({label}): '{key}' debería ser {expected_name}."
@@ -571,11 +571,11 @@ def _admin_value_warning(label: str, key: str, val: object) -> Optional[str]:
 
 
 def _admin_settings_checks(
-    project_data: Optional[Dict[str, object]],
-    user_data: Optional[Dict[str, object]],
-) -> Tuple[List[str], List[str]]:
+    project_data: dict[str, object] | None,
+    user_data: dict[str, object] | None,
+) -> tuple[list[str], list[str]]:
     """Devuelve (warnings, recommendations) para las 6 claves admin de Claude Code."""
-    warnings: List[str] = []
+    warnings: list[str] = []
     present: set[str] = set()
     for label, data in (("proyecto", project_data), ("usuario", user_data)):
         if not isinstance(data, dict):
@@ -588,7 +588,7 @@ def _admin_settings_checks(
             if warn:
                 warnings.append(warn)
     missing = [k for k in ADMIN_RECOMMENDED_KEYS if k not in present]
-    notes: List[str] = []
+    notes: list[str] = []
     if missing and (project_data is not None or user_data is not None):
         notes.append("Recomendación admin: considera definir " + ", ".join(missing) + " en settings.json.")
     return warnings, notes
@@ -597,9 +597,9 @@ def _admin_settings_checks(
 def _settings_warnings(
     project_settings: Path,
     claude_settings: Path,
-    environ: Optional[Dict[str, str]] = None,
-    platform: Optional[str] = None,
-) -> Tuple[List[str], List[str]]:
+    environ: dict[str, str] | None = None,
+    platform: str | None = None,
+) -> tuple[list[str], list[str]]:
     warnings = _claude_config_dir_warnings(environ)
     warnings.extend(_project_settings_warnings(project_settings))
     project_data = core.load_json_dict(project_settings) if project_settings.is_file() else None
@@ -615,7 +615,7 @@ def _settings_warnings(
     return warnings, admin_notes
 
 
-def _template_drift(ctx: EccContext, present: Sequence[str], template_root: Path) -> List[str]:
+def _template_drift(ctx: EccContext, present: Sequence[str], template_root: Path) -> list[str]:
     outdated = [
         rel for rel in present
         if (template_root / rel).is_file()
@@ -643,7 +643,7 @@ def check_project(ctx: EccContext) -> core.CheckResult:
     template_root = (ctx.install_path or ctx.repo_plugin or Path()) / DIR_TEMPLATE
     if present and not template_root.is_dir() and not has_extras:
         return core.result("DOC-13", core.STATUS_SKIP, "No se encontró project-template/ para comparar.")
-    problems: List[str] = []
+    problems: list[str] = []
     if present and template_root.is_dir():
         problems.extend(_template_drift(ctx, present, template_root))
     if rules_dir.is_dir():
@@ -745,7 +745,7 @@ def check_addons(ctx: EccContext) -> core.CheckResult:
     return core.check_addons(ctx.repo_root, harness_id="claude", home=ctx.home, claude_home=ctx.claude_home)
 
 
-REGISTRY: Dict[str, core.CheckFunc] = {
+REGISTRY: dict[str, core.CheckFunc] = {
     "DOC-01": check_runtime,
     "DOC-02": check_plugin_installed,
     "DOC-03": check_manifests,
@@ -769,14 +769,14 @@ REGISTRY: Dict[str, core.CheckFunc] = {
 }
 
 
-def parse_args(args: Optional[Sequence[str]] = None):
+def parse_args(args: Sequence[str] | None = None):
     parser = core.build_parser("Diagnóstico de la instalación de claude en Claude Code (/aecb-doctor).")
     parser.add_argument("--claude-home", type=Path, default=None, help="Configuración de Claude Code (por defecto ~/.claude o CLAUDE_CONFIG_DIR).")
     parser.add_argument("--plugin-dir", type=Path, default=None, help="Copia instalada de claude a revisar (por defecto, la de installed_plugins.json).")
     return parser.parse_args(args)
 
 
-def main(args: Optional[Sequence[str]] = None) -> int:
+def main(args: Sequence[str] | None = None) -> int:
     return checks.run_doctor_main(
         args,
         parse_args,

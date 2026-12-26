@@ -11,7 +11,7 @@ Solo stdlib. Se espeja en claude/scripts/py/ mediante sync_harness.py.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import hashlib
 import json
 import logging
@@ -19,7 +19,8 @@ import math
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -58,7 +59,7 @@ UNKNOWN_LABEL = "unknown"
 DATE_FMT = "%Y-%m-%d %H:%M"
 
 
-def read_json(path: Path) -> Dict[str, Any]:
+def read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
@@ -69,7 +70,7 @@ def read_json(path: Path) -> Dict[str, Any]:
         return {}
 
 
-def git_branch_and_head(root: Path) -> Tuple[str, str]:
+def git_branch_and_head(root: Path) -> tuple[str, str]:
     try:
         br = subprocess.run(
             ["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"],
@@ -87,7 +88,7 @@ def git_branch_and_head(root: Path) -> Tuple[str, str]:
     return (br.stdout.strip() or UNKNOWN_LABEL), (sha.stdout.strip() or "-")
 
 
-def _hook_events_agy(hooks_path: Path) -> Tuple[str, ...]:
+def _hook_events_agy(hooks_path: Path) -> tuple[str, ...]:
     events: set[str] = set()
     for group in read_json(hooks_path).values():
         if isinstance(group, dict):
@@ -95,7 +96,7 @@ def _hook_events_agy(hooks_path: Path) -> Tuple[str, ...]:
     return tuple(sorted(events))
 
 
-def _hook_events_ecc(hooks_path: Path) -> Tuple[str, ...]:
+def _hook_events_ecc(hooks_path: Path) -> tuple[str, ...]:
     hooks_map = read_json(hooks_path).get("hooks")
     return tuple(sorted(str(k) for k in hooks_map)) if isinstance(hooks_map, dict) else ()
 
@@ -150,7 +151,7 @@ def collect_backlog(repo_root: Path) -> BacklogStats:
     return BacklogStats(open_tasks=len(parsed.tasks) - done, active_claims=active, done_tasks=done)
 
 
-def _fallback_agy_metrics(path: Path) -> Tuple[int, int]:
+def _fallback_agy_metrics(path: Path) -> tuple[int, int]:
     steps, chars = 0, 0
     try:
         for line in path.read_text(encoding=ENCODING, errors="replace").splitlines():
@@ -170,7 +171,7 @@ def _fallback_agy_metrics(path: Path) -> Tuple[int, int]:
     return steps, math.ceil(chars / CHARS_PER_TOKEN)
 
 
-def _find_agy_transcripts(home: Path, monitor: Any) -> List[Path]:
+def _find_agy_transcripts(home: Path, monitor: Any) -> list[Path]:
     if monitor is not None:
         return monitor.find_transcripts(home)
     brain = home / ".gemini" / "antigravity" / "brain"
@@ -186,7 +187,7 @@ def _cache_key(prefix: str, path: Path) -> str:
     return f"{prefix}:{digest}"
 
 
-def _analyze_agy_cached(path: Path, cache: Dict[str, Any], threshold: int, monitor: Any) -> Tuple[int, int, str]:
+def _analyze_agy_cached(path: Path, cache: dict[str, Any], threshold: int, monitor: Any) -> tuple[int, int, str]:
     stat = path.stat()
     sig = [stat.st_mtime_ns, stat.st_size]
     key = _cache_key(AGENT_AGY, path)
@@ -200,15 +201,15 @@ def _analyze_agy_cached(path: Path, cache: Dict[str, Any], threshold: int, monit
     else:
         steps, tokens = _fallback_agy_metrics(path)
         cache[key] = {"sig": sig, "steps": steps, "tokens": tokens}
-    stamp = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime(DATE_FMT)
+    stamp = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime(DATE_FMT)
     return steps, tokens, stamp
 
 
-def collect_antigravity(home: Path, cache: Dict[str, Any], monitor: Any = None) -> AgyTelemetry:
+def collect_antigravity(home: Path, cache: dict[str, Any], monitor: Any = None) -> AgyTelemetry:
     active_mon = stm if monitor is None else monitor
     threshold = active_mon.DEFAULT_THRESHOLD if active_mon is not None else DEFAULT_THRESHOLD
     transcripts = _find_agy_transcripts(home, active_mon)
-    rows: List[AgySessionRow] = []
+    rows: list[AgySessionRow] = []
     total_steps, total_tokens, over = 0, 0, 0
     for path in transcripts:
         try:
@@ -225,7 +226,7 @@ def collect_antigravity(home: Path, cache: Dict[str, Any], monitor: Any = None) 
     return AgyTelemetry(len(transcripts), total_steps, total_tokens, over, threshold, tuple(rows))
 
 
-def _parse_claude_entry(path: Path) -> Tuple[str, str, int, int]:
+def _parse_claude_entry(path: Path) -> tuple[str, str, int, int]:
     session_id, model, ctx_tokens, out_tokens = path.stem, UNKNOWN_LABEL, 0, 0
     for entry in sl.tail_entries(str(path)):
         if entry.get("sessionId"):
@@ -240,7 +241,7 @@ def _parse_claude_entry(path: Path) -> Tuple[str, str, int, int]:
     return session_id, model, ctx_tokens, out_tokens
 
 
-def _claude_cached(path: Path, cache: Dict[str, Any]) -> Tuple[str, str, int, int, str]:
+def _claude_cached(path: Path, cache: dict[str, Any]) -> tuple[str, str, int, int, str]:
     stat = path.stat()
     sig = [stat.st_mtime_ns, stat.st_size]
     key = _cache_key(AGENT_CLAUDE, path)
@@ -252,16 +253,16 @@ def _claude_cached(path: Path, cache: Dict[str, Any]) -> Tuple[str, str, int, in
     else:
         sid, model, ctx, out = _parse_claude_entry(path)
         cache[key] = {"sig": sig, "sid": sid, "model": model, "ctx": ctx, "out": out}
-    stamp = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime(DATE_FMT)
+    stamp = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime(DATE_FMT)
     return sid, model, ctx, out, stamp
 
 
-def collect_claude(home: Path, cache: Dict[str, Any], forbidden: Sequence[str]) -> ClaudeTelemetry:
+def collect_claude(home: Path, cache: dict[str, Any], forbidden: Sequence[str]) -> ClaudeTelemetry:
     projects_dir = home / ".claude" / "projects"
     if not projects_dir.is_dir():
         return ClaudeTelemetry(0, 0, 0, ())
     files = sorted((p for p in projects_dir.glob("*/*.jsonl") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
-    rows: List[ClaudeSessionRow] = []
+    rows: list[ClaudeSessionRow] = []
     total_ctx, total_out = 0, 0
     for path in files[:MAX_CLAUDE_FILES]:
         try:

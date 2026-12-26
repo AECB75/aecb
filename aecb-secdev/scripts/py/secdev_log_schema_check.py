@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, List, Mapping, Optional, Sequence, Set
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -56,8 +56,8 @@ class LogReport:
     exit_code: int
 
 
-def _validate_row(line_num: int, row: Mapping[str, object], seen_ids: Set[str]) -> List[LogIssue]:
-    issues: List[LogIssue] = []
+def _validate_row(line_num: int, row: Mapping[str, object], seen_ids: set[str]) -> list[LogIssue]:
+    issues: list[LogIssue] = []
     for req in REQUIRED_FIELDS:
         if not str(row.get(req) or "").strip():
             issues.append(LogIssue(line_num, "LOG-MISSING-FIELD", req, f"Falta campo obligatorio '{req}'."))
@@ -77,7 +77,7 @@ def _validate_row(line_num: int, row: Mapping[str, object], seen_ids: Set[str]) 
     return issues
 
 
-def _check_vocab(line_num: int, row: Mapping[str, object], issues: List[LogIssue]) -> None:
+def _check_vocab(line_num: int, row: Mapping[str, object], issues: list[LogIssue]) -> None:
     checks = (("event_type", VALID_EVENT_TYPES), ("action", VALID_ACTIONS), ("result", VALID_RESULTS))
     for field, allowed in checks:
         val = str(row.get(field) or "").strip()
@@ -85,7 +85,7 @@ def _check_vocab(line_num: int, row: Mapping[str, object], issues: List[LogIssue
             issues.append(LogIssue(line_num, "LOG-VOCAB", field, f"Valor '{bridge.sanitize_text(val, 32)}' fuera de vocabulario controlado."))
 
 
-def _check_payload_hygiene(line_num: int, row: Mapping[str, object], issues: List[LogIssue]) -> None:
+def _check_payload_hygiene(line_num: int, row: Mapping[str, object], issues: list[LogIssue]) -> None:
     for key, raw_val in row.items():
         if not isinstance(raw_val, str):
             continue
@@ -96,7 +96,7 @@ def _check_payload_hygiene(line_num: int, row: Mapping[str, object], issues: Lis
             issues.append(LogIssue(line_num, "LOG-PII-LEAK", str(key), "Contiene secreto o PII sin enmascarar."))
 
 
-def _reconcile(seen_ids: Set[str], expected_ids_path: Optional[Path]) -> List[LogIssue]:
+def _reconcile(seen_ids: set[str], expected_ids_path: Path | None) -> list[LogIssue]:
     if expected_ids_path is None:
         return []
     lines = expected_ids_path.read_text(encoding=bridge.ENCODING, errors="replace").splitlines()
@@ -109,11 +109,11 @@ def _reconcile(seen_ids: Set[str], expected_ids_path: Optional[Path]) -> List[Lo
                      f"faltan={len(missing)}: {', '.join(missing[:5])}).")]
 
 
-def check_logs(input_path: Path, expected_ids_path: Optional[Path] = None) -> LogReport:
+def check_logs(input_path: Path, expected_ids_path: Path | None = None) -> LogReport:
     if not input_path.is_file():
         return LogReport(0, 0, (LogIssue(0, "LOG-FILE-MISSING", "input", f"No existe {input_path}"),), 1)
-    issues: List[LogIssue] = []
-    seen_ids: Set[str] = set()
+    issues: list[LogIssue] = []
+    seen_ids: set[str] = set()
     valid = 0
     total = 0
     for num, raw in enumerate(input_path.read_text(encoding=bridge.ENCODING, errors="replace").splitlines(), start=1):
@@ -136,7 +136,7 @@ def check_logs(input_path: Path, expected_ids_path: Optional[Path] = None) -> Lo
     return LogReport(valid, total, tuple(issues), 1 if issues else 0)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     bridge.configure_stdout()
     parser = argparse.ArgumentParser(description="Validador de esquema y reconciliación de audit logs.")
     parser.add_argument("--input", type=Path, required=True)
@@ -146,7 +146,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     bridge.emit_degraded_notice(start=args.input.parent)
     report = check_logs(args.input, args.expected_ids)
     if args.json:
-        payload: Dict[str, object] = {
+        payload: dict[str, object] = {
             "valid_count": report.valid_count,
             "total_count": report.total_count,
             "errors": [asdict(i) for i in report.issues],

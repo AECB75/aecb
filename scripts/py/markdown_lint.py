@@ -14,7 +14,8 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 ENCODING, CONFIG_NAME, KEY_DEFAULT, MAX_FIX_PASSES = "utf-8", ".markdownlint.json", "default", 3
 IGNORED_DIRS = frozenset({"node_modules", ".git", ".venv", "dist", "build", "__pycache__"})
@@ -49,7 +50,7 @@ class LintIssue:
     rule: str
     message: str
 
-    def format(self, root: Optional[Path] = None) -> str:
+    def format(self, root: Path | None = None) -> str:
         try:
             label = self.path.resolve().relative_to(root.resolve()).as_posix() if root else self.path.as_posix()
         except ValueError:
@@ -82,7 +83,7 @@ class _ListTracker:
     def __init__(self, step: int) -> None:
         self.step, self.stack, self.in_list, self.ordered_ctx = step, [], False, False
 
-    def push_item(self, line: str) -> Tuple[bool, ListFrame]:
+    def push_item(self, line: str) -> tuple[bool, ListFrame]:
         was_in_list, self.in_list = self.in_list, True
         match = _LIST_RE.match(line)
         assert match is not None
@@ -113,33 +114,33 @@ class _ListTracker:
         return False
 
 
-def find_config(start: Path) -> Optional[Path]:
+def find_config(start: Path) -> Path | None:
     base = start.resolve() if start.resolve().is_dir() else start.resolve().parent
     return next((d / CONFIG_NAME for d in (base, *base.parents) if (d / CONFIG_NAME).is_file()), None)
 
 
-def load_config(config_path: Optional[Path]) -> Dict[str, Any]:
+def load_config(config_path: Path | None) -> dict[str, Any]:
     if config_path is None or not config_path.is_file():
         return {KEY_DEFAULT: True}
     raw = json.loads(config_path.read_text(encoding=ENCODING))
     return raw if isinstance(raw, dict) else {KEY_DEFAULT: True}
 
 
-def _enabled(cfg: Dict[str, Any], rule: str) -> bool:
+def _enabled(cfg: dict[str, Any], rule: str) -> bool:
     return cfg[rule] is not False if rule in cfg else bool(cfg.get(KEY_DEFAULT, True))
 
 
-def _opt(cfg: Dict[str, Any], rule: str, key: str, default: Any) -> Any:
+def _opt(cfg: dict[str, Any], rule: str, key: str, default: Any) -> Any:
     val = cfg.get(rule)
     return val.get(key, default) if isinstance(val, dict) else default
 
 
-def _active(cfg: Dict[str, Any], disabled: frozenset[str], rule: str) -> bool:
+def _active(cfg: dict[str, Any], disabled: frozenset[str], rule: str) -> bool:
     return _enabled(cfg, rule) and "ALL" not in disabled and rule not in disabled
 
 
-def _apply_directive(line: str, active: Set[str]) -> Set[str]:
-    next_off: Set[str] = set()
+def _apply_directive(line: str, active: set[str]) -> set[str]:
+    next_off: set[str] = set()
     for m in _DIRECTIVE_RE.finditer(line):
         op, rules = m.group("op").lower(), {r.upper() for r in _RULE_RE.findall(m.group("rules"))} or {"ALL"}
         if op == "disable":
@@ -151,12 +152,12 @@ def _apply_directive(line: str, active: Set[str]) -> Set[str]:
     return next_off
 
 
-def _scan_lines(lines: Sequence[str]) -> List[LineState]:
+def _scan_lines(lines: Sequence[str]) -> list[LineState]:
     has_fm = bool(lines and lines[0].strip() == "---")
     fm_end = next((i for i in range(1, len(lines)) if lines[i].strip() in ("---", "...")), -1) if has_fm else -1
     states, fence_char, fence_len = [], "", 0
-    disabled: Set[str] = set()
-    pending: Set[str] = set()
+    disabled: set[str] = set()
+    pending: set[str] = set()
     for idx, line in enumerate(lines):
         off, pending = frozenset(disabled | pending), set()
         if idx <= fm_end:
@@ -192,13 +193,13 @@ def _is_atx(st: LineState, text: str) -> bool:
     return not st.in_frontmatter and not st.in_fence and st.bq_depth == 0 and bool(_ATX_RE.match(text)) and len(text) - len(text.lstrip()) < 4
 
 
-def _check_atx(path: Path, lineno: int, st: LineState, cfg: Dict[str, Any], in_ordered: bool) -> Tuple[List[LintIssue], Optional[Tuple[int, str]]]:
+def _check_atx(path: Path, lineno: int, st: LineState, cfg: dict[str, Any], in_ordered: bool) -> tuple[list[LintIssue], tuple[int, str] | None]:
     if not _is_atx(st, st.text):
         return [], None
     m = _ATX_RE.match(st.text)
     assert m is not None
     indent, hashes, rest = m.group("indent"), m.group("hashes"), m.group("rest")
-    issues: List[LintIssue] = []
+    issues: list[LintIssue] = []
     if indent and not in_ordered and _active(cfg, st.disabled, R_MD023):
         issues.append(LintIssue(path, lineno, R_MD023, "Headings must start at the beginning of the line"))
     if rest and rest[0] not in (" ", "\t"):
@@ -219,8 +220,8 @@ def _check_atx(path: Path, lineno: int, st: LineState, cfg: Dict[str, Any], in_o
     return issues, (len(hashes), text)
 
 
-def _check_inline(path: Path, lineno: int, st: LineState, cfg: Dict[str, Any]) -> List[LintIssue]:
-    issues: List[LintIssue] = []
+def _check_inline(path: Path, lineno: int, st: LineState, cfg: dict[str, Any]) -> list[LintIssue]:
+    issues: list[LintIssue] = []
     if _active(cfg, st.disabled, R_MD009):
         trailing, br = len(st.text) - len(st.text.rstrip(" ")), int(_opt(cfg, R_MD009, "br_spaces", 2))
         if trailing > 0 and (bool(_opt(cfg, R_MD009, "strict", False)) or trailing != br or st.text.strip() == ""):
@@ -233,7 +234,7 @@ def _check_inline(path: Path, lineno: int, st: LineState, cfg: Dict[str, Any]) -
     return issues
 
 
-def _dup_bucket(level: int, siblings_only: bool, seen_all: Set[str], stack: List[Set[str]]) -> Set[str]:
+def _dup_bucket(level: int, siblings_only: bool, seen_all: set[str], stack: list[set[str]]) -> set[str]:
     if not siblings_only:
         return seen_all
     del stack[level:]
@@ -242,13 +243,13 @@ def _dup_bucket(level: int, siblings_only: bool, seen_all: Set[str], stack: List
     return stack[-1]
 
 
-def _check_headings_structure(path: Path, headings: Sequence[Tuple[int, int, str, LineState]], fm_text: str, cfg: Dict[str, Any]) -> List[LintIssue]:
+def _check_headings_structure(path: Path, headings: Sequence[tuple[int, int, str, LineState]], fm_text: str, cfg: dict[str, Any]) -> list[LintIssue]:
     issues, siblings_only = [], bool(_opt(cfg, R_MD024, "siblings_only", False))
     target_lvl = int(_opt(cfg, R_MD025, "level", 1))
     fm_pat = str(_opt(cfg, R_MD025, "front_matter_title", r"^\s*title\s*[:=]"))
     h1_count = 1 if (fm_text and fm_pat and re.search(fm_pat, fm_text, re.IGNORECASE | re.MULTILINE)) else 0
-    seen_all: Set[str] = set()
-    sibling_stack: List[Set[str]] = []
+    seen_all: set[str] = set()
+    sibling_stack: list[set[str]] = []
     for lineno, level, text, st in headings:
         slug = _SLUG_RE.sub("", text.strip().lower()).replace(" ", "-")
         if _active(cfg, st.disabled, R_MD024):
@@ -263,13 +264,13 @@ def _check_headings_structure(path: Path, headings: Sequence[Tuple[int, int, str
     return issues
 
 
-def _surrounding(path: Path, states: Sequence[LineState], idx: int, rule: str, msg: str, cfg: Dict[str, Any], direction: int) -> List[LintIssue]:
+def _surrounding(path: Path, states: Sequence[LineState], idx: int, rule: str, msg: str, cfg: dict[str, Any], direction: int) -> list[LintIssue]:
     if _active(cfg, states[idx].disabled, rule) and not _meaningful_blank(states, idx, direction):
         return [LintIssue(path, idx + 1, rule, msg)]
     return []
 
 
-def _check_table(path: Path, lineno: int, st: LineState, expected: Optional[int], cfg: Dict[str, Any]) -> Tuple[Optional[int], List[LintIssue]]:
+def _check_table(path: Path, lineno: int, st: LineState, expected: int | None, cfg: dict[str, Any]) -> tuple[int | None, list[LintIssue]]:
     if st.in_frontmatter or st.in_fence or not _TABLE_ROW_RE.match(st.text):
         return None, []
     cols = len(_INLINE_CODE_RE.sub("", st.text.strip()).replace(r"\|", "").strip("|").split("|"))
@@ -280,7 +281,7 @@ def _check_table(path: Path, lineno: int, st: LineState, expected: Optional[int]
     return expected, []
 
 
-def _check_list_step(path: Path, states: Sequence[LineState], idx: int, tracker: _ListTracker, cfg: Dict[str, Any]) -> List[LintIssue]:
+def _check_list_step(path: Path, states: Sequence[LineState], idx: int, tracker: _ListTracker, cfg: dict[str, Any]) -> list[LintIssue]:
     st, lineno = states[idx], idx + 1
     if _is_list_item(st, st.text):
         was_in_list, frame = tracker.push_item(st.text)
@@ -293,9 +294,9 @@ def _check_list_step(path: Path, states: Sequence[LineState], idx: int, tracker:
     return []
 
 
-def _check_fence_blanks(path: Path, states: Sequence[LineState], idx: int, cfg: Dict[str, Any]) -> List[LintIssue]:
+def _check_fence_blanks(path: Path, states: Sequence[LineState], idx: int, cfg: dict[str, Any]) -> list[LintIssue]:
     st = states[idx]
-    out: List[LintIssue] = []
+    out: list[LintIssue] = []
     if st.is_fence_open:
         out.extend(_surrounding(path, states, idx, R_MD031, MSG_MD031, cfg, -1))
     if st.is_fence_close:
@@ -303,7 +304,7 @@ def _check_fence_blanks(path: Path, states: Sequence[LineState], idx: int, cfg: 
     return out
 
 
-def lint_text(text: str, path: Path, cfg: Dict[str, Any]) -> List[LintIssue]:
+def lint_text(text: str, path: Path, cfg: dict[str, Any]) -> list[LintIssue]:
     lines = text.splitlines()
     states, issues, headings = _scan_lines(lines), [], []
     blank_run, max_blanks = 0, int(_opt(cfg, R_MD012, "maximum", 1))
@@ -330,7 +331,7 @@ def lint_text(text: str, path: Path, cfg: Dict[str, Any]) -> List[LintIssue]:
     return issues
 
 
-def _fix_line(st: LineState, cfg: Dict[str, Any], in_ordered: bool) -> str:
+def _fix_line(st: LineState, cfg: dict[str, Any], in_ordered: bool) -> str:
     line = st.text
     if "\t" in line and not st.in_fence and _active(cfg, st.disabled, R_MD010):
         line = line.replace("\t", " " * int(_opt(cfg, R_MD010, "spaces_per_tab", 2)))
@@ -351,7 +352,7 @@ def _fix_line(st: LineState, cfg: Dict[str, Any], in_ordered: bool) -> str:
     return line
 
 
-def _needs_blank_before(st: LineState, is_atx: bool, is_item: bool, in_list: bool, cfg: Dict[str, Any]) -> bool:
+def _needs_blank_before(st: LineState, is_atx: bool, is_item: bool, in_list: bool, cfg: dict[str, Any]) -> bool:
     return (
         (st.is_fence_open and _active(cfg, st.disabled, R_MD031))
         or (is_atx and _active(cfg, st.disabled, R_MD022))
@@ -359,11 +360,11 @@ def _needs_blank_before(st: LineState, is_atx: bool, is_item: bool, in_list: boo
     )
 
 
-def _needs_blank_after(st: LineState, is_atx: bool, cfg: Dict[str, Any]) -> bool:
+def _needs_blank_after(st: LineState, is_atx: bool, cfg: dict[str, Any]) -> bool:
     return (st.is_fence_close and _active(cfg, st.disabled, R_MD031)) or (is_atx and _active(cfg, st.disabled, R_MD022))
 
 
-def _fix_list_step(st: LineState, fixed: str, is_item: bool, tracker: _ListTracker, out: List[str], cfg: Dict[str, Any]) -> str:
+def _fix_list_step(st: LineState, fixed: str, is_item: bool, tracker: _ListTracker, out: list[str], cfg: dict[str, Any]) -> str:
     if is_item:
         _, frame = tracker.push_item(fixed)
         if not frame.ordered and frame.indent != frame.expected and _active(cfg, st.disabled, R_MD007):
@@ -374,7 +375,7 @@ def _fix_list_step(st: LineState, fixed: str, is_item: bool, tracker: _ListTrack
     return fixed
 
 
-def fix_text(text: str, cfg: Dict[str, Any]) -> str:
+def fix_text(text: str, cfg: dict[str, Any]) -> str:
     states = _scan_lines(text.splitlines())
     max_blanks, tracker, out, blank_run = int(_opt(cfg, R_MD012, "maximum", 1)), _ListTracker(int(_opt(cfg, R_MD007, "indent", 2))), [], 0
     for idx, st in enumerate(states):
@@ -395,7 +396,7 @@ def fix_text(text: str, cfg: Dict[str, Any]) -> str:
     return result + "\n" if result and (_enabled(cfg, R_MD047) or text.endswith("\n")) else result
 
 
-def _expand_target(raw: str, root: Path) -> List[Path]:
+def _expand_target(raw: str, root: Path) -> list[Path]:
     cand = Path(raw)
     if not cand.is_absolute() and not cand.exists() and (root / raw).exists():
         cand = root / raw
@@ -408,15 +409,15 @@ def _expand_target(raw: str, root: Path) -> List[Path]:
             if Path(h).is_file() and Path(h).suffix.lower() == ".md" and not IGNORED_DIRS.intersection(Path(h).parts)]
 
 
-def collect_targets(targets: Sequence[str], root: Path) -> List[Path]:
-    found: Dict[Path, None] = {}
+def collect_targets(targets: Sequence[str], root: Path) -> list[Path]:
+    found: dict[Path, None] = {}
     for raw in (targets or ("**/*.md",)):
         for path in _expand_target(raw, root):
             found[path] = None
     return sorted(found)
 
 
-def lint_file(path: Path, cfg: Dict[str, Any], fix: bool = False) -> List[LintIssue]:
+def lint_file(path: Path, cfg: dict[str, Any], fix: bool = False) -> list[LintIssue]:
     text = path.read_text(encoding=ENCODING)
     if fix:
         cur = text
@@ -431,7 +432,7 @@ def lint_file(path: Path, cfg: Dict[str, Any], fix: bool = False) -> List[LintIs
     return lint_text(text, path, cfg)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Linter Markdown en Python stdlib pura.")
     parser.add_argument("--check", "--check-only", "-CheckOnly", action="store_true")
     parser.add_argument("--fix", "-Fix", action="store_true")
@@ -442,7 +443,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     targets = [*args.target, *args.files]
     probe = Path(targets[0]).resolve() if targets and Path(targets[0]).exists() else Path.cwd()

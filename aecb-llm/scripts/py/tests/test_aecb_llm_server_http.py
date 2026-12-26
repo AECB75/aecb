@@ -8,7 +8,8 @@ from pathlib import Path
 import socket
 import sys
 import threading
-from typing import Any, Dict, Iterator, Optional, Tuple
+from typing import Any
+from collections.abc import Iterator
 import urllib.error
 import urllib.request
 
@@ -34,8 +35,8 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def _post(url: str, payload: Any, headers: Optional[Dict[str, str]] = None, raw: Optional[bytes] = None,
-          method: str = "POST") -> Tuple[int, Any]:
+def _post(url: str, payload: Any, headers: dict[str, str] | None = None, raw: bytes | None = None,
+          method: str = "POST") -> tuple[int, Any]:
     body = raw if raw is not None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(url, data=body if method == "POST" else None, method=method)
     request.add_header("Content-Type", "application/json")
@@ -54,7 +55,7 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 @pytest.fixture()
-def running(tmp_path: Path) -> Iterator[Tuple[str, Path, Dict[str, str]]]:
+def running(tmp_path: Path) -> Iterator[tuple[str, Path, dict[str, str]]]:
     fake_server, _handler, llm_url = start_fake()
     port = _free_port()
     repo, environ = make_repo(tmp_path, None, {"llm": {"url": llm_url, "tool": MODEL, "server": {
@@ -70,8 +71,8 @@ def running(tmp_path: Path) -> Iterator[Tuple[str, Path, Dict[str, str]]]:
     fake_server.shutdown()
 
 
-def _rpc(method: str, params: Optional[Dict[str, Any]] = None, msg_id: Any = 1) -> Dict[str, Any]:
-    message: Dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+def _rpc(method: str, params: dict[str, Any] | None = None, msg_id: Any = 1) -> dict[str, Any]:
+    message: dict[str, Any] = {"jsonrpc": "2.0", "method": method, "params": params or {}}
     if msg_id is not None:
         message["id"] = msg_id
     return message

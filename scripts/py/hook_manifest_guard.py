@@ -35,7 +35,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
+from typing import TYPE_CHECKING, Any
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -86,7 +87,7 @@ def kind_of(path: str) -> str:
     return ""
 
 
-def _agent_findings(path: str, text: str) -> List[sca.Finding]:
+def _agent_findings(path: str, text: str) -> list[sca.Finding]:
     import supply_chain_audit as sca  # noqa: PLC0415,F811
 
     import security_audit  # noqa: PLC0415 - solo para ficheros de agente
@@ -98,7 +99,7 @@ def _agent_findings(path: str, text: str) -> List[sca.Finding]:
     return found
 
 
-def findings_for(path: str, text: str, policy: sp.SecurityPolicy) -> List[sca.Finding]:
+def findings_for(path: str, text: str, policy: sp.SecurityPolicy) -> list[sca.Finding]:
     import supply_chain_audit as sca  # noqa: PLC0415,F811
 
     kind = kind_of(path)
@@ -116,7 +117,7 @@ def findings_for(path: str, text: str, policy: sp.SecurityPolicy) -> List[sca.Fi
     return []
 
 
-def decide(findings: Sequence[sca.Finding], policy: sp.SecurityPolicy) -> Optional[Tuple[str, str]]:
+def decide(findings: Sequence[sca.Finding], policy: sp.SecurityPolicy) -> tuple[str, str] | None:
     import security_policy as sp  # noqa: PLC0415,F811 - carga perezosa
     import supply_chain_audit as sca  # noqa: PLC0415,F811
 
@@ -135,7 +136,7 @@ def decide(findings: Sequence[sca.Finding], policy: sp.SecurityPolicy) -> Option
     return verdict, f"{PREFIX} {detail}{more} (modo {policy.mode})."
 
 
-def _strings(value: Any) -> List[str]:
+def _strings(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value]
     if isinstance(value, dict):
@@ -145,7 +146,7 @@ def _strings(value: Any) -> List[str]:
     return []
 
 
-def extract(payload: Dict[str, Any], fmt: str) -> Tuple[str, str]:
+def extract(payload: dict[str, Any], fmt: str) -> tuple[str, str]:
     """(ruta, texto nuevo) de una escritura o edición."""
     if fmt == FMT_AGY:
         args = (payload.get("toolCall") or {}).get("args") or {}
@@ -162,7 +163,7 @@ def extract(payload: Dict[str, Any], fmt: str) -> Tuple[str, str]:
     return path, "\n".join(texts)
 
 
-def _feature_list_text(payload: Dict[str, Any], fmt: str, fallback: str) -> str:
+def _feature_list_text(payload: dict[str, Any], fmt: str, fallback: str) -> str:
     if fmt == FMT_AGY:
         args = (payload.get("toolCall") or {}).get("args") or {}
         if isinstance(args, dict) and isinstance(args.get("CodeContent"), str):
@@ -170,7 +171,7 @@ def _feature_list_text(payload: Dict[str, Any], fmt: str, fallback: str) -> str:
     return fallback
 
 
-def _guard_feature_list(payload: Dict[str, Any], path: str, text: str, root: Path, fmt: str) -> Optional[Tuple[str, str]]:
+def _guard_feature_list(payload: dict[str, Any], path: str, text: str, root: Path, fmt: str) -> tuple[str, str] | None:
     import feature_list as fl  # noqa: PLC0415
     import session_gate  # noqa: PLC0415
     import workflow_mode  # noqa: PLC0415
@@ -206,7 +207,7 @@ def _is_approved_fixture(path: str, root: Path) -> bool:
     return False
 
 
-def _guard_approved_fixture(path: str, root: Path, policy: sp.SecurityPolicy, fmt: str) -> Optional[Tuple[str, str]]:
+def _guard_approved_fixture(path: str, root: Path, policy: sp.SecurityPolicy, fmt: str) -> tuple[str, str] | None:
     import session_gate  # noqa: PLC0415
     import workflow_mode  # noqa: PLC0415
 
@@ -220,7 +221,7 @@ def _guard_approved_fixture(path: str, root: Path, policy: sp.SecurityPolicy, fm
     return verdict, reason
 
 
-def guard(payload: Dict[str, Any], fmt: str, agent: str) -> Optional[Tuple[str, str]]:
+def guard(payload: dict[str, Any], fmt: str, agent: str) -> tuple[str, str] | None:
     """Punto de entrada del despachador (sin cargar nada si el fichero no está vigilado)."""
     path, text = extract(payload, fmt)
     if not path:
@@ -261,12 +262,12 @@ def _git(root: Path, *args: str) -> str:
     return out.stdout if out.returncode == 0 else ""
 
 
-def staged_findings(root: Path, policy: sp.SecurityPolicy) -> List[sca.Finding]:
+def staged_findings(root: Path, policy: sp.SecurityPolicy) -> list[sca.Finding]:
     import supply_chain_audit as sca  # noqa: PLC0415,F811
 
     import security_audit  # noqa: PLC0415
 
-    found: List[sca.Finding] = []
+    found: list[sca.Finding] = []
     for rel in _git(root, "diff", "--cached", "--name-only", "--diff-filter=ACM").splitlines():
         text = _git(root, "show", f":{rel}")
         found.extend(findings_for(rel, text, policy))
@@ -275,7 +276,7 @@ def staged_findings(root: Path, policy: sp.SecurityPolicy) -> List[sca.Finding]:
     return found
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     import security_policy as sp  # noqa: PLC0415,F811 - carga perezosa
     import supply_chain_audit as sca  # noqa: PLC0415,F811
 

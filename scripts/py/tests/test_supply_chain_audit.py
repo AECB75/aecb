@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -17,7 +17,7 @@ import supply_chain_audit as sca  # noqa: E402
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
 
-def _repo(tmp_path: Path, files: Dict[str, str], policy: Optional[Dict] = None) -> Path:
+def _repo(tmp_path: Path, files: dict[str, str], policy: dict | None = None) -> Path:
     root = tmp_path / "repo"
     (root / ".git").mkdir(parents=True)
     for rel, text in files.items():
@@ -31,11 +31,11 @@ def _repo(tmp_path: Path, files: Dict[str, str], policy: Optional[Dict] = None) 
     return root
 
 
-def _controls(findings: List[sca.Finding]) -> List[str]:
+def _controls(findings: list[sca.Finding]) -> list[str]:
     return sorted(f.control for f in findings)
 
 
-def _no_tools(_name: str) -> Optional[str]:
+def _no_tools(_name: str) -> str | None:
     return None
 
 
@@ -121,7 +121,7 @@ def test_sca_vulnerabilities_block_in_enforce(tmp_path: Path) -> None:
 
 def test_optional_sca_only_with_flag(tmp_path: Path) -> None:
     root = _repo(tmp_path, {"requirements.txt": "a==1\n"})
-    called: List[str] = []
+    called: list[str] = []
 
     def runner(argv: Sequence[str], _cwd: Path, _timeout: int) -> sca.ToolRun:
         called.append(argv[0])

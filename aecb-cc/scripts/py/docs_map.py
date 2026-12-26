@@ -19,7 +19,8 @@ import json
 from pathlib import Path, PureWindowsPath
 import re
 import sys
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 DOCS_MAP_REL = ".governance/docs-map.json"
 KEY_PATHS = "paths"
@@ -34,7 +35,7 @@ ROLE_HISTORY = "history"
 ROLE_ADR_DIR = "adr_dir"
 ROLE_ADR_INDEX = "adr_index"
 
-LEGACY_DEFAULTS: Dict[str, str] = {
+LEGACY_DEFAULTS: dict[str, str] = {
     ROLE_CONSTITUTION: "AGENTS.md",
     "doc_root": "doc",
     ROLE_MAP: "doc/INDEX.md",
@@ -60,7 +61,7 @@ LEGACY_DEFAULTS: Dict[str, str] = {
     "quick": "doc/plan",
 }
 
-V2_DEFAULTS: Dict[str, str] = {
+V2_DEFAULTS: dict[str, str] = {
     ROLE_CONSTITUTION: "AGENTS.md",
     "doc_root": "doc",
     ROLE_MAP: "doc/INDEX.md",
@@ -133,7 +134,7 @@ class DocsMap:
 
     repo_root: Path
     schema_version: int
-    paths: Dict[str, str]
+    paths: dict[str, str]
 
     def resolve(self, key: str) -> Path:
         """Retorna la ruta absoluta validada dentro del repositorio para la clave `key`."""
@@ -147,7 +148,7 @@ class DocsMap:
             raise KeyError(f"Clave documental desconocida en docs-map: '{key}'")
         return self.paths[key].replace("\\", "/")
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serializa el mapa resuelto en formato diccionario."""
         return {
             "repo_root": str(self.repo_root),
@@ -156,7 +157,7 @@ class DocsMap:
         }
 
 
-def _read_docs_map_json(config_path: Path) -> Dict[str, Any]:
+def _read_docs_map_json(config_path: Path) -> dict[str, Any]:
     try:
         raw_text = config_path.read_text(encoding="utf-8")
         data = json.loads(raw_text)
@@ -168,7 +169,7 @@ def _read_docs_map_json(config_path: Path) -> Dict[str, Any]:
     return data
 
 
-def _determine_schema_version(data: Dict[str, Any]) -> int:
+def _determine_schema_version(data: dict[str, Any]) -> int:
     raw_version = data.get(KEY_SCHEMA_VERSION, 1)
     if not isinstance(raw_version, int) or raw_version not in (1, 2):
         raise ValueError(f"'{KEY_SCHEMA_VERSION}' inválido en docs-map.json: {raw_version!r}")
@@ -176,9 +177,9 @@ def _determine_schema_version(data: Dict[str, Any]) -> int:
 
 
 def _overlay_mapping_entries(
-    merged: Dict[str, str],
-    entries: Dict[str, Any],
-    allowed_keys: Optional[frozenset[str]] = None,
+    merged: dict[str, str],
+    entries: dict[str, Any],
+    allowed_keys: frozenset[str] | None = None,
 ) -> None:
     for key, val in entries.items():
         if allowed_keys is not None and key not in allowed_keys:
@@ -199,7 +200,7 @@ def load_docs_map(repo_root: Path) -> DocsMap:
     data = _read_docs_map_json(config_path)
     schema_version = _determine_schema_version(data)
     base_defaults = V2_DEFAULTS if schema_version == 2 else LEGACY_DEFAULTS
-    merged: Dict[str, str] = dict(base_defaults)
+    merged: dict[str, str] = dict(base_defaults)
 
     _overlay_mapping_entries(merged, data, allowed_keys=V1_TOP_LEVEL_KEYS)
 
@@ -225,14 +226,14 @@ def resolve_doc_rel(repo_root: Path, key: str) -> str:
     return load_docs_map(repo_root).relative(key)
 
 
-def validate_docs_map_targets(repo_root: Path) -> List[str]:
+def validate_docs_map_targets(repo_root: Path) -> list[str]:
     """Verifica integridad y existencia en disco de las rutas declaradas en `.governance/docs-map.json`."""
     resolved_root = repo_root.resolve()
     config_path = resolved_root / DOCS_MAP_REL
     if not config_path.is_file():
         return []
 
-    issues: List[str] = []
+    issues: list[str] = []
     try:
         data = _read_docs_map_json(config_path)
         dmap = load_docs_map(resolved_root)
@@ -251,7 +252,7 @@ def validate_docs_map_targets(repo_root: Path) -> List[str]:
     return issues
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parsea argumentos CLI."""
     parser = argparse.ArgumentParser(
         description="Resolvedor de rutas documentales desde .governance/docs-map.json con fallback clásico."
@@ -264,7 +265,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Punto de entrada CLI."""
     args = parse_args(argv)
     repo_root = args.repo_root.resolve()

@@ -22,7 +22,8 @@ import json
 import os
 from pathlib import Path
 import re
-from typing import Any, List, Mapping, Optional, Tuple
+from typing import Any
+from collections.abc import Mapping
 
 import aecb_llm_env
 import aecb_llm_http
@@ -66,13 +67,13 @@ class AccessDeniedError(RegistryError):
 class ProxyConfig:
     """Ajustes del proxy leídos solo de la capa de entorno."""
 
-    registry_path: Optional[Path] = None
+    registry_path: Path | None = None
     role_env: str = DEFAULT_ROLE_ENV
     catalog_ttl_s: int = DEFAULT_CATALOG_TTL_S
     idle_timeout_s: int = DEFAULT_IDLE_TIMEOUT_S
     call_timeout_s: int = DEFAULT_CALL_TIMEOUT_S
     max_output_chars: int = DEFAULT_MAX_OUTPUT_CHARS
-    synonyms: Tuple[Tuple[str, ...], ...] = ()
+    synonyms: tuple[tuple[str, ...], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -81,13 +82,13 @@ class Transport:
 
     kind: str
     command: str = ""
-    args: Tuple[str, ...] = ()
-    env: Tuple[Tuple[str, str], ...] = ()
+    args: tuple[str, ...] = ()
+    env: tuple[tuple[str, str], ...] = ()
     url: str = ""
-    headers: Tuple[Tuple[str, str], ...] = ()
+    headers: tuple[tuple[str, str], ...] = ()
     ca_bundle: str = ""
 
-    def env_refs(self) -> Tuple[str, ...]:
+    def env_refs(self) -> tuple[str, ...]:
         values = [v for _, v in self.env] + [v for _, v in self.headers] + list(self.args)
         values.append(self.ca_bundle)
         return tuple(sorted({ref for value in values for ref in _PLACEHOLDER_RE.findall(value)}))
@@ -114,9 +115,9 @@ class ServerSpec:
     description: str
     transport: Transport
     owner: str = ""
-    roles: Tuple[str, ...] = (WILDCARD,)
-    allowed_tools: Optional[Tuple[str, ...]] = None
-    denied_tools: Tuple[str, ...] = ()
+    roles: tuple[str, ...] = (WILDCARD,)
+    allowed_tools: tuple[str, ...] | None = None
+    denied_tools: tuple[str, ...] = ()
 
     def allows_role(self, role: str) -> bool:
         return WILDCARD in self.roles or (bool(role) and role in self.roles)
@@ -137,13 +138,13 @@ class ServerSpec:
 
 @dataclass(frozen=True)
 class MCPRegistry:
-    servers: Tuple[ServerSpec, ...] = ()
+    servers: tuple[ServerSpec, ...] = ()
     config: ProxyConfig = ProxyConfig()
 
-    def get(self, server_id: str) -> Optional[ServerSpec]:
+    def get(self, server_id: str) -> ServerSpec | None:
         return next((s for s in self.servers if s.server_id == server_id), None)
 
-    def visible_servers(self, role: str) -> Tuple[ServerSpec, ...]:
+    def visible_servers(self, role: str) -> tuple[ServerSpec, ...]:
         return tuple(s for s in self.servers if s.allows_role(role))
 
     def can_use_tool(self, server_id: str, tool: str, role: str) -> bool:
@@ -160,7 +161,7 @@ class MCPRegistry:
             raise AccessDeniedError(f"Herramienta no disponible para el rol activo: {server_id}.{tool}")
         return spec
 
-    def active_role(self, environ: Optional[Mapping[str, str]] = None) -> str:
+    def active_role(self, environ: Mapping[str, str] | None = None) -> str:
         """Rol local (filtro de visibilidad). Sin variable, rol vacío: solo servidores ``"*"``."""
         env = os.environ if environ is None else environ
         return (env.get(self.config.role_env) or "").strip()
@@ -196,12 +197,12 @@ def _check_literal(value: str, context: str, sensitive: bool) -> None:
         raise RegistryError(f"Valor con forma de token en {context}: usa ${{VAR}}.")
 
 
-def _pairs(raw: Any, context: str) -> Tuple[Tuple[str, str], ...]:
+def _pairs(raw: Any, context: str) -> tuple[tuple[str, str], ...]:
     if raw is None:
         return ()
     if not isinstance(raw, Mapping):
         raise RegistryError(f"{context} debe ser un objeto.")
-    items: List[Tuple[str, str]] = []
+    items: list[tuple[str, str]] = []
     for raw_key, raw_value in raw.items():
         key = str(raw_key).strip()
         if not key or any(ch in key for ch in "\r\n\x00"):
@@ -212,7 +213,7 @@ def _pairs(raw: Any, context: str) -> Tuple[Tuple[str, str], ...]:
     return tuple(items)
 
 
-def _args(raw: Any, server_id: str) -> Tuple[str, ...]:
+def _args(raw: Any, server_id: str) -> tuple[str, ...]:
     if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
         raise RegistryError(f"Servidor {server_id}: 'args' debe ser una lista de textos.")
     previous = ""
@@ -265,7 +266,7 @@ def _transport(server_id: str, raw: Any) -> Transport:
     raise RegistryError(f"Servidor {server_id}: transporte no soportado {kind!r} (stdio o http).")
 
 
-def _names(raw: Any, field: str, server_id: str) -> Tuple[str, ...]:
+def _names(raw: Any, field: str, server_id: str) -> tuple[str, ...]:
     if not isinstance(raw, list) or not all(isinstance(x, str) and x.strip() for x in raw):
         raise RegistryError(f"Servidor {server_id}: '{field}' debe ser una lista de textos no vacíos.")
     return tuple(x.strip() for x in raw)
@@ -294,11 +295,11 @@ def _server(raw: Any) -> ServerSpec:
     )
 
 
-def parse_registry(data: Any, config: Optional[ProxyConfig] = None) -> MCPRegistry:
+def parse_registry(data: Any, config: ProxyConfig | None = None) -> MCPRegistry:
     """Valida el registry completo. Cualquier error invalida todo (falla cerrado)."""
     if not isinstance(data, Mapping) or not isinstance(data.get("servers"), list):
         raise RegistryError("El registry debe ser un objeto con la lista 'servers'.")
-    servers: List[ServerSpec] = []
+    servers: list[ServerSpec] = []
     for item in data["servers"]:
         spec = _server(item)
         if any(s.server_id == spec.server_id for s in servers):
@@ -315,13 +316,13 @@ def _seconds(raw: Any, default: int, minimum: int) -> int:
     return value if value >= minimum else default
 
 
-def parse_synonyms(raw: Any) -> Tuple[Tuple[str, ...], ...]:
+def parse_synonyms(raw: Any) -> tuple[tuple[str, ...], ...]:
     """Grupos extra de sinónimos (``mcp_proxy.synonyms``), acotados en número y tamaño."""
     if raw is None:
         return ()
     if not isinstance(raw, list) or len(raw) > MAX_SYNONYM_GROUPS:
         raise RegistryError(f"mcp_proxy.synonyms: lista de hasta {MAX_SYNONYM_GROUPS} grupos.")
-    groups: List[Tuple[str, ...]] = []
+    groups: list[tuple[str, ...]] = []
     for group in raw:
         valid = isinstance(group, list) and 2 <= len(group) <= MAX_SYNONYM_TERMS
         if not valid or not all(isinstance(t, str) and 0 < len(t.strip()) <= MAX_SYNONYM_CHARS for t in group):
@@ -333,7 +334,7 @@ def parse_synonyms(raw: Any) -> Tuple[Tuple[str, ...], ...]:
     return tuple(groups)
 
 
-def load_config(environ: Optional[Mapping[str, str]] = None) -> ProxyConfig:
+def load_config(environ: Mapping[str, str] | None = None) -> ProxyConfig:
     """Ajustes del proxy desde la capa de entorno (``mcp_proxy``)."""
     block = aecb_llm_env.section(environ, aecb_llm_env.PROXY_KEY)
     role_env = str(block.get("role_env") or DEFAULT_ROLE_ENV).strip()
@@ -350,7 +351,7 @@ def load_config(environ: Optional[Mapping[str, str]] = None) -> ProxyConfig:
     )
 
 
-def load_registry(environ: Optional[Mapping[str, str]] = None) -> Optional[MCPRegistry]:
+def load_registry(environ: Mapping[str, str] | None = None) -> MCPRegistry | None:
     """Registry activo, o ``None`` si el proxy está apagado (no hay registry en el entorno)."""
     try:
         config = load_config(environ)

@@ -9,7 +9,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -127,7 +127,7 @@ class PromptFinding:
     message: str
 
 
-def _collect_targets(root: Path, path_arg: Optional[Path]) -> List[Path]:
+def _collect_targets(root: Path, path_arg: Path | None) -> list[Path]:
     if path_arg is not None:
         target = path_arg if path_arg.is_absolute() else (root / path_arg)
         if target.is_file():
@@ -138,7 +138,7 @@ def _collect_targets(root: Path, path_arg: Optional[Path]) -> List[Path]:
                 if not any(part in SKIP_DIRS for part in p.parts)
             )
         return []
-    files: List[Path] = []
+    files: list[Path] = []
     for name in TARGET_ROOT_FILES:
         candidate = root / name
         if candidate.is_file():
@@ -169,9 +169,9 @@ def _is_exempt_booster_line(line: str, match: re.Match[str]) -> bool:
     return False
 
 
-def _scan_dead_refs(line: str, lineno: int, rel: str, repo_root: Path) -> List[PromptFinding]:
-    out: List[PromptFinding] = []
-    seen_spans: set[Tuple[int, int]] = set()
+def _scan_dead_refs(line: str, lineno: int, rel: str, repo_root: Path) -> list[PromptFinding]:
+    out: list[PromptFinding] = []
+    seen_spans: set[tuple[int, int]] = set()
     for match in _KNOWN_DEAD_REF_RE.finditer(line):
         seen_spans.add(match.span())
         out.append(PromptFinding(
@@ -199,8 +199,8 @@ def _scan_dead_refs(line: str, lineno: int, rel: str, repo_root: Path) -> List[P
     return out
 
 
-def _scan_prose_line(line: str, lineno: int, rel: str) -> List[PromptFinding]:
-    out: List[PromptFinding] = []
+def _scan_prose_line(line: str, lineno: int, rel: str) -> list[PromptFinding]:
+    out: list[PromptFinding] = []
     b_match = _BOOSTER_RE.search(line)
     if b_match and not _is_exempt_booster_line(line, b_match):
         out.append(PromptFinding(
@@ -232,7 +232,7 @@ def _scan_prose_line(line: str, lineno: int, rel: str) -> List[PromptFinding]:
     return out
 
 
-def _strip_reminder_text(line: str, in_reminder: bool) -> Tuple[str, bool]:
+def _strip_reminder_text(line: str, in_reminder: bool) -> tuple[str, bool]:
     if in_reminder:
         close_match = _REMINDER_CLOSE_RE.search(line)
         return ("", False) if close_match else ("", True)
@@ -245,7 +245,7 @@ def _strip_reminder_text(line: str, in_reminder: bool) -> Tuple[str, bool]:
 
 def _scan_cache_hygiene(
     line: str, lineno: int, rel: str, pattern: re.Pattern[str], raw_line: str
-) -> List[PromptFinding]:
+) -> list[PromptFinding]:
     match = pattern.search(line)
     if not match:
         return []
@@ -255,7 +255,7 @@ def _scan_cache_hygiene(
     )]
 
 
-def _next_docstring_state(stripped: str, quote: Optional[str]) -> Tuple[bool, Optional[str]]:
+def _next_docstring_state(stripped: str, quote: str | None) -> tuple[bool, str | None]:
     if quote is not None:
         return True, None if stripped.count(quote) % 2 == 1 else quote
     for delim in ('"""', "'''"):
@@ -265,10 +265,10 @@ def _next_docstring_state(stripped: str, quote: Optional[str]) -> Tuple[bool, Op
     return False, None
 
 
-def _audit_python_prefix(text: str, rel: str) -> List[PromptFinding]:
-    findings: List[PromptFinding] = []
+def _audit_python_prefix(text: str, rel: str) -> list[PromptFinding]:
+    findings: list[PromptFinding] = []
     in_reminder = False
-    doc_quote: Optional[str] = None
+    doc_quote: str | None = None
     in_dynamic_fn = False
     in_build_tail = False
     for idx, raw_line in enumerate(text.splitlines(), start=1):
@@ -292,8 +292,8 @@ def _audit_python_prefix(text: str, rel: str) -> List[PromptFinding]:
     return findings
 
 
-def _audit_markdown(text: str, rel: str, repo_root: Path, check_prefix: bool) -> List[PromptFinding]:
-    findings: List[PromptFinding] = []
+def _audit_markdown(text: str, rel: str, repo_root: Path, check_prefix: bool) -> list[PromptFinding]:
+    findings: list[PromptFinding] = []
     in_fence = False
     in_reminder = False
     in_suffix = False
@@ -318,12 +318,12 @@ def _audit_markdown(text: str, rel: str, repo_root: Path, check_prefix: bool) ->
     return findings
 
 
-def _parse_frontmatter(text: str) -> Tuple[Dict[str, str], Dict[str, int]]:
+def _parse_frontmatter(text: str) -> tuple[dict[str, str], dict[str, int]]:
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return {}, {}
-    fields: Dict[str, str] = {}
-    line_nos: Dict[str, int] = {}
+    fields: dict[str, str] = {}
+    line_nos: dict[str, int] = {}
     for idx, raw in enumerate(lines[1:], start=2):
         if raw.strip() == "---":
             return fields, line_nos
@@ -336,7 +336,7 @@ def _parse_frontmatter(text: str) -> Tuple[Dict[str, str], Dict[str, int]]:
     return {}, {}
 
 
-def _scan_agent_model(text: str, rel: str, path: Path) -> List[PromptFinding]:
+def _scan_agent_model(text: str, rel: str, path: Path) -> list[PromptFinding]:
     parts = Path(rel).parts
     is_agent = (
         path.suffix == ".md"
@@ -367,7 +367,7 @@ def _scan_agent_model(text: str, rel: str, path: Path) -> List[PromptFinding]:
     )]
 
 
-def audit_file(path: Path, repo_root: Path) -> List[PromptFinding]:
+def audit_file(path: Path, repo_root: Path) -> list[PromptFinding]:
     try:
         text = path.read_text(encoding=_UTF8, errors="replace")
     except OSError:
@@ -384,9 +384,9 @@ def audit_file(path: Path, repo_root: Path) -> List[PromptFinding]:
     return findings
 
 
-def audit_repo(repo_root: Path, path_arg: Optional[Path] = None) -> List[PromptFinding]:
+def audit_repo(repo_root: Path, path_arg: Path | None = None) -> list[PromptFinding]:
     root = Path(repo_root).resolve()
-    findings: List[PromptFinding] = []
+    findings: list[PromptFinding] = []
     for target in _collect_targets(root, path_arg):
         findings.extend(audit_file(target, root))
     return findings
@@ -416,8 +416,8 @@ def _apply_safe_fixes(root: Path, findings: Sequence[PromptFinding], auto_yes: b
     return changed
 
 
-def _format_summary(findings: Sequence[PromptFinding]) -> Dict[str, object]:
-    by_family: Dict[str, int] = {}
+def _format_summary(findings: Sequence[PromptFinding]) -> dict[str, object]:
+    by_family: dict[str, int] = {}
     high_count = 0
     for item in findings:
         by_family[item.family] = by_family.get(item.family, 0) + 1
@@ -431,7 +431,7 @@ def _format_summary(findings: Sequence[PromptFinding]) -> Dict[str, object]:
     }
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Audita prompts y skills (RF-05).")
     parser.add_argument("--repo", default=".", help="Raíz del repositorio.")
     parser.add_argument("--path", default=None, help="Archivo o subdirectorio específico a auditar.")

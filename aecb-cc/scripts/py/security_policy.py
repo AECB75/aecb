@@ -31,7 +31,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -48,7 +49,7 @@ VAR_PREFIX = "AECB_SECURITY_"
 MODE_OFF = "off"
 MODE_WARN = "warn"
 MODE_ENFORCE = "enforce"
-MODES: Tuple[str, ...] = (MODE_OFF, MODE_WARN, MODE_ENFORCE)
+MODES: tuple[str, ...] = (MODE_OFF, MODE_WARN, MODE_ENFORCE)
 
 STATUS_PASS = "PASS"
 STATUS_WARN = "WARN"
@@ -58,7 +59,7 @@ STATUS_SKIP = "SKIP"
 DEFAULT_SECURITY_DIR = "doc/00-governance/security"
 DEFAULT_EXCEPTIONS = f"{DEFAULT_SECURITY_DIR}/EXCEPTIONS.md"
 DEFAULT_MATRIX = f"{DEFAULT_SECURITY_DIR}/VERIFICATION_MATRIX.md"
-DEFAULT_REGISTRIES: Tuple[str, ...] = (
+DEFAULT_REGISTRIES: tuple[str, ...] = (
     "https://pypi.org/simple",
     "https://files.pythonhosted.org",
     "https://registry.npmjs.org",
@@ -88,9 +89,9 @@ class SecurityPolicy:
     require_pinned_installs: bool = False
     require_separation_of_duties: bool = True
     require_vex_or_reachability_for_waiver: bool = False
-    required_tools: Tuple[Tuple[str, Tuple[str, ...]], ...] = ()
-    allowed_registries: Tuple[str, ...] = DEFAULT_REGISTRIES
-    block_on: Tuple[str, ...] = ("CRITICAL", "HIGH")
+    required_tools: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    allowed_registries: tuple[str, ...] = DEFAULT_REGISTRIES
+    block_on: tuple[str, ...] = ("CRITICAL", "HIGH")
     tool_timeout_s: int = DEFAULT_TOOL_TIMEOUT_S
     exceptions_file: str = DEFAULT_EXCEPTIONS
     verification_matrix: str = DEFAULT_MATRIX
@@ -105,17 +106,17 @@ class SecurityPolicy:
         """Una herramienta obligatoria ausente hace fallar el gate."""
         return self.enforcing and self.fail_closed_on_missing
 
-    def tools_for(self, stacks: Sequence[str]) -> Tuple[str, ...]:
+    def tools_for(self, stacks: Sequence[str]) -> tuple[str, ...]:
         """Herramientas obligatorias de los stacks presentes (``any`` vale para todos)."""
         wanted = set(stacks) | {"any"}
-        found: List[str] = []
+        found: list[str] = []
         for stack, tools in self.required_tools:
             if stack in wanted:
                 found.extend(t for t in tools if t not in found)
         return tuple(found)
 
-    def all_required_tools(self) -> Tuple[str, ...]:
-        found: List[str] = []
+    def all_required_tools(self) -> tuple[str, ...]:
+        found: list[str] = []
         for _stack, tools in self.required_tools:
             found.extend(t for t in tools if t not in found)
         return tuple(found)
@@ -125,16 +126,16 @@ class SecurityPolicy:
 class LoadedPolicy:
     """Política efectiva más lo que pasó al cargarla."""
     policy: SecurityPolicy
-    repo_file: Optional[Path] = None
+    repo_file: Path | None = None
     declared: bool = False
-    errors: List[str] = field(default_factory=list)
-    ignored: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    ignored: list[str] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- carga
 
 
-def _as_bool(value: Any) -> Optional[bool]:
+def _as_bool(value: Any) -> bool | None:
     if isinstance(value, bool):
         return value
     if isinstance(value, str) and value.strip().lower() in ("1", "true", "yes", "on"):
@@ -144,7 +145,7 @@ def _as_bool(value: Any) -> Optional[bool]:
     return None
 
 
-def _as_tools(value: Any) -> Optional[Tuple[Tuple[str, Tuple[str, ...]], ...]]:
+def _as_tools(value: Any) -> tuple[tuple[str, tuple[str, ...]], ...] | None:
     if isinstance(value, list):
         value = {"any": value}
     if not isinstance(value, Mapping):
@@ -157,14 +158,14 @@ def _as_tools(value: Any) -> Optional[Tuple[Tuple[str, Tuple[str, ...]], ...]]:
 
 
 def _merge_tools(base, extra):
-    merged: Dict[str, List[str]] = {stack: list(tools) for stack, tools in base}
+    merged: dict[str, list[str]] = {stack: list(tools) for stack, tools in base}
     for stack, tools in extra:
         bucket = merged.setdefault(stack, [])
         bucket.extend(t for t in tools if t not in bucket)
     return tuple((stack, tuple(tools)) for stack, tools in sorted(merged.items()))
 
 
-def _str_list(value: Any) -> Optional[Tuple[str, ...]]:
+def _str_list(value: Any) -> tuple[str, ...] | None:
     if isinstance(value, list) and all(isinstance(v, str) for v in value):
         return tuple(v.strip().rstrip("/") for v in value if v.strip())
     return None
@@ -175,9 +176,9 @@ def _governance(data: Mapping[str, Any]) -> Mapping[str, Any]:
     return gov if isinstance(gov, Mapping) else {}
 
 
-def _apply_trusted(policy: SecurityPolicy, data: Mapping[str, Any], errors: List[str]) -> SecurityPolicy:
+def _apply_trusted(policy: SecurityPolicy, data: Mapping[str, Any], errors: list[str]) -> SecurityPolicy:
     """La capa de confianza fija cualquier valor (también relajarlo)."""
-    changes: Dict[str, Any] = {}
+    changes: dict[str, Any] = {}
     mode = data.get("mode")
     if mode is not None:
         if mode in MODES:
@@ -211,7 +212,7 @@ def _apply_trusted(policy: SecurityPolicy, data: Mapping[str, Any], errors: List
     return replace(policy, **changes)
 
 
-def _tighten_mode(policy: SecurityPolicy, mode: Any, ignored: List[str], errors: List[str]) -> Dict[str, Any]:
+def _tighten_mode(policy: SecurityPolicy, mode: Any, ignored: list[str], errors: list[str]) -> dict[str, Any]:
     if mode is None:
         return {}
     if mode not in MODES:
@@ -223,7 +224,7 @@ def _tighten_mode(policy: SecurityPolicy, mode: Any, ignored: List[str], errors:
     return {"mode": mode}
 
 
-def _tighten_flag(current: bool, key: str, value: Any, ignored: List[str]) -> Dict[str, Any]:
+def _tighten_flag(current: bool, key: str, value: Any, ignored: list[str]) -> dict[str, Any]:
     flag = _as_bool(value)
     if flag is None or flag == current:
         return {}
@@ -233,7 +234,7 @@ def _tighten_flag(current: bool, key: str, value: Any, ignored: List[str]) -> Di
     return {key: True}
 
 
-def _tighten_registries(policy: SecurityPolicy, value: Any, ignored: List[str]) -> Dict[str, Any]:
+def _tighten_registries(policy: SecurityPolicy, value: Any, ignored: list[str]) -> dict[str, Any]:
     registries = _str_list(value)
     if registries is None:
         return {}
@@ -243,7 +244,7 @@ def _tighten_registries(policy: SecurityPolicy, value: Any, ignored: List[str]) 
     return {KEY_REGISTRIES: tuple(r for r in policy.allowed_registries if r in registries)}
 
 
-def _repo_path(root: Path, raw: Any, fallback: str, errors: List[str]) -> str:
+def _repo_path(root: Path, raw: Any, fallback: str, errors: list[str]) -> str:
     if not isinstance(raw, str) or not raw.strip():
         return fallback
     candidate = (root / raw).resolve()
@@ -256,9 +257,9 @@ def _repo_path(root: Path, raw: Any, fallback: str, errors: List[str]) -> str:
 
 
 def _apply_repo(policy: SecurityPolicy, data: Mapping[str, Any], root: Path,
-                ignored: List[str], errors: List[str]) -> SecurityPolicy:
+                ignored: list[str], errors: list[str]) -> SecurityPolicy:
     """El repo solo endurece."""
-    changes: Dict[str, Any] = {}
+    changes: dict[str, Any] = {}
     changes.update(_tighten_mode(policy, data.get("mode"), ignored, errors))
     for key in (KEY_FAIL_CLOSED, KEY_PINNED):
         changes.update(_tighten_flag(getattr(policy, key), key, data.get(key), ignored))
@@ -287,10 +288,10 @@ def _apply_repo(policy: SecurityPolicy, data: Mapping[str, Any], root: Path,
     return replace(policy, **changes)
 
 
-def _trusted_data(root: Path, environ: Optional[Mapping[str, str]]) -> Tuple[Dict[str, Any], List[str]]:
+def _trusted_data(root: Path, environ: Mapping[str, str] | None) -> tuple[dict[str, Any], list[str]]:
     cfg = aecb_config.load(root, environ)
-    data: Dict[str, Any] = {}
-    errors: List[str] = []
+    data: dict[str, Any] = {}
+    errors: list[str] = []
     env_section = cfg.env.data.get(ENV_KEY)
     if isinstance(env_section, Mapping):
         data.update(env_section)
@@ -307,7 +308,7 @@ def _trusted_data(root: Path, environ: Optional[Mapping[str, str]]) -> Tuple[Dic
     return data, errors
 
 
-def _read_repo_file(path: Path, errors: List[str]) -> Optional[Dict[str, Any]]:
+def _read_repo_file(path: Path, errors: list[str]) -> dict[str, Any] | None:
     try:
         data = json.loads(path.read_text(encoding=ENCODING))
     except (OSError, UnicodeDecodeError, ValueError) as exc:
@@ -322,7 +323,7 @@ def _read_repo_file(path: Path, errors: List[str]) -> Optional[Dict[str, Any]]:
     return data
 
 
-def load_policy(root: Path, environ: Optional[Mapping[str, str]] = None) -> LoadedPolicy:
+def load_policy(root: Path, environ: Mapping[str, str] | None = None) -> LoadedPolicy:
     """Política efectiva: confianza (env.json + AECB_SECURITY_*) endurecida por el repo."""
     trusted, errors = _trusted_data(root, environ)
     loaded = LoadedPolicy(SecurityPolicy(), errors=errors)
@@ -352,13 +353,13 @@ def _git_root(start: Path) -> Path:
 # --------------------------------------------------------------------------- CLI
 
 
-def _to_json(loaded: LoadedPolicy) -> Dict[str, Any]:
+def _to_json(loaded: LoadedPolicy) -> dict[str, Any]:
     data = asdict(loaded.policy)
     data[KEY_TOOLS] = {stack: list(tools) for stack, tools in loaded.policy.required_tools}
     return {"policy": data, "declared": loaded.declared, "errors": loaded.errors, "ignored": loaded.ignored}
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     parser = argparse.ArgumentParser(description="Política de seguridad del repo (solo endurecer).")

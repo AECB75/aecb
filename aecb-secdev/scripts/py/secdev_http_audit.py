@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from collections.abc import Mapping, Sequence
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -62,7 +62,7 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
-def validate_target(url: str, allow_nonlocal_staging: bool = False) -> Tuple[bool, str]:
+def validate_target(url: str, allow_nonlocal_staging: bool = False) -> tuple[bool, str]:
     parsed = urllib.parse.urlparse((url or "").strip())
     if parsed.scheme not in ("http", "https"):
         return False, f"Esquema no permitido '{parsed.scheme}': solo http/https."
@@ -87,9 +87,9 @@ def _header_get(headers: Mapping[str, str], target: str) -> str:
     return ""
 
 
-def _inspect_cookies(headers: object, is_https: bool) -> List[HttpFinding]:
+def _inspect_cookies(headers: object, is_https: bool) -> list[HttpFinding]:
     raw_cookies = headers.get_all("Set-Cookie") if hasattr(headers, "get_all") else []
-    findings: List[HttpFinding] = []
+    findings: list[HttpFinding] = []
     for cookie in raw_cookies or ():
         low = cookie.lower()
         name = cookie.split("=", 1)[0].strip()
@@ -102,8 +102,8 @@ def _inspect_cookies(headers: object, is_https: bool) -> List[HttpFinding]:
     return findings
 
 
-def _inspect_headers(headers: Mapping[str, str], is_https: bool) -> List[HttpFinding]:
-    findings: List[HttpFinding] = []
+def _inspect_headers(headers: Mapping[str, str], is_https: bool) -> list[HttpFinding]:
+    findings: list[HttpFinding] = []
     for name in REQUIRED_HEADERS:
         if not _header_get(headers, name):
             findings.append(HttpFinding("HTTP-HEADER-MISSING", f"Falta cabecera '{name}'."))
@@ -116,7 +116,7 @@ def _inspect_headers(headers: Mapping[str, str], is_https: bool) -> List[HttpFin
 
 
 def audit_url(url: str, method: str = "GET", timeout_s: float = 3.0,
-              allow_nonlocal_staging: bool = False) -> Tuple[int, List[HttpFinding]]:
+              allow_nonlocal_staging: bool = False) -> tuple[int, list[HttpFinding]]:
     ok, reason = validate_target(url, allow_nonlocal_staging=allow_nonlocal_staging)
     if not ok:
         return 2, [HttpFinding("HTTP-TARGET-BLOCKED", reason)]
@@ -141,7 +141,7 @@ def audit_url(url: str, method: str = "GET", timeout_s: float = 3.0,
     return (1 if findings else 0), findings
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     bridge.configure_stdout()
     parser = argparse.ArgumentParser(description="Inspector HTTP pasivo fail-closed (aecb-secdev).")
     parser.add_argument("--url", required=True)
@@ -153,7 +153,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     bridge.emit_degraded_notice(start=Path.cwd())
     code, findings = audit_url(args.url, args.method, args.timeout, args.allow_nonlocal_staging)
     if args.json:
-        payload: Dict[str, object] = {"url": args.url, "exit_code": code,
+        payload: dict[str, object] = {"url": args.url, "exit_code": code,
                                       "findings": [asdict(f) for f in findings]}
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     elif code == 0:

@@ -15,7 +15,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 import urllib.error
 import urllib.request
 
@@ -47,10 +48,10 @@ class SessionLaunchError(RuntimeError):
 
 
 def resolve_user_model(
-    start: Optional[Path] = None,
-    environ: Optional[Mapping[str, str]] = None,
-    current_model: Optional[str] = None,
-) -> Tuple[str, str]:
+    start: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+    current_model: str | None = None,
+) -> tuple[str, str]:
     """Resuelve (modelo, origen) siguiendo las 3 capas de aecb_config y fallback."""
     loaded = cfg.load(start, environ)
     value, layer = loaded.lookup(CONFIG_KEY_MODEL)
@@ -61,7 +62,7 @@ def resolve_user_model(
     return DEFAULT_MODEL, cfg.LAYER_DEFAULT
 
 
-def recommend_model(task: Mapping[str, Any]) -> Tuple[str, str]:
+def recommend_model(task: Mapping[str, Any]) -> tuple[str, str]:
     """Sugiere (modelo_recommended, motivo) según los metadatos de la tarea."""
     explicit = task.get("recommended_model")
     if isinstance(explicit, str) and explicit.strip():
@@ -84,12 +85,12 @@ def select_model(user_model: str, recommended_model: str, accept_recommended: bo
 def build_initial_prompt(
     task: Mapping[str, Any],
     repo_path: str,
-    handoff_note: Optional[str] = None,
+    handoff_note: str | None = None,
 ) -> str:
     """Construye el prompt inicial mínimo con tarea, repositorio destino y contexto."""
     task_id = str(task.get("id") or "sin-id")
     title = str(task.get("title") or "Tarea sin título")
-    lines: List[str] = [
+    lines: list[str] = [
         f"Trabaja en la tarea `{task_id}`: {title}",
         f"Repositorio destino: `{repo_path}`",
     ]
@@ -110,9 +111,9 @@ def build_conversation_payload(
     task: Mapping[str, Any],
     repo_path: str,
     model: str,
-    project_id: Optional[str] = None,
-    handoff_note: Optional[str] = None,
-) -> Dict[str, Any]:
+    project_id: str | None = None,
+    handoff_note: str | None = None,
+) -> dict[str, Any]:
     """Construye el cuerpo JSON para ConversationService/CreateConversation."""
     task_id = str(task.get("id") or "task")
     title = str(task.get("title") or "Nueva tarea")
@@ -120,7 +121,7 @@ def build_conversation_payload(
     tags = ["aecb-task"]
     if task.get("epic"):
         tags.append(str(task["epic"]))
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "title": conv_title,
         "model": model,
         "tags": tags,
@@ -133,10 +134,10 @@ def build_conversation_payload(
 
 def create_conversation(
     payload: Mapping[str, Any],
-    environ: Optional[Mapping[str, str]] = None,
+    environ: Mapping[str, str] | None = None,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
-    opener: Optional[Callable[..., Any]] = None,
-) -> Dict[str, Any]:
+    opener: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
     """Envía CreateConversation al language server de Antigravity."""
     env = os.environ if environ is None else environ
     address = (env.get(ENV_LS_ADDRESS) or "").strip()
@@ -167,7 +168,7 @@ def create_conversation(
     return json.loads(raw) if raw else {}
 
 
-def _load_task(args: argparse.Namespace) -> Dict[str, Any]:
+def _load_task(args: argparse.Namespace) -> dict[str, Any]:
     if args.task_json:
         data = json.loads(Path(args.task_json).read_text(encoding=ENCODING))
         if not isinstance(data, dict):
@@ -193,7 +194,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Punto de entrada CLI."""
     args = _build_parser().parse_args(list(argv) if argv is not None else None)
     repo_path = str(Path(args.repo).resolve())

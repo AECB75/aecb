@@ -21,7 +21,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Set, Tuple
+from collections.abc import Iterable, Sequence
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("sonar-audit")
@@ -96,7 +96,7 @@ class PythonCognitiveVisitor(ast.NodeVisitor):
         if node.orelse:
             self._visit_else_chain(node.orelse)
 
-    def _visit_else_chain(self, orelse: List[ast.stmt]) -> None:
+    def _visit_else_chain(self, orelse: list[ast.stmt]) -> None:
         if len(orelse) == 1 and isinstance(orelse[0], ast.If):
             self._increment(structural=False)
             self.nesting += 1
@@ -157,8 +157,8 @@ def calculate_python_cognitive_complexity(code: str) -> int:
     return total_complexity
 
 
-def check_python_parameters(file_path: str, code: str) -> List[SonarFinding]:
-    findings: List[SonarFinding] = []
+def check_python_parameters(file_path: str, code: str) -> list[SonarFinding]:
+    findings: list[SonarFinding] = []
     try:
         tree = ast.parse(code)
     except SyntaxError:
@@ -185,8 +185,8 @@ def check_python_parameters(file_path: str, code: str) -> List[SonarFinding]:
     return findings
 
 
-def _collect_excluded_ids(tree: ast.AST) -> Set[int]:
-    excluded: Set[int] = set()
+def _collect_excluded_ids(tree: ast.AST) -> set[int]:
+    excluded: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.JoinedStr):
             for sub in ast.walk(node):
@@ -206,15 +206,15 @@ def _is_valid_literal(val: str) -> bool:
     return any(c.isalpha() for c in val)
 
 
-def check_string_literal_duplicates(file_path: str, code: str) -> List[SonarFinding]:
-    findings: List[SonarFinding] = []
+def check_string_literal_duplicates(file_path: str, code: str) -> list[SonarFinding]:
+    findings: list[SonarFinding] = []
     try:
         tree = ast.parse(code)
     except SyntaxError:
         return findings
 
     excluded_ids = _collect_excluded_ids(tree)
-    strings: List[Tuple[str, int]] = []
+    strings: list[tuple[str, int]] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in excluded_ids:
             val = node.value.strip()
@@ -222,7 +222,7 @@ def check_string_literal_duplicates(file_path: str, code: str) -> List[SonarFind
                 strings.append((val, node.lineno))
 
     counts = Counter(s[0] for s in strings)
-    reported: Set[str] = set()
+    reported: set[str] = set()
     for val, line in strings:
         if counts[val] >= MAX_LITERAL_DUPLICATES and val not in reported:
             reported.add(val)
@@ -238,8 +238,8 @@ def check_string_literal_duplicates(file_path: str, code: str) -> List[SonarFind
     return findings
 
 
-def check_empty_blocks(file_path: str, code: str) -> List[SonarFinding]:
-    findings: List[SonarFinding] = []
+def check_empty_blocks(file_path: str, code: str) -> list[SonarFinding]:
+    findings: list[SonarFinding] = []
     try:
         tree = ast.parse(code)
     except SyntaxError:
@@ -264,8 +264,8 @@ def check_empty_blocks(file_path: str, code: str) -> List[SonarFinding]:
     return findings
 
 
-def _audit_function_complexity(file_path: str, content: str) -> List[SonarFinding]:
-    findings: List[SonarFinding] = []
+def _audit_function_complexity(file_path: str, content: str) -> list[SonarFinding]:
+    findings: list[SonarFinding] = []
     try:
         tree = ast.parse(content)
     except SyntaxError as err:
@@ -292,7 +292,7 @@ def _audit_function_complexity(file_path: str, content: str) -> List[SonarFindin
 
 def check_file_length(
     file_path: str, code: str, max_lines: int = MAX_FILE_LINES
-) -> List[SonarFinding]:
+) -> list[SonarFinding]:
     line_count = len(code.splitlines())
     if line_count > max_lines:
         return [
@@ -307,8 +307,8 @@ def check_file_length(
     return []
 
 
-def audit_file(path: Path) -> List[SonarFinding]:
-    findings: List[SonarFinding] = []
+def audit_file(path: Path) -> list[SonarFinding]:
+    findings: list[SonarFinding] = []
     try:
         content = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -324,18 +324,18 @@ def audit_file(path: Path) -> List[SonarFinding]:
     return findings
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="SonarQube Static Quality Gate Auditor.")
     parser.add_argument("--root", type=Path, default=None, help="Directorio raíz a escanear.")
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent.parent
 
     logger.info("Escaneando archivos para SonarQube Quality Gate en: %s", root)
-    all_findings: List[SonarFinding] = []
+    all_findings: list[SonarFinding] = []
 
     for file_path in iter_source_files(root):
         file_findings = audit_file(file_path)

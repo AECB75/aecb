@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 import io
 import json
 import logging
@@ -23,7 +23,8 @@ import os
 from pathlib import Path
 import sys
 import threading
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -85,7 +86,7 @@ def _is_aecb_repo(root: Path) -> bool:
     return (root / DIR_AECB_CLAUDE).is_dir() and (root / DIR_AECB_AGY / PLUGIN_JSON).is_file()
 
 
-def _load_cache(cache_file: Path) -> Dict[str, Any]:
+def _load_cache(cache_file: Path) -> dict[str, Any]:
     entries = read_json(cache_file).get("entries")
     return dict(entries) if isinstance(entries, dict) else {}
 
@@ -97,7 +98,7 @@ def _save_cache(cache_file: Path, entries: Mapping[str, Any]) -> None:
         logger.debug("No se pudo guardar caché %s: %s", cache_file, exc)
 
 
-def collect_snapshot(repo_root: Path, home: Optional[Path] = None, cache_dir: Optional[Path] = None) -> LiveSnapshot:
+def collect_snapshot(repo_root: Path, home: Path | None = None, cache_dir: Path | None = None) -> LiveSnapshot:
     resolved_home = (home or Path.home()).expanduser()
     resolved_cache_dir = cache_dir or (repo_root / LIVE_DIR_NAME)
     cache_file = resolved_cache_dir / CACHE_FILE_NAME
@@ -108,7 +109,7 @@ def collect_snapshot(repo_root: Path, home: Optional[Path] = None, cache_dir: Op
     branch, head = git_branch_and_head(repo_root)
     layout = awb.find_layout(repo_root, use_git=False)
     snap = LiveSnapshot(
-        generated_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        generated_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         version=version,
         ecc_version=ecc_version,
         branch=branch,
@@ -126,9 +127,9 @@ def collect_snapshot(repo_root: Path, home: Optional[Path] = None, cache_dir: Op
 
 def sync_live_pages(
     repo_root: Path,
-    home: Optional[Path] = None,
+    home: Path | None = None,
     write_status: bool = True,
-    write_root: Optional[Path] = None,
+    write_root: Path | None = None,
 ) -> SyncOutcome:
     target_root = (write_root or repo_root).resolve()
     live_dir = target_root / LIVE_DIR_NAME
@@ -149,12 +150,12 @@ def sync_live_pages(
     return SyncOutcome(snap, live_path, status_path, status_updated)
 
 
-def check_status_doc(repo_root: Path) -> List[str]:
+def check_status_doc(repo_root: Path) -> list[str]:
     status_path = resolve_doc_path(repo_root, "status")
     if not status_path.is_file():
         return [f"No existe {status_path}."]
     text = status_path.read_text(encoding=ENCODING)
-    problems: List[str] = []
+    problems: list[str] = []
     for marker in (MARKER_CATALOG_START, MARKER_CATALOG_END, MARKER_TELEMETRY_START, MARKER_TELEMETRY_END):
         if marker not in text:
             problems.append(f"Falta marcador '{marker}' en {status_path.name}.")
@@ -170,7 +171,7 @@ def check_status_doc(repo_root: Path) -> List[str]:
     return problems
 
 
-def _locate_aecb_checkout(start: Path) -> Optional[Path]:
+def _locate_aecb_checkout(start: Path) -> Path | None:
     current = start if start.is_dir() else start.parent
     for candidate in (current, *current.parents):
         if _is_aecb_repo(candidate):
@@ -180,7 +181,7 @@ def _locate_aecb_checkout(start: Path) -> Optional[Path]:
     return None
 
 
-def _extract_start_dir(payload: Mapping[str, Any], repo: Optional[Path]) -> Path:
+def _extract_start_dir(payload: Mapping[str, Any], repo: Path | None) -> Path:
     if repo is not None:
         return repo.resolve()
     if payload.get("cwd"):
@@ -192,11 +193,11 @@ def _extract_start_dir(payload: Mapping[str, Any], repo: Optional[Path]) -> Path
 
 
 def run_hook(
-    payload: Optional[Mapping[str, Any]] = None,
+    payload: Mapping[str, Any] | None = None,
     agent: str = AGENT_AGY,
     event: str = EVENT_STOP,
-    home: Optional[Path] = None,
-    repo: Optional[Path] = None,
+    home: Path | None = None,
+    repo: Path | None = None,
 ) -> int:
     """Ejecución fail-open (<150 ms) para hooks SessionStart / Stop: actualiza .agents/LIVE_TELEMETRY.md."""
     try:
@@ -218,13 +219,13 @@ def run_hook(
     return 0
 
 
-def _read_stdin_nonblocking(timeout_sec: float = 0.05) -> Dict[str, Any]:
+def _read_stdin_nonblocking(timeout_sec: float = 0.05) -> dict[str, Any]:
     if sys.stdin is None or sys.stdin.isatty():
         return {}
     if isinstance(sys.stdin, io.TextIOBase) and not hasattr(sys.stdin, "fileno"):
         raw = sys.stdin.read()
     else:
-        buf: List[str] = []
+        buf: list[str] = []
         worker = threading.Thread(target=lambda: buf.append(sys.stdin.read()), daemon=True)
         worker.start()
         worker.join(timeout=timeout_sec)
@@ -236,7 +237,7 @@ def _read_stdin_nonblocking(timeout_sec: float = 0.05) -> Dict[str, Any]:
         return {}
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Estado vivo, catálogo y telemetría de sesiones de aecb.")
     parser.add_argument("action", nargs="?", choices=("status", "sync", "check"), default="status")
     parser.add_argument("--repo", type=Path, default=None, help="Raíz del repositorio aecb.")
@@ -249,7 +250,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     if args.hook:
         return run_hook(_read_stdin_nonblocking(), agent=args.agent, event=args.event, home=args.home, repo=args.repo)

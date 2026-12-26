@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -73,7 +73,7 @@ def _has_synthetic_context(line: str) -> bool:
     return bool(_SYNTHETIC_MARKER_RE.search(line or ""))
 
 
-def _check_pii_line(line: str) -> Optional[str]:
+def _check_pii_line(line: str) -> str | None:
     if _IBAN_RE.search(line):
         return "Posible IBAN real detectado."
     if _ID_DOC_RE.search(line):
@@ -93,13 +93,13 @@ def _make_finding(rule_id: str, severity: str, rel: str, num: int, msg: str, lin
     return PrivacyFinding(rule_id, severity, rel, num, msg, bridge.sanitize_text(redacted, 120))
 
 
-def scan_file(root: Path, path: Path) -> List[PrivacyFinding]:
+def scan_file(root: Path, path: Path) -> list[PrivacyFinding]:
     rel = path.relative_to(root).as_posix() if root.is_dir() else path.name
     try:
         text = path.read_text(encoding=bridge.ENCODING, errors="replace")
     except OSError:
         return []
-    findings: List[PrivacyFinding] = []
+    findings: list[PrivacyFinding] = []
     for num, line in enumerate(text.splitlines(), start=1):
         for rule_id, sev, pat, msg in _RULES:
             if pat.search(line):
@@ -113,15 +113,15 @@ def scan_file(root: Path, path: Path) -> List[PrivacyFinding]:
     return findings
 
 
-def scan_repo(root: Path) -> List[PrivacyFinding]:
-    findings: List[PrivacyFinding] = []
+def scan_repo(root: Path) -> list[PrivacyFinding]:
+    findings: list[PrivacyFinding] = []
     resolved = root.resolve()
     for file_path in bridge.iter_repo_files(resolved):
         findings.extend(scan_file(resolved, file_path))
     return findings
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     bridge.configure_stdout()
     parser = argparse.ArgumentParser(description="Auditor estático de privacidad y dumps (aecb-secdev).")
     parser.add_argument("--root", type=Path, default=Path.cwd())
@@ -130,7 +130,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     bridge.emit_degraded_notice(start=args.root)
     findings = scan_repo(args.root)
     if args.json:
-        payload: Dict[str, object] = {"root": str(args.root), "count": len(findings),
+        payload: dict[str, object] = {"root": str(args.root), "count": len(findings),
                                       "findings": [asdict(f) for f in findings]}
         print(json.dumps(payload, indent=2, ensure_ascii=False))
     elif not findings:

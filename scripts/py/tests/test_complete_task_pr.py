@@ -5,7 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import List, Sequence, Tuple
+from collections.abc import Sequence
 
 import pytest
 
@@ -22,11 +22,11 @@ class FakeRunner:
     """Simula git y gh: responde por prefijo de comando y guarda las llamadas."""
 
     def __init__(self, branch: str = "feat/aecb/gh-42-algo", dirty: str = "", pr: str = "", fail: Sequence[str] = ()):
-        self.calls: List[List[str]] = []
+        self.calls: list[list[str]] = []
         self.branch, self.dirty, self.pr, self.fail = branch, dirty, pr, tuple(fail)
         self.created = False
 
-    def __call__(self, argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+    def __call__(self, argv: Sequence[str], cwd: Path) -> tuple[int, str]:
         argv = list(argv)
         self.calls.append(argv)
         joined = " ".join(argv)

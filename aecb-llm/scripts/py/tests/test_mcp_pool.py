@@ -9,7 +9,8 @@ from pathlib import Path
 import sys
 import threading
 import time
-from typing import Any, Dict, Iterator, List, Mapping
+from typing import Any
+from collections.abc import Iterator, Mapping
 
 import pytest
 
@@ -156,7 +157,7 @@ def test_send_without_process_is_error() -> None:
 # --- pool con cliente simulado -------------------------------------------------
 
 class _FakeClient:
-    started: List["_FakeClient"] = []
+    started: list["_FakeClient"] = []
 
     def __init__(self, transport: reg.Transport, timeout_s: float) -> None:
         self.transport = transport
@@ -169,7 +170,7 @@ class _FakeClient:
         if self.fail_start:
             raise pool.PoolError("arranque fallido")
 
-    def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+    def request(self, method: str, params: Mapping[str, Any]) -> dict[str, Any]:
         time.sleep(0.01)
         return {"method": method}
 
@@ -177,7 +178,7 @@ class _FakeClient:
         self.closed = True
 
 
-def _fake_pool(clock: List[float], command: str = "ok") -> pool.MCPPool:
+def _fake_pool(clock: list[float], command: str = "ok") -> pool.MCPPool:
     _FakeClient.started = []
     registry = reg.parse_registry({"servers": [{
         "id": "s", "description": "d", "transport": {"type": "stdio", "command": command}}]},
@@ -235,7 +236,7 @@ def test_default_factory_picks_client_by_transport() -> None:
 # --- http ------------------------------------------------------------------------
 
 class _McpHandler(BaseHTTPRequestHandler):
-    seen: List[Dict[str, Any]] = []
+    seen: list[dict[str, Any]] = []
     mode = "json"
 
     def log_message(self, *_args: Any) -> None:
@@ -268,7 +269,7 @@ class _McpHandler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
     @staticmethod
-    def _reply(body: Mapping[str, Any]) -> Dict[str, Any]:
+    def _reply(body: Mapping[str, Any]) -> dict[str, Any]:
         if body["method"] == "initialize":
             return {"jsonrpc": "2.0", "id": body["id"], "result": {"protocolVersion": "2025-03-26"}}
         return {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": [{"name": "remote"}]}}

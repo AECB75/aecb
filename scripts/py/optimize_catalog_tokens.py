@@ -16,7 +16,7 @@ import os
 import re
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 DEEP_REASONING_AGENTS = {
     "architect.md", "planner.md", "code-architect.md",
@@ -245,17 +245,17 @@ def has_disable_model_invocation(frontmatter: str) -> bool:
     return raw == "true"
 
 
-def skill_description(frontmatter: str) -> Optional[str]:
+def skill_description(frontmatter: str) -> str | None:
     """Devuelve el valor de ``description`` en el frontmatter o None."""
     match = _DESCRIPTION_RE.search(frontmatter or "")
     return match.group(1).strip().strip("'\"") if match else None
 
 
-def eager_skill_descriptions(skills_dir: Path) -> List[Tuple[str, str]]:
+def eager_skill_descriptions(skills_dir: Path) -> list[tuple[str, str]]:
     """Lista ``(nombre_skill, description)`` excluyendo ``disable-model-invocation: true``."""
     if not skills_dir.is_dir():
         return []
-    entries: List[Tuple[str, str]] = []
+    entries: list[tuple[str, str]] = []
     for path in sorted(skills_dir.glob("*/SKILL.md")):
         fm = extract_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
         if has_disable_model_invocation(fm):
@@ -266,7 +266,7 @@ def eager_skill_descriptions(skills_dir: Path) -> List[Tuple[str, str]]:
     return entries
 
 
-def catalog_invocation_summary(repo_root: Path) -> Dict[str, int]:
+def catalog_invocation_summary(repo_root: Path) -> dict[str, int]:
     """Cuenta skills y comandos totales frente a los marcados con ``disable-model-invocation: true``."""
     skills_paths = sorted((repo_root / "skills").glob("*/SKILL.md"))
     cmd_paths = sorted((repo_root / "aecb-cc" / "commands").glob("*.md"))
@@ -286,9 +286,9 @@ def catalog_invocation_summary(repo_root: Path) -> Dict[str, int]:
     }
 
 
-def long_descriptions(repo_root: Path, limit: int = MAX_DESCRIPTION) -> List[Tuple[str, int]]:
+def long_descriptions(repo_root: Path, limit: int = MAX_DESCRIPTION) -> list[tuple[str, int]]:
     """(ruta, longitud) de cada ``description`` de frontmatter que pasa de ``limit`` caracteres."""
-    found: List[Tuple[str, int]] = []
+    found: list[tuple[str, int]] = []
     for pattern in CATALOG_GLOBS:
         for path in sorted(repo_root.glob(pattern)):
             text = path.read_text(encoding="utf-8", errors="replace")
@@ -301,9 +301,9 @@ def long_descriptions(repo_root: Path, limit: int = MAX_DESCRIPTION) -> List[Tup
 
 def progressive_disclosure_warnings(
     repo_root: Path, max_lines: int = MAX_SKILL_LINES
-) -> List[Tuple[str, int]]:
+) -> list[tuple[str, int]]:
     """(ruta, líneas) de cada ``SKILL.md`` > ``max_lines`` sin carpeta ``references/``."""
-    warnings: List[Tuple[str, int]] = []
+    warnings: list[tuple[str, int]] = []
     for pattern in SKILL_SOURCE_GLOBS:
         for path in sorted(repo_root.glob(pattern)):
             line_count = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
@@ -312,7 +312,7 @@ def progressive_disclosure_warnings(
     return warnings
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     repo_root = Path(__file__).resolve().parent.parent.parent
     if "--check" in args:

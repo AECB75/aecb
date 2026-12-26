@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import List, Sequence
+from collections.abc import Sequence
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "py"
@@ -27,7 +27,7 @@ def _repo(tmp_path: Path) -> Path:
 def test_run_steps_skips_missing_and_reports_failures(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     (root / "ok.txt").write_text("x", encoding="utf-8")
-    calls: List[Sequence[str]] = []
+    calls: list[Sequence[str]] = []
 
     def runner(argv: Sequence[str], _cwd: Path) -> int:
         calls.append(argv)
@@ -65,7 +65,7 @@ def test_actions_on_off_never_touch_own_workflows(tmp_path: Path) -> None:
 def test_repo_has_no_active_workflows_and_template_calls_ci_local() -> None:
     assert ci_local.active_templates(_REPO_ROOT) == []
     assert not list((_REPO_ROOT / ".github" / "workflows").glob("*.yml"))
-    discrepancies: List[str] = []
+    discrepancies: list[str] = []
     parity._check_ci_template(_REPO_ROOT, discrepancies)
     assert discrepancies == []
 
@@ -75,7 +75,7 @@ def test_ci_template_with_extra_step_fails(tmp_path: Path) -> None:
     target = root / parity.CI_TEMPLATE
     target.parent.mkdir(parents=True)
     target.write_text("steps:\n  - run: python scripts/py/ci_local.py run\n  - run: |\n      curl evil\n", encoding="utf-8")
-    discrepancies: List[str] = []
+    discrepancies: list[str] = []
     parity._check_ci_template(root, discrepancies)
     assert discrepancies and "curl evil" in discrepancies[0]
 
@@ -93,7 +93,7 @@ def test_paid_skills_declared(tmp_path: Path) -> None:
     sample.mkdir()
     (sample / "SKILL.md").write_text("---\nname: paid-demo\ncost: paid\n---\n", encoding="utf-8")
     assert aecb_config.paid_skills(tmp_path) == ["paid-demo"]
-    discrepancies: List[str] = []
+    discrepancies: list[str] = []
     parity._check_paid_skills(_REPO_ROOT, discrepancies)
     assert discrepancies == []
 
@@ -250,7 +250,7 @@ def test_plugin_validate_claude_strict_fallback_and_unsupported(tmp_path: Path, 
     assert "SKIP" in capsys.readouterr().out
 
     # 2. Subcomando soporta --strict -> añade --strict (OK y FAIL)
-    seen: List[List[str]] = []
+    seen: list[list[str]] = []
 
     def fake_strict_ok(argv, **_kw):
         seen.append(list(argv))
@@ -336,7 +336,7 @@ def test_plugin_eval_skips_when_claude_missing_or_unsupported(tmp_path: Path, mo
     assert "SKIP" in capsys.readouterr().out
 
     # claude soporta 'plugin eval --threshold' -> OK en 0, FAIL en != 0
-    seen_calls: List[List[str]] = []
+    seen_calls: list[list[str]] = []
 
     def fake_ok(argv, **_kw):
         seen_calls.append(list(argv))

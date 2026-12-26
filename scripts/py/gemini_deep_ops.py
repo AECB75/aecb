@@ -15,7 +15,8 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 logger: logging.Logger = logging.getLogger("gemini-deep-ops")
 
@@ -29,7 +30,7 @@ class DeepOpsReport:
     is_success: bool
     summary: str
     severity: str
-    recommendations: Tuple[str, ...]
+    recommendations: tuple[str, ...]
     raw_details: str = ""
 
 
@@ -40,7 +41,7 @@ def _sdk_available() -> bool:
         return False
 
 
-def get_ops_status() -> Dict[str, Any]:
+def get_ops_status() -> dict[str, Any]:
     """Retorna el estado de disponibilidad del motor de Gemini Deep Ops."""
     api_key = os.environ.get(API_KEY_ENV_VAR, "").strip()
     return {
@@ -53,8 +54,8 @@ def get_ops_status() -> Dict[str, Any]:
 def _heuristic_log_analysis(content: str) -> DeepOpsReport:
     """Análisis heurístico de contingencia cuando no hay API remota o en modo mock."""
     severity = "INFO"
-    recommendations: List[str] = []
-    summary_items: List[str] = []
+    recommendations: list[str] = []
+    summary_items: list[str] = []
 
     oom_match = re.search(r"(OutOfMemoryError|OOMKilled|exit code 137)", content, re.IGNORECASE)
     if oom_match:
@@ -152,7 +153,7 @@ def generate_postmortem_summary(issue_id: str, log_path: Path) -> str:
     return "\n".join(lines)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="CLI de Gemini Deep Ops (diagnóstico multimodal de logs).")
     subparsers = parser.add_subparsers(dest="subcommand", help="Comandos disponibles")
 
@@ -172,7 +173,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout, force=True)
 

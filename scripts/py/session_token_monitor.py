@@ -17,7 +17,7 @@ import math
 import os
 from pathlib import Path
 import sys
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger: logging.Logger = logging.getLogger("session-token-monitor")
@@ -33,7 +33,7 @@ DEFAULT_WARN_PCT: int = 60
 DEFAULT_THRESHOLD: int = 120_000
 
 
-def _parse_optional_pos(value: Any, default: int, max_val: Optional[int] = None) -> Optional[int]:
+def _parse_optional_pos(value: Any, default: int, max_val: int | None = None) -> int | None:
     if value is None:
         return default
     if isinstance(value, bool) or (isinstance(value, str) and not value.strip()):
@@ -48,9 +48,9 @@ def _parse_optional_pos(value: Any, default: int, max_val: Optional[int] = None)
 
 
 def resolve_threshold(
-    root: Optional[Path] = None,
-    explicit: Optional[int] = None,
-    environ: Optional[Dict[str, str]] = None,
+    root: Path | None = None,
+    explicit: int | None = None,
+    environ: Dict[str, str] | None = None,
 ) -> int:
     if explicit is not None and explicit > 0:
         return int(explicit)
@@ -78,7 +78,7 @@ class SessionTokenReport:
     compact_recommended: bool
 
 
-def find_transcripts(home: Optional[Path] = None) -> list[Path]:
+def find_transcripts(home: Path | None = None) -> list[Path]:
     """Todos los transcript.jsonl de Antigravity brain, del más reciente al más antiguo."""
     brain_base = (home or Path.home()) / ".gemini" / "antigravity" / "brain"
     if not brain_base.is_dir():
@@ -88,7 +88,7 @@ def find_transcripts(home: Optional[Path] = None) -> list[Path]:
     return candidates
 
 
-def _find_latest_transcript() -> Optional[Path]:
+def _find_latest_transcript() -> Path | None:
     """Localiza el transcript.jsonl más reciente en la estructura de Antigravity brain."""
     candidates = find_transcripts()
     return candidates[0] if candidates else None
@@ -116,9 +116,9 @@ def _extract_step_chars(data: dict) -> int:
 
 
 def analyze_transcript(
-    transcript_path: Optional[Path] = None,
-    threshold: Optional[int] = None,
-    root: Optional[Path] = None,
+    transcript_path: Path | None = None,
+    threshold: int | None = None,
+    root: Path | None = None,
 ) -> SessionTokenReport:
     """
     Analiza un archivo transcript.jsonl y genera un reporte de telemetría de tokens.
@@ -201,7 +201,7 @@ def _output_report(report: SessionTokenReport, json_output: bool, alert_only: bo
     return 0
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Monitor de telemetría de tokens en sesión activa de Antigravity."
     )
