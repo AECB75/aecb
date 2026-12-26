@@ -93,7 +93,8 @@ class StdioClient:
         self._timeout = timeout_s
         self._env = child_env(dict(transport.env), base_env)
         self._lock = threading.Lock()
-        self._lines: "queue.Queue[Optional[bytes]]" = queue.Queue()
+        self._waiters: Dict[int, "queue.Queue[Optional[Dict[str, Any]]]"] = {}
+        self._closed = False
         self._proc: Optional[subprocess.Popen] = None
         self._next_id = 0
 
@@ -111,12 +112,38 @@ class StdioClient:
             raise PoolError(f"No se puede arrancar {self._transport.command}: {type(exc).__name__}") from None
         threading.Thread(target=self._pump, args=(self._proc,), daemon=True).start()
         self.request(INITIALIZE, _initialize_params())
-        self._send({JSONRPC: JSONRPC_VERSION, "method": INITIALIZED})
+        with self._lock:
+            self._send({JSONRPC: JSONRPC_VERSION, "method": INITIALIZED})
+
+    def _close_waiters(self) -> None:
+        with self._lock:
+            self._closed = True
+            waiters = list(self._waiters.values())
+            self._waiters.clear()
+        for waiter in waiters:
+            waiter.put(None)
 
     def _pump(self, proc: subprocess.Popen) -> None:
-        for line in proc.stdout:
-            self._lines.put(line)
-        self._lines.put(None)
+        try:
+            if proc.stdout is not None:
+                for line in proc.stdout:
+                    try:
+                        message = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(message, dict) or "method" in message:
+                        continue
+                    request_id = message.get("id")
+                    if not isinstance(request_id, int) or isinstance(request_id, bool):
+                        continue
+                    with self._lock:
+                        waiter = self._waiters.pop(request_id, None)
+                    if waiter is not None:
+                        waiter.put(message)
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._close_waiters()
 
     def _send(self, message: Mapping[str, Any]) -> None:
         if self._proc is None or self._proc.stdin is None:
@@ -127,38 +154,48 @@ class StdioClient:
         except OSError:
             raise PoolError("El servidor MCP cerró su entrada.") from None
 
-    def _wait_for(self, request_id: int) -> Dict[str, Any]:
-        deadline = time.monotonic() + self._timeout
-        while True:
-            remaining = deadline - time.monotonic()
+    def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+        waiter: "queue.Queue[Optional[Dict[str, Any]]]" = queue.Queue()
+        with self._lock:
+            if self._closed:
+                raise PoolError("El servidor MCP terminó.")
+            self._next_id += 1
+            request_id = self._next_id
+            self._waiters[request_id] = waiter
             try:
-                line = self._lines.get(timeout=max(0.0, remaining))
+                self._send({JSONRPC: JSONRPC_VERSION, "id": request_id, "method": method, "params": dict(params)})
+            except BaseException:
+                self._waiters.pop(request_id, None)
+                raise
+        try:
+            try:
+                message = waiter.get(timeout=max(0.0, self._timeout))
             except queue.Empty:
                 raise PoolError(f"El servidor MCP no respondió en {self._timeout:g} s.") from None
-            if line is None:
+            if message is None:
                 raise PoolError("El servidor MCP terminó.")
-            try:
-                message = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(message, dict) and message.get("id") == request_id and "method" not in message:
-                return _result(message)
-
-    def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
-        with self._lock:
-            self._next_id += 1
-            self._send({JSONRPC: JSONRPC_VERSION, "id": self._next_id, "method": method, "params": dict(params)})
-            return self._wait_for(self._next_id)
+            return _result(message)
+        finally:
+            with self._lock:
+                self._waiters.pop(request_id, None)
 
     def close(self) -> None:
-        proc = self._proc
-        self._proc = None
+        with self._lock:
+            proc = self._proc
+            self._proc = None
+            self._closed = True
+            waiters = list(self._waiters.values())
+            self._waiters.clear()
+        for waiter in waiters:
+            waiter.put(None)
         if proc is None:
             return
         for stream in (proc.stdin, proc.stdout):
-            with contextlib.suppress(OSError):
-                stream.close()
-        proc.terminate()
+            if stream is not None:
+                with contextlib.suppress(OSError):
+                    stream.close()
+        with contextlib.suppress(OSError):
+            proc.terminate()
         try:
             proc.wait(timeout=2)
         except subprocess.TimeoutExpired:  # pragma: no cover - hijo que ignora SIGTERM
@@ -206,25 +243,30 @@ class HttpClient:
             headers["MCP-Protocol-Version"] = self._protocol
         return headers
 
-    def _post(self, message: Mapping[str, Any]) -> aecb_llm_http.Response:
+    def _post(self, message: Mapping[str, Any], headers: Optional[Mapping[str, str]] = None) -> aecb_llm_http.Response:
+        req_headers = self._headers() if headers is None else headers
         try:
             return aecb_llm_http.request(self._transport.url, message, self._timeout,
-                                         headers=self._headers(), ca_bundle=self._transport.ca_bundle)
+                                         headers=req_headers, ca_bundle=self._transport.ca_bundle)
         except aecb_llm_http.HttpError as exc:
             raise PoolError(str(exc)) from None
 
     def start(self) -> None:
         result = self.request(INITIALIZE, _initialize_params())
-        self._protocol = str(result.get("protocolVersion") or PROTOCOL_VERSION)
-        self._post({JSONRPC: JSONRPC_VERSION, "method": INITIALIZED})
+        with self._lock:
+            self._protocol = str(result.get("protocolVersion") or PROTOCOL_VERSION)
+            headers = self._headers()
+        self._post({JSONRPC: JSONRPC_VERSION, "method": INITIALIZED}, headers=headers)
 
     def request(self, method: str, params: Mapping[str, Any]) -> Dict[str, Any]:
         with self._lock:
             self._next_id += 1
             request_id = self._next_id
-            message = {JSONRPC: JSONRPC_VERSION, "id": request_id, "method": method, "params": dict(params)}
-            response = self._post(message)
-            if method == INITIALIZE:
+            headers = self._headers()
+        message = {JSONRPC: JSONRPC_VERSION, "id": request_id, "method": method, "params": dict(params)}
+        response = self._post(message, headers=headers)
+        if method == INITIALIZE:
+            with self._lock:
                 self._session = response.headers.get("mcp-session-id", "")
         if response.content_type == "text/event-stream":
             messages = _sse_messages(response.body)
@@ -239,7 +281,8 @@ class HttpClient:
         raise PoolError("El servidor MCP no devolvió respuesta para la petición.")
 
     def close(self) -> None:
-        self._session = ""
+        with self._lock:
+            self._session = ""
 
 
 def default_factory(transport: Transport, timeout_s: float) -> Client:
