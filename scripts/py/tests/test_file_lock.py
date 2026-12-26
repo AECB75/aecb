@@ -75,6 +75,15 @@ def test_unreadable_owner_falls_back_to_age(tmp_path: Path):
     assert fl.break_stale_lock(lock, stale_seconds=1)
 
 
+def test_break_stale_lock_accepts_injectable_is_alive(tmp_path: Path):
+    lock = tmp_path / "x.lock"
+    _old_lock(lock, os.getpid())
+    assert not fl.break_stale_lock(lock, stale_seconds=1, is_alive=lambda _pid: True)
+    assert lock.exists()
+    assert fl.break_stale_lock(lock, stale_seconds=1, is_alive=lambda _pid: False)
+    assert not lock.exists()
+
+
 def test_write_atomic_leaves_no_temporaries(tmp_path: Path):
     target = tmp_path / "sub" / "state.json"
     fl.write_atomic(target, "uno")

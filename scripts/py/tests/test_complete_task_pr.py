@@ -258,7 +258,7 @@ def test_complete_task_pr_with_steward_flag_runs_post_pr_checks(tmp_path, monkey
                     "reviews": [],
                 })
             if argv[:3] == ["gh", "pr", "checks"]:
-                return 0, "[]"
+                return 0, json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": "pass"}])
             if argv[:2] == ["gh", "api"]:
                 return 0, "[]"
             return super().__call__(argv, cwd)

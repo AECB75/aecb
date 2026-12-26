@@ -53,6 +53,7 @@ K_STEP_TIMEOUT = "step_timeout_s"
 K_AUTO_REBASE = "auto_rebase"
 _STATE_CHANGES_REQ = "CHANGES_REQUESTED"
 _K_IN_REPLY_TO = "in_reply_to_id"
+_K_AUTO_MERGE_ALLOWED = "autoMergeAllowed"
 
 _FAIL_STATES = frozenset({"FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED", "STARTUP_FAILURE", "FAIL"})
 _PENDING_STATES = frozenset({"PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "EXPECTED", "REQUESTED"})
@@ -130,6 +131,7 @@ class PrInspection:
     behind_base: bool
     pending_comments: Tuple[ReviewComment, ...]
     recommendations: Tuple[str, ...]
+    auto_merge_allowed: bool = False
 
     @property
     def failing_remote_checks(self) -> Tuple[CheckItem, ...]:
@@ -140,13 +142,31 @@ class PrInspection:
         return tuple(c for c in self.remote_checks if c.state == STATE_CHECK_PENDING)
 
     @property
+    def passing_remote_checks(self) -> Tuple[CheckItem, ...]:
+        return tuple(c for c in self.remote_checks if c.state == STATE_CHECK_PASS)
+
+    @property
     def is_green(self) -> bool:
         return (
             self.state.upper() == "OPEN"
             and self.local_ci_ok
             and not self.has_rebase_conflict
+            and bool(self.passing_remote_checks)
             and not self.failing_remote_checks
             and not self.pending_remote_checks
+            and self.review_decision.upper() != _STATE_CHANGES_REQ
+            and not self.pending_comments
+        )
+
+    @property
+    def can_queue_auto_merge(self) -> bool:
+        return (
+            self.state.upper() == "OPEN"
+            and self.auto_merge_allowed
+            and self.local_ci_ok
+            and not self.has_rebase_conflict
+            and not self.failing_remote_checks
+            and bool(self.pending_remote_checks)
             and self.review_decision.upper() != _STATE_CHANGES_REQ
             and not self.pending_comments
         )
@@ -156,6 +176,7 @@ class PrInspection:
         data["failing_remote_checks"] = [asdict(c) for c in self.failing_remote_checks]
         data["pending_remote_checks"] = [asdict(c) for c in self.pending_remote_checks]
         data["is_green"] = self.is_green
+        data["can_queue_auto_merge"] = self.can_queue_auto_merge
         return data
 
 
@@ -430,8 +451,24 @@ def _run_local_ci(root: Path, opts: InspectOptions, run: Runner) -> Tuple[bool, 
     return ci_rc == 0, ("OK" if ci_rc == 0 else sanitize_comment_text(ci_out or f"ci_local exit {ci_rc}", 160))
 
 
-def _build_recommendations(info_flags: Tuple[bool, Sequence[CheckItem], Sequence[CheckItem], bool, bool, Sequence[ReviewComment]]) -> Tuple[str, ...]:
-    local_ok, failing, pending, conflict, behind, comments = info_flags
+def _fetch_auto_merge_allowed(root: Path, slug: str, view_data: Mapping[str, Any], run: Runner) -> bool:
+    if _K_AUTO_MERGE_ALLOWED in view_data:
+        return bool(view_data.get(_K_AUTO_MERGE_ALLOWED))
+    cmd = ["gh", "repo", "view", *([slug] if slug else []), "--json", _K_AUTO_MERGE_ALLOWED]
+    rc, raw = run(cmd, root)
+    if rc != 0 or not raw.strip().startswith("{"):
+        return False
+    try:
+        parsed = json.loads(raw)
+        return bool(parsed.get(_K_AUTO_MERGE_ALLOWED)) if isinstance(parsed, dict) else False
+    except ValueError:
+        return False
+
+
+def _build_recommendations(
+    info_flags: Tuple[bool, Sequence[CheckItem], Sequence[CheckItem], Sequence[CheckItem], bool, bool, Sequence[ReviewComment]],
+) -> Tuple[str, ...]:
+    local_ok, all_remote, failing, pending, conflict, behind, comments = info_flags
     recs: List[str] = []
     if conflict:
         recs.append("Resolver conflictos de rebase frente a la rama base (git fetch && git rebase).")
@@ -439,6 +476,8 @@ def _build_recommendations(info_flags: Tuple[bool, Sequence[CheckItem], Sequence
         recs.append("Actualizar rama con rebase limpio sobre origin/<base>.")
     if not local_ok:
         recs.append("Corregir fallos reportados por ci_local.py antes de volver a publicar.")
+    if not all_remote:
+        recs.append("Esperar al menos un check remoto en verde (fail-closed: sin checks remotos).")
     if failing:
         recs.append("Corregir checks remotos en rojo: " + ", ".join(c.name for c in failing[:5]))
     if pending:
@@ -462,6 +501,7 @@ def inspect_pr(
     _, raw_checks = active_run(["gh", "pr", "checks", str(number), "--json", "name,state,bucket,description"], root)
     remote_checks = parse_checks(raw_checks, view_data.get("statusCheckRollup") or ())
     slug = _repo_slug_from_url(url)
+    auto_merge_allowed = _fetch_auto_merge_allowed(root, slug, view_data, active_run)
     api_target = f"repos/{slug}/pulls/{number}/comments" if slug else f"repos/:owner/:repo/pulls/{number}/comments"
     c_api, raw_inline = active_run(["gh", "api", api_target], root)
     pending_comments = parse_pending_comments(view_data, _parse_json_list(raw_inline) if c_api == 0 else [])
@@ -475,7 +515,7 @@ def inspect_pr(
     local_ok, local_summary = _run_local_ci(root, opts, active_run)
     failing = [c for c in remote_checks if c.state == STATE_CHECK_FAIL]
     pending = [c for c in remote_checks if c.state == STATE_CHECK_PENDING]
-    recs = _build_recommendations((local_ok, failing, pending, has_conflict, behind_base, pending_comments))
+    recs = _build_recommendations((local_ok, remote_checks, failing, pending, has_conflict, behind_base, pending_comments))
     return PrInspection(
         pr_number=number, url=url, title=sanitize_comment_text(str(view_data.get("title") or ""), 160),
         state=str(view_data.get("state") or "OPEN").upper(), head_branch=str(view_data.get("headRefName") or ""),
@@ -483,6 +523,7 @@ def inspect_pr(
         review_decision=str(view_data.get("reviewDecision") or ""), remote_checks=remote_checks,
         local_ci_ok=local_ok, local_ci_summary=local_summary, has_rebase_conflict=has_conflict,
         behind_base=behind_base, pending_comments=pending_comments, recommendations=recs,
+        auto_merge_allowed=auto_merge_allowed,
     )
 
 

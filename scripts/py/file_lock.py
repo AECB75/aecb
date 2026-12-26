@@ -25,7 +25,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-from typing import Iterator, Optional
+from typing import Callable, Iterator, Optional
 
 logger = logging.getLogger("file-lock")
 
@@ -93,7 +93,11 @@ def lock_owner(lock: Path) -> Optional[int]:
         return None
 
 
-def break_stale_lock(lock: Path, stale_seconds: float = DEFAULT_STALE_SECONDS) -> bool:
+def break_stale_lock(
+    lock: Path,
+    stale_seconds: float = DEFAULT_STALE_SECONDS,
+    is_alive: Optional[Callable[[int], bool]] = None,
+) -> bool:
     """Borra el lock si es más viejo que ``stale_seconds`` y su dueño no vive. Devuelve si lo borró."""
     try:
         age = time.time() - lock.stat().st_mtime
@@ -102,7 +106,8 @@ def break_stale_lock(lock: Path, stale_seconds: float = DEFAULT_STALE_SECONDS) -
     if age <= stale_seconds:
         return False
     owner = lock_owner(lock)
-    if owner is not None and pid_alive(owner):
+    alive_check = is_alive or pid_alive
+    if owner is not None and alive_check(owner):
         return False
     remove_quietly(lock)
     return True

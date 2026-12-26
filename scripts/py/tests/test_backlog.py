@@ -416,14 +416,16 @@ def test_cli_json_output(repo: Path, capsys: pytest.CaptureFixture[str]):
     assert {r["id"] for r in rows} >= {"logs", "tarea-vieja"}
 
 
-def test_lock_breaks_when_stale(repo: Path):
+def test_lock_breaks_when_stale(repo: Path, monkeypatch: pytest.MonkeyPatch):
     ctx = ctx_for(repo)
     ctx.repo.state_dir.mkdir(parents=True, exist_ok=True)
     lock = ctx.repo.state_dir / backlog.LOCK_FILE_NAME
     lock.write_text("999 viejo", encoding="utf-8")
     import os
     import time
+    import file_lock
 
+    monkeypatch.setattr(file_lock, "pid_alive", lambda _pid: False)
     old = time.time() - 120
     os.utime(lock, (old, old))
     assert op_claim(ctx, "logs", "claude", None, False, False)["owner"] == "claude"
