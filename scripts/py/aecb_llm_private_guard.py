@@ -112,12 +112,6 @@ def targets_of(payload: Dict[str, Any], fmt: str) -> Targets:
     return Targets()
 
 
-def target_of(payload: Dict[str, Any], fmt: str) -> Optional[str]:
-    """Compatibilidad: el primer fichero que se va a leer, o None."""
-    found = targets_of(payload, fmt)
-    return found.files[0] if found.files else None
-
-
 def _static_prefix(pattern: str) -> str:
     parts: List[str] = []
     for part in pattern.replace("\\", "/").split("/"):
@@ -153,11 +147,6 @@ def search_reaches_private(raw: str, globs: Sequence[str], cwd: Path) -> bool:
         if private.within(folder, private_root) or (private.within(private_root, folder) and private_root.exists()):
             return True
     return False
-
-
-def reason_for(target: str, cwd: Path, environ: Optional[Dict[str, str]] = None) -> Tuple[Optional[str], str]:
-    """Compatibilidad: motivo para un único fichero."""
-    return reason_for_targets(Targets(files=[target]), cwd, environ)
 
 
 def advice(cfg: Any, environ: Optional[Mapping[str, str]] = None) -> str:
