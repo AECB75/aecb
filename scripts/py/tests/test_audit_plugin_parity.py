@@ -20,6 +20,8 @@ if str(_SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
 from audit_plugin_parity import (
+    CANONICAL_ORG,
+    LEGACY_ORG_TYPO,
     ParityAuditResult,
     audit_parity,
     main,
@@ -228,3 +230,44 @@ def test_audit_parity_detects_legacy_root_dir_and_manifest_name(mock_repo_struct
     assert result.is_valid is False
     assert any("Directorio heredado 'claude/'" in d for d in result.discrepancies)
     assert any("aecb-cc/package.json" in d and "nombre heredado" in d for d in result.discrepancies)
+
+
+def test_audit_parity_accepts_canonical_org_in_manifests_and_docs(mock_repo_structure: Path):
+    manifest = mock_repo_structure / "aecb-cc" / ".claude-plugin" / "plugin.json"
+    manifest.write_text(json.dumps({
+        "name": "aecb-cc",
+        "version": "4.0.0",
+        "author": {"name": CANONICAL_ORG, "url": f"https://github.com/{CANONICAL_ORG}"},
+        "homepage": f"https://github.com/{CANONICAL_ORG}/aecb",
+        "repository": f"https://github.com/{CANONICAL_ORG}/aecb",
+    }, indent=2), encoding="utf-8")
+    (mock_repo_structure / "README.md").write_text(
+        f"/plugin install aecb-cc --marketplace {CANONICAL_ORG}/aecb\n",
+        encoding="utf-8",
+    )
+    result = audit_parity(mock_repo_structure)
+    assert result.is_valid is True
+    assert result.discrepancies == ()
+
+
+def test_audit_parity_detects_org_typo_in_manifest(mock_repo_structure: Path):
+    manifest = mock_repo_structure / "aecb-cc" / ".claude-plugin" / "plugin.json"
+    manifest.write_text(json.dumps({
+        "name": "aecb-cc",
+        "version": "4.0.0",
+        "author": {"name": LEGACY_ORG_TYPO, "url": f"https://github.com/{LEGACY_ORG_TYPO}"},
+    }, indent=2), encoding="utf-8")
+    result = audit_parity(mock_repo_structure)
+    assert result.is_valid is False
+    assert any("aecb-cc/.claude-plugin/plugin.json:" in d and LEGACY_ORG_TYPO in d for d in result.discrepancies)
+
+
+def test_audit_parity_detects_org_typo_in_doc_and_cli_fails(mock_repo_structure: Path):
+    doc_file = mock_repo_structure / "doc" / "INDEX.md"
+    doc_file.parent.mkdir(parents=True, exist_ok=True)
+    doc_file.write_text(f"# Index\n\nRepo: https://github.com/{LEGACY_ORG_TYPO}/aecb\n", encoding="utf-8")
+    result = audit_parity(mock_repo_structure)
+    assert result.is_valid is False
+    assert any("doc/INDEX.md:3" in d and LEGACY_ORG_TYPO in d for d in result.discrepancies)
+    with patch("sys.argv", ["audit_plugin_parity.py", "--repo-root", str(mock_repo_structure), "--check-only"]):
+        assert main() == 1

@@ -512,6 +512,52 @@ def _check_legacy_plugin_names(repo_root: Path, discrepancies: List[str]) -> Non
                 discrepancies.append(f"'{rel}' declara nombre heredado '{name}': usa el prefijo canónico 'aecb-*' (ADR-0009).")
 
 
+CANONICAL_ORG = "AECB75"
+LEGACY_ORG_TYPO = "ACB" + "75"
+_ORG_TYPO_EXCLUDED: frozenset[str] = frozenset({
+    "scripts/py/tests/test_audit_plugin_parity.py",
+})
+_MAX_ORG_TYPO_HITS = 20
+
+
+def _find_org_typo_lines(path: Path) -> List[int]:
+    if not path.is_file():
+        return []
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return []
+    if LEGACY_ORG_TYPO not in text:
+        return []
+    return [idx for idx, line in enumerate(text.splitlines(), start=1) if LEGACY_ORG_TYPO in line]
+
+
+def _check_canonical_org_refs(repo_root: Path, discrepancies: List[str]) -> None:
+    """Impide regresiones del typo de organización en manifiestos y ficheros versionados."""
+    candidates: List[str] = []
+    seen: Set[str] = set()
+    for manifest in _iter_plugin_manifests(repo_root):
+        rel = manifest.relative_to(repo_root).as_posix()
+        seen.add(rel)
+        candidates.append(rel)
+    for rel in _repo_files(repo_root):
+        if rel not in seen and rel not in _ORG_TYPO_EXCLUDED:
+            seen.add(rel)
+            candidates.append(rel)
+    hits: List[Tuple[str, int]] = []
+    for rel in candidates:
+        for line_no in _find_org_typo_lines(repo_root / rel):
+            hits.append((rel, line_no))
+    for rel, line_no in hits[:_MAX_ORG_TYPO_HITS]:
+        discrepancies.append(
+            f"Organización incorrecta '{LEGACY_ORG_TYPO}' en {rel}:{line_no}: usa '{CANONICAL_ORG}'."
+        )
+    if len(hits) > _MAX_ORG_TYPO_HITS:
+        discrepancies.append(
+            f"... y {len(hits) - _MAX_ORG_TYPO_HITS} referencias más a '{LEGACY_ORG_TYPO}' (usa '{CANONICAL_ORG}')."
+        )
+
+
 def audit_parity(repo_root: Path) -> ParityAuditResult:
     """
     Ejecuta la auditoría de paridad completa entre Anything Everything Can Believe y Claude Code.
@@ -531,6 +577,7 @@ def audit_parity(repo_root: Path) -> ParityAuditResult:
     _check_agy_hook_targets(repo_root, discrepancies)
     _check_consumer_refs(repo_root, discrepancies)
     _check_legacy_plugin_names(repo_root, discrepancies)
+    _check_canonical_org_refs(repo_root, discrepancies)
 
     root_skills_count = _count_dirs(repo_root / DIR_SKILLS)
     root_agents_count = _count_md(repo_root / DIR_AGENTS)
