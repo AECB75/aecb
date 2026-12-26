@@ -113,3 +113,86 @@ def test_cli_check_docs_map_v2_valid_and_missing(tmp_path: Path):
     assert res_fail.returncode == 1
     assert "MISSING.md" in res_fail.stdout
 
+
+def test_cli_default_run_detects_broken_link_in_root_readme(tmp_path: Path):
+    """En ejecución por defecto detecta enlaces rotos en README.md raíz."""
+    script_path = Path(__file__).resolve().parent.parent / "map_docs.py"
+    doc_dir = tmp_path / "doc"
+    doc_dir.mkdir()
+    (doc_dir / "INDEX.md").write_text("# Index\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text(
+        "# Root\nSee [Broken](doc/nonexistent.md)\n",
+        encoding="utf-8",
+    )
+
+    res = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 1
+    assert "README.md:2" in res.stdout
+    assert "doc/nonexistent.md" in res.stdout
+
+
+def test_cli_default_run_detects_broken_links_in_plugin_readmes(tmp_path: Path):
+    """En ejecución por defecto detecta enlaces rotos en aecb-*/README.md y aecb-*/hooks/README.md."""
+    script_path = Path(__file__).resolve().parent.parent / "map_docs.py"
+    doc_dir = tmp_path / "doc"
+    doc_dir.mkdir()
+    (doc_dir / "INDEX.md").write_text("# Index\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("# Root\n- [Index](doc/INDEX.md)\n", encoding="utf-8")
+
+    plugin_dir = tmp_path / "aecb-cc"
+    hooks_dir = plugin_dir / "hooks"
+    hooks_dir.mkdir(parents=True)
+    (plugin_dir / "README.md").write_text(
+        "# Plugin\n- [Missing Plugin Guide](missing-plugin.md)\n",
+        encoding="utf-8",
+    )
+    (hooks_dir / "README.md").write_text(
+        "# Hooks\n- [Missing Hook](missing-hook.md)\n",
+        encoding="utf-8",
+    )
+
+    res_fail = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+    )
+    assert res_fail.returncode == 1
+    assert "aecb-cc/README.md:2" in res_fail.stdout
+    assert "missing-plugin.md" in res_fail.stdout
+    assert "aecb-cc/hooks/README.md:2" in res_fail.stdout
+    assert "missing-hook.md" in res_fail.stdout
+
+    # Al corregir ambos enlaces debe pasar en verde
+    (plugin_dir / "README.md").write_text("# Plugin\n- [Index](../doc/INDEX.md)\n", encoding="utf-8")
+    (hooks_dir / "README.md").write_text("# Hooks\n- [Plugin](../README.md)\n", encoding="utf-8")
+    res_ok = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(tmp_path)],
+        capture_output=True,
+        text=True,
+    )
+    assert res_ok.returncode == 0
+
+
+def test_cli_explicit_doc_root_preserves_isolated_scan(tmp_path: Path):
+    """Pasar --doc-root explícitamente mantiene el escaneo aislado sin incluir README.md raíz."""
+    script_path = Path(__file__).resolve().parent.parent / "map_docs.py"
+    doc_dir = tmp_path / "doc"
+    doc_dir.mkdir()
+    (doc_dir / "INDEX.md").write_text("# Index\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text(
+        "# Root\nSee [Broken](doc/nonexistent.md)\n",
+        encoding="utf-8",
+    )
+
+    res = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(tmp_path), "--doc-root", str(doc_dir)],
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0
+
+

@@ -24,6 +24,8 @@ from docs_map import DOCS_MAP_REL, resolve_doc_path, validate_docs_map_targets
 MD_LINK_REGEX = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 INLINE_CODE_REGEX = re.compile(r"`([^`]*)`")
 IGNORED_SCHEMES = ("http://", "https://", "mailto:", "ftp://", "file://")
+ROOT_README_NAME = "README.md"
+PLUGIN_README_GLOBS = ("aecb-*/README.md", "aecb-*/hooks/README.md")
 
 
 @dataclass(frozen=True)
@@ -179,6 +181,32 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _is_within(path: Path, parent: Optional[Path]) -> bool:
+    """Devuelve True si path reside dentro de parent."""
+    if parent is None:
+        return False
+    return path.resolve().is_relative_to(parent.resolve())
+
+
+def discover_extra_readme_files(repo_root: Path, doc_root: Optional[Path] = None) -> List[Path]:
+    """Descubre README raíz y READMEs de plugins fuera de doc_root."""
+    candidates: List[Path] = [repo_root / ROOT_README_NAME]
+    for pattern in PLUGIN_README_GLOBS:
+        candidates.extend(sorted(repo_root.glob(pattern)))
+
+    discovered: List[Path] = []
+    seen = set()
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        resolved = candidate.resolve()
+        if resolved in seen or _is_within(resolved, doc_root):
+            continue
+        seen.add(resolved)
+        discovered.append(candidate)
+    return discovered
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Punto de entrada principal."""
     args = parse_args(argv)
@@ -186,6 +214,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     doc_root = args.doc_root if args.doc_root is not None else resolve_doc_path(repo_root, "doc_root")
 
     links = validate_links(doc_root)
+    if args.doc_root is None:
+        for readme_path in discover_extra_readme_files(repo_root, doc_root=doc_root):
+            links.extend(validate_links(readme_path))
     docs_map_issues: Optional[List[str]] = None
     should_check_map = args.check_docs_map or (args.doc_root is None and (repo_root / DOCS_MAP_REL).is_file())
     if should_check_map:

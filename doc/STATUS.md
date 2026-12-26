@@ -1,7 +1,7 @@
 # Estado de Salud y Métricas Operacionales | AECB / `aecb` Ecosystem
 
 > **Repositorio**: [ACB75/aecb](https://github.com/ACB75/aecb)
-> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-14
+> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-26
 > **Estado Operativo Global**: 🟢 **SALUDABLE (VERDE)**
 
 ---
@@ -47,15 +47,15 @@ Detalle en [`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/M
 ## 3. Catálogo
 
 <!-- aecb-live-catalog:start -->
-> Última sincronización de catálogo: `2026-12-13T17:06:19Z` | `aecb-agy` `6.0.0` ↔ `aecb-cc` `6.0.0` (+ addons `aecb-llm`, `aecb-secdev`)
+> Última sincronización de catálogo: `2026-12-26T13:45:02Z` | `aecb-agy` `6.0.0` ↔ `aecb-cc` `6.0.0` (+ addons `aecb-llm`, `aecb-secdev`)
 
 | Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
 | Skills | 161 en `skills/` | 15 en núcleo (`generic`); packs opcionales `aecb-<perfil>`: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
 | Subagentes | 48 en `agents/` | 13 en núcleo (`generic`); resto distribuido en `packs/` |
-| Comandos slash | Equivalentes por skill (sin `commands/`) | 27 en `aecb-cc/commands/` |
-| Reglas Tier 1 | `rules/AGENTS.md` (8,182 bytes, ~2,154 tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |
-| Hooks activos | `PostToolUse`, `PreToolUse`, `SessionStart`, `Stop` | `Notification`, `PostToolUse`, `PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop` |
+| Comandos slash | Equivalentes por skill (sin `commands/`) | 28 en `aecb-cc/commands/` |
+| Reglas Tier 1 | `rules/AGENTS.md` (9,117 bytes, ~2,400 tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |
+| Hooks activos | `PostToolUse`, `PreToolUse`, `SessionStart`, `Stop`, `UserPromptSubmit` | `ConfigChange`, `Notification`, `PostToolUse`, `PreCompact`, `PreToolUse`, `SessionEnd`, `SessionStart`, `Stop`, `UserPromptSubmit` |
 <!-- aecb-live-catalog:end -->
 
 ---
@@ -90,7 +90,7 @@ Origen documentado (2026-10-24: `affaan-m/ecc` → `ecc-agy` → `aecb`):
 ## 5. Telemetría y memoria de sesiones (Antigravity / Claude Code)
 
 <!-- aecb-live-telemetry:start -->
-> Actualizado: `2026-12-13T17:06:19Z` | Rama: `feat/aecb/claude-unhobbling-audits-signals` (`95f7f97`) | Worktrees activos: `no`
+> Actualizado: `2026-12-26T13:45:02Z` | Rama: `main` (`e68b250`) | Worktrees activos: `no`
 
 ### Antigravity (`session_token_monitor` / `aecb_ui usage --harness agy`)
 

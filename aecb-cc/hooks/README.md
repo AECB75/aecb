@@ -2,16 +2,20 @@
 
 `hooks/hooks.json` cubre en Claude Code los mismos momentos que el `hooks.json` raíz de
 `aecb`, con **un solo motor Python** para los dos plugins (`scripts/py/`, copiado por
-`sync_harness.py`). Todos son Python 3 stdlib, se ejecutan desde `${CLAUDE_PLUGIN_ROOT}`
-y nunca bloquean por error propio (fail-open). En `aecb`, el instalador sustituye
-`${AECB_PLUGIN_ROOT}` por la carpeta del plugin, así que los hooks funcionan en cualquier repo.
+`sync_harness.py`). Todos son Python 3 stdlib y se ejecutan desde `${CLAUDE_PLUGIN_ROOT}`.
+Los hooks auxiliares degradan en modo *fail-open*, mientras que las guardas críticas de
+`PreToolUse` (`hook_pretool.py --fail-closed-guards all`) y el cierre `Stop`
+(`session_gate.py`) son **fail-closed** con `"onFailure": "block"` en `hooks/hooks.json`.
+En `aecb`, el instalador sustituye `${AECB_PLUGIN_ROOT}` por la carpeta del plugin, así que
+los hooks funcionan en cualquier repo.
 
 | Momento | Evento Claude Code | Motor (`scripts/py/`) | En `aecb` (Antigravity) |
 | :--- | :--- | :--- | :--- |
-| Antes de usar una herramienta | `PreToolUse` `Bash\|PowerShell\|Read\|Write\|Edit\|MultiEdit\|Notebook*\|Grep\|EnterWorktree` | `hook_pretool.py --format claude` (un solo proceso: `hook_safety`, guarda de worktree y `local_private_guard`) | `run_command` (todas), `write_file`/`edit_file` (`--guards worktree,private`), `read_file`/`view_file`/`grep_search` (`--guards private`) |
+| Antes de usar una herramienta | `PreToolUse` `Bash\|PowerShell\|Read\|Write\|Edit\|MultiEdit\|Notebook*\|Grep\|EnterWorktree` | `hook_pretool.py --format claude --agent claude --fail-closed-guards all` (`onFailure: "block"`; un solo proceso: `hook_safety`, guarda de worktree y `aecb_llm_private_guard.py`) | `run_command` (todas), `write_file`/`edit_file` (`--guards worktree,private,manifest`), `read_file`/`view_file`/`grep_search` (`--guards private`) con `--fail-closed-guards all` |
 | Después de escribir | `PostToolUse` | `hook_post_write.py --format claude` | `write_file`, `edit_file`, `--format agy` |
-| Fin de turno | `Stop` | `self_improve.py --capture-stop`, `backlog.py checkpoint --auto` | `Stop` |
-| Inicio | `SessionStart` | `scripts/hooks/session_start_rules.py`, `agent_worktree.py recycle` | `SessionStart` con `agent_worktree.py recycle --agent agy`; las reglas las lee de forma nativa |
+| Fin de turno | `Stop` | `self_improve.py --capture-stop`, `backlog.py checkpoint --auto`, `session_gate.py --hook --format claude` (`onFailure: "block"`) | `Stop` (incluyendo `session_gate.py --hook --format agy`) |
+| Inicio | `SessionStart` | `scripts/hooks/session_start_rules.py`, `stack_detect.py --hook --format claude`, `session_init.py --hook --format claude`, `agent_worktree.py recycle` | `SessionStart` con `agent_worktree.py recycle --agent agy`, `stack_detect.py --hook --format agy`, `session_init.py --hook --format agy`; las reglas las lee de forma nativa |
+| Enrutado de skills | `UserPromptSubmit` | `skill_router.py --hook --format claude` | `UserPromptSubmit` con `skill_router.py --hook --format agy` |
 | Telemetría y estado vivo | `SessionStart`, `Stop` | `live_status.py --hook --agent claude` | Mismos eventos con `live_status.py --hook --agent agy` |
 | Compactación | `PreCompact` | `backlog.py checkpoint --auto` | Asimetría: sin evento |
 | Fin de sesión | `SessionEnd` | `backlog.py handoff --auto` | Asimetría: sin evento |
