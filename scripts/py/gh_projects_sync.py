@@ -42,6 +42,7 @@ KEY_OPTIONS = "options"
 KEY_CONTENT = "content"
 STAT_READY = "marked_ready"
 STAT_DONE = "marked_done"
+REASON_MISSING_OWNER_OR_URL = "missing_owner_or_url"
 PORTFOLIO_MARKERS = ("portfolio", "mission control", "overview", "general")
 STATUS_SYNONYMS: Dict[str, Tuple[str, ...]] = {
     "backlog": ("backlog",),
@@ -215,6 +216,76 @@ def _update_status_value(
     return code == 0
 
 
+@dataclass(frozen=True)
+class _ProjectStatusTarget:
+    number: int
+    project_id: str
+    field_id: str
+    option_id: Optional[str]
+
+
+def _resolve_status_targets(
+    projects: Sequence[Dict[str, Any]],
+    status_key: str,
+    owner: str,
+    repo_root: Path,
+    run: Runner,
+) -> List[_ProjectStatusTarget]:
+    """Resuelve una sola vez por proyecto los metadatos de su campo Status."""
+    targets: List[_ProjectStatusTarget] = []
+    for proj in projects:
+        num = int(proj.get("number") or 0)
+        proj_id = str(proj.get("id") or "")
+        if not num or not proj_id:
+            continue
+        field = _status_field(owner, num, repo_root, run)
+        field_id = str(field.get("id") or "") if field else ""
+        option_id = match_status_option(field.get(KEY_OPTIONS) or [], status_key) if field else None
+        targets.append(_ProjectStatusTarget(num, proj_id, field_id, option_id))
+    return targets
+
+
+def _sync_item_with_target(
+    target: _ProjectStatusTarget,
+    item_url: str,
+    owner: str,
+    repo_root: Path,
+    run: Runner,
+) -> bool:
+    """Añade el ítem a un proyecto y fija su Status usando metadatos ya resueltos."""
+    item_id = _add_item(target.number, owner, item_url, repo_root, run)
+    if not item_id or not target.field_id or not target.option_id:
+        return False
+    return _update_status_value(target.project_id, item_id, target.field_id, target.option_id, repo_root, run)
+
+
+def sync_items_status(
+    item_urls: Sequence[str],
+    status_key: str,
+    repo_root: Path,
+    owner: Optional[str] = None,
+    project_numbers: Optional[Sequence[int]] = None,
+    run: Runner = default_runner,
+) -> Dict[str, Any]:
+    """Añade varias issues/PRs a los Projects objetivo reutilizando metadatos (fail-open)."""
+    urls = [url for url in item_urls if url]
+    if not urls:
+        return {"ok": False, "status": status_key, "items": {}, "reason": REASON_MISSING_OWNER_OR_URL}
+
+    resolved_owner, repo_name = resolve_repo_slug(repo_root, run)
+    eff_owner = owner or resolved_owner
+    if not eff_owner:
+        return {"ok": False, "status": status_key, "items": {}, "reason": REASON_MISSING_OWNER_OR_URL}
+
+    projects = _filter_projects(discover_projects(eff_owner, repo_name, repo_root, run), project_numbers)
+    targets = _resolve_status_targets(projects, status_key, eff_owner, repo_root, run)
+    items_updated: Dict[str, List[int]] = {
+        url: [target.number for target in targets if _sync_item_with_target(target, url, eff_owner, repo_root, run)]
+        for url in urls
+    }
+    return {"ok": True, "status": status_key, "items": items_updated}
+
+
 def sync_item_status(
     item_url: str,
     status_key: str,
@@ -224,18 +295,10 @@ def sync_item_status(
     run: Runner = default_runner,
 ) -> Dict[str, Any]:
     """Añade una issue/PR a los Projects objetivo y actualiza su Status (fail-open)."""
-    resolved_owner, repo_name = resolve_repo_slug(repo_root, run)
-    eff_owner = owner or resolved_owner
-    if not item_url or not eff_owner:
-        return {"ok": False, "updated": [], "reason": "missing_owner_or_url"}
-
-    projects = _filter_projects(discover_projects(eff_owner, repo_name, repo_root, run), project_numbers)
-    updated = [
-        int(proj.get("number") or 0)
-        for proj in projects
-        if _sync_item_in_project(proj, item_url, status_key, eff_owner, repo_root, run)
-    ]
-    return {"ok": True, "url": item_url, "status": status_key, "updated": updated}
+    res = sync_items_status([item_url] if item_url else [], status_key, repo_root, owner, project_numbers, run)
+    if not res.get("ok"):
+        return {"ok": False, "updated": [], "reason": str(res.get("reason") or REASON_MISSING_OWNER_OR_URL)}
+    return {"ok": True, "url": item_url, "status": status_key, "updated": res["items"].get(item_url, [])}
 
 
 def _add_item(num: int, owner: str, item_url: str, repo_root: Path, run: Runner) -> str:
@@ -254,27 +317,6 @@ def _add_item(num: int, owner: str, item_url: str, repo_root: Path, run: Runner)
     items = _list_items(owner, num, repo_root, run)
     match = next((it for it in items if _item_url(it) == item_url), None)
     return str(match.get("id") or "") if match else ""
-
-
-def _sync_item_in_project(
-    proj: Dict[str, Any],
-    item_url: str,
-    status_key: str,
-    owner: str,
-    repo_root: Path,
-    run: Runner,
-) -> bool:
-    """Añade el ítem a un proyecto y fija su Status; True si se actualizó."""
-    num = int(proj.get("number") or 0)
-    proj_id = str(proj.get("id") or "")
-    if not num or not proj_id:
-        return False
-    item_id = _add_item(num, owner, item_url, repo_root, run)
-    field = _status_field(owner, num, repo_root, run)
-    if not item_id or not field:
-        return False
-    option_id = match_status_option(field.get(KEY_OPTIONS) or [], status_key)
-    return bool(option_id) and _update_status_value(proj_id, item_id, str(field["id"]), option_id, repo_root, run)
 
 
 def _open_urls(owner: str, repo_name: str, repo_root: Path, run: Runner) -> Dict[str, str]:
@@ -328,17 +370,20 @@ class _RepoSyncContext:
 def _sync_project(proj: Dict[str, Any], ctx: _RepoSyncContext) -> Dict[str, int]:
     """Añade las issues abiertas que faltan y corrige estados de un proyecto."""
     num = int(proj.get("number") or 0)
+    proj_id = str(proj.get("id") or "")
     stats = {"added": 0, STAT_READY: 0, STAT_DONE: 0}
     field = _status_field(ctx.owner, num, ctx.repo_root, ctx.run)
     if not field:
         return stats
-    items = _list_items(ctx.owner, num, ctx.repo_root, ctx.run)
-    stats["added"] = _add_missing_issues(num, items, ctx)
+    field_id = str(field.get("id") or "")
     options = field.get(KEY_OPTIONS) or []
     target_ids = {
         STAT_DONE: match_status_option(options, "done"),
         STAT_READY: match_status_option(options, "ready"),
     }
+    items = _list_items(ctx.owner, num, ctx.repo_root, ctx.run)
+    ready_target = _ProjectStatusTarget(num, proj_id, field_id, target_ids[STAT_READY])
+    stats["added"] = _add_missing_issues(ready_target, items, ctx)
     repo_prefix = f"/{ctx.owner}/{ctx.repo_name}/"
     for it in items:
         stat_key = _status_correction(it, ctx.open_map) if repo_prefix in _item_url(it) else None
@@ -347,19 +392,17 @@ def _sync_project(proj: Dict[str, Any], ctx: _RepoSyncContext) -> Dict[str, int]
             continue
         stats[stat_key] += 1
         if not ctx.dry_run:
-            _update_status_value(
-                str(proj.get("id") or ""), str(it["id"]), str(field["id"]), option_id, ctx.repo_root, ctx.run
-            )
+            _update_status_value(proj_id, str(it["id"]), field_id, option_id, ctx.repo_root, ctx.run)
     return stats
 
 
-def _add_missing_issues(num: int, items: List[Dict[str, Any]], ctx: _RepoSyncContext) -> int:
+def _add_missing_issues(target: _ProjectStatusTarget, items: List[Dict[str, Any]], ctx: _RepoSyncContext) -> int:
     """Añade al proyecto las issues abiertas que aún no están; devuelve cuántas."""
     existing_urls = {_item_url(it) for it in items}
     missing = [url for url, kind in ctx.open_map.items() if kind == "issue" and url not in existing_urls]
-    if not ctx.dry_run:
+    if not ctx.dry_run and target.number and target.project_id:
         for url in missing:
-            sync_item_status(url, "ready", ctx.repo_root, ctx.owner, [num], ctx.run)
+            _sync_item_with_target(target, url, ctx.owner, ctx.repo_root, ctx.run)
     return len(missing)
 
 
