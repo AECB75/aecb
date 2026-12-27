@@ -55,7 +55,7 @@ claude plugin install aecb-cc@aecb
 ```
 
 ```text
-/plugin install aecb-cc --marketplace ACB75/aecb
+/plugin install aecb-cc --marketplace AECB75/aecb
 ```
 
 ### 3.1. Paquetes opcionales

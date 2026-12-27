@@ -19,12 +19,12 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, Mapping, Optional, Sequence, Set, Tuple
+from collections.abc import Mapping, Sequence
 
 CORE_PROFILE = "generic"
 PHASE_ALL = "all"
 PHASE_STATUS = "status"
-RETIRED_PHASES: Tuple[str, ...] = ("infra",)
+RETIRED_PHASES: tuple[str, ...] = ("infra",)
 DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
 DIR_ADAPTER_AGY = "aecb-agy"
@@ -47,11 +47,11 @@ _K_PATTERN = "pattern"
 class ProfileSpec:
     """Skills y subagentes (ficheros .md) pertenecientes a un perfil."""
 
-    skills: Tuple[str, ...]
-    agents: Tuple[str, ...]
+    skills: tuple[str, ...]
+    agents: tuple[str, ...]
 
 
-PROFILES: Dict[str, ProfileSpec] = {
+PROFILES: dict[str, ProfileSpec] = {
     CORE_PROFILE: ProfileSpec(
         skills=(
             "tdd-workflow",
@@ -166,7 +166,7 @@ PROFILES: Dict[str, ProfileSpec] = {
 }
 
 # Señales de relevancia del marketplace de Claude Code alineadas con stack_detect.MARKERS.
-PACK_RELEVANCE: Dict[str, Dict[str, object]] = {
+PACK_RELEVANCE: dict[str, dict[str, object]] = {
     "network-infra": {
         _K_TOPIC: "Docker, Kubernetes, and infrastructure",
         _K_SIGNALS: {
@@ -240,17 +240,17 @@ PACK_RELEVANCE: Dict[str, Dict[str, object]] = {
     },
 }
 
-STACK_PROFILES: Tuple[str, ...] = tuple(name for name in PROFILES if name != CORE_PROFILE)
-ALL_PROFILE_NAMES: Tuple[str, ...] = tuple(PROFILES)
-CatalogSets = Tuple[Set[str], Set[str]]
+STACK_PROFILES: tuple[str, ...] = tuple(name for name in PROFILES if name != CORE_PROFILE)
+ALL_PROFILE_NAMES: tuple[str, ...] = tuple(PROFILES)
+CatalogSets = tuple[set[str], set[str]]
 
 
-def get_profile(name: str) -> Optional[ProfileSpec]:
+def get_profile(name: str) -> ProfileSpec | None:
     """Devuelve el ProfileSpec de ``name`` o ``None`` si no existe."""
     return PROFILES.get(name)
 
 
-def pack_relevance(name: str) -> Optional[Dict[str, object]]:
+def pack_relevance(name: str) -> dict[str, object] | None:
     """Copia JSON-serializable del bloque ``relevance`` de ``name``, o ``None`` si no aplica."""
     spec = PACK_RELEVANCE.get(name)
     if spec is None:
@@ -278,7 +278,7 @@ def _check_manifest_deps(name: str, deps: object) -> list[str]:
     return errors
 
 
-def validate_relevance(relevance_map: Optional[Mapping[str, Dict[str, object]]] = None) -> Tuple[str, ...]:
+def validate_relevance(relevance_map: Mapping[str, dict[str, object]] | None = None) -> tuple[str, ...]:
     """Valida límites y expresiones regulares de ``PACK_RELEVANCE``."""
     source = PACK_RELEVANCE if relevance_map is None else relevance_map
     errors: list[str] = []
@@ -299,13 +299,13 @@ def validate_relevance(relevance_map: Optional[Mapping[str, Dict[str, object]]] 
     return tuple(errors)
 
 
-def profiles_as_sets(profiles: Optional[Mapping[str, ProfileSpec]] = None) -> Dict[str, CatalogSets]:
+def profiles_as_sets(profiles: Mapping[str, ProfileSpec] | None = None) -> dict[str, CatalogSets]:
     """Mapa ``{perfil: (set(skills), set(agents))}`` para plan_packs / consumidores."""
     source = PROFILES if profiles is None else profiles
     return {name: (set(spec.skills), set(spec.agents)) for name, spec in source.items()}
 
 
-def adapter_skills(repo_root: Path, adapter_dir: str = DIR_ADAPTER_AGY) -> Tuple[str, ...]:
+def adapter_skills(repo_root: Path, adapter_dir: str = DIR_ADAPTER_AGY) -> tuple[str, ...]:
     """Skills propias del adaptador (p. ej. ``aecb-agy/skills/``), ordenadas."""
     base = repo_root / adapter_dir / DIR_SKILLS
     if not base.is_dir():
@@ -323,11 +323,11 @@ def available_catalog(repo_root: Path) -> CatalogSets:
 
 
 def expected_catalog(
-    repo_root: Optional[Path],
+    repo_root: Path | None,
     phase: str,
     adapter_dir: str = DIR_ADAPTER_AGY,
-    profiles: Optional[Mapping[str, ProfileSpec]] = None,
-) -> Optional[Tuple[Tuple[str, ...], Tuple[str, ...]]]:
+    profiles: Mapping[str, ProfileSpec] | None = None,
+) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
     """(skills, agentes) que instala ``phase`` en ``repo_root``; ``None`` si se desconoce."""
     if repo_root is None:
         return None
@@ -347,8 +347,8 @@ def expected_catalog(
 
 def validate_profiles(
     repo_root: Path,
-    profiles: Optional[Mapping[str, ProfileSpec]] = None,
-) -> Tuple[str, ...]:
+    profiles: Mapping[str, ProfileSpec] | None = None,
+) -> tuple[str, ...]:
     """Valida que cada skill y agente declarado exista en ``skills/`` y ``agents/``."""
     avail_skills, avail_agents = available_catalog(repo_root)
     source = PROFILES if profiles is None else profiles
@@ -365,7 +365,7 @@ def validate_profiles(
     return tuple(errors)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Catálogo declarativo de perfiles de stack de aecb.")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="Lista los perfiles disponibles.")
@@ -376,7 +376,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     if args.command == "list":
         for name in ALL_PROFILE_NAMES:

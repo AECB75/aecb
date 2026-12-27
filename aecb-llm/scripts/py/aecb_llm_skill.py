@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-from typing import Any, Callable, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Sequence
 
 DIR_SKILLS = "skills"
 SKILL_FILE = "SKILL.md"
@@ -32,7 +33,7 @@ def validate_skill_name(skill_name: str) -> str:
     return name
 
 
-def load_skill_content(skill_name: str, repo_root: Path) -> Tuple[Path, str]:
+def load_skill_content(skill_name: str, repo_root: Path) -> tuple[Path, str]:
     """Localiza y lee ``skills/<skill_name>/SKILL.md`` verificando confinamiento en ``skills/``."""
     clean = validate_skill_name(skill_name)
     skills_dir = (repo_root.resolve() / DIR_SKILLS).resolve()
@@ -48,7 +49,7 @@ def load_skill_content(skill_name: str, repo_root: Path) -> Tuple[Path, str]:
 
 def check_private_inputs(
     prompt: str, files: Sequence[str], repo_root: Path, lazy_import: Callable[[str], Any],
-) -> Optional[str]:
+) -> str | None:
     """Devuelve el motivo si algún fichero/token casa con ``llm.private_globs``."""
     aecb_cfg = lazy_import("aecb_config")
     aecb_priv = lazy_import("aecb_private")
@@ -62,7 +63,7 @@ def check_private_inputs(
         return None
     if not globs:
         return None
-    candidates: List[str] = list(files) + _PATH_TOKEN_RE.findall(prompt or "")
+    candidates: list[str] = list(files) + _PATH_TOKEN_RE.findall(prompt or "")
     for raw in candidates:
         if aecb_priv.is_private(raw, globs, repo_root.resolve()):
             return f"bloqueado por ruta privada aecb_private ({raw})"
@@ -75,7 +76,7 @@ def check_skill_delegation(
     repo_root: Path,
     lazy_import: Callable[[str], Any],
     files: Sequence[str] = (),
-) -> Tuple[bool, str]:
+) -> tuple[bool, str]:
     """Comprueba de forma fail-closed si la skill y el prompt pueden delegarse localmente."""
     priv_reason = check_private_inputs(prompt, files, repo_root, lazy_import)
     if priv_reason:

@@ -53,11 +53,53 @@ def test_doctor_parity_requires_both_doctors(tmp_path: Path):
 def test_doctor_parity_detects_divergent_ids(tmp_path: Path):
     _copy_doctors(tmp_path)
     ecc = tmp_path / "aecb-cc" / "scripts" / "py" / "doctor_claude.py"
-    ecc.write_text(ecc.read_text(encoding="utf-8").replace('    "DOC-14": check_repo,\n', ""), encoding="utf-8")
+    ecc.write_text(
+        ecc.read_text(encoding="utf-8").replace(
+            "    def check_repo(self, ctx: EccContext) -> core.CheckResult:\n        return check_repo(ctx)\n",
+            "",
+        ),
+        encoding="utf-8",
+    )
     problems: list = []
     _check_doctor_parity(tmp_path, problems)
     assert any("checks distintos" in p for p in problems)
     assert any("doctor_claude.py" in p and "catálogo" in p for p in problems)
+
+
+def test_doctor_parity_checks_synthetic_registered_harness(tmp_path: Path):
+    import json  # noqa: PLC0415
+
+    _copy_doctors(tmp_path)
+    reg = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
+    reg["harnesses"]["codex"] = {
+        "name": "Codex",
+        "dir": "aecb-codex",
+        "plugin_id": "aecb-codex",
+        "manifest": "plugin.json",
+        "hooks": "hooks.json",
+    }
+    (tmp_path / "harnesses.json").write_text(json.dumps(reg), encoding="utf-8")
+
+    missing_problems: list = []
+    _check_doctor_parity(tmp_path, missing_problems)
+    assert any("doctor_codex.py" in p for p in missing_problems)
+
+    codex_doc = tmp_path / "aecb-codex" / "scripts" / "py" / "doctor_codex.py"
+    codex_doc.parent.mkdir(parents=True, exist_ok=True)
+    codex_doc.write_text(
+        "import doctor_core as core\n"
+        "REGISTRY = {cid: (lambda ctx, c=cid: core.result(c, core.STATUS_PASS, 'ok')) for cid in core.CATALOG_IDS}\n",
+        encoding="utf-8",
+    )
+    ok_problems: list = []
+    _check_doctor_parity(tmp_path, ok_problems)
+    assert ok_problems == []
+
+
+def test_sync_harness_check_passes_on_real_repo():
+    import sync_harness  # noqa: PLC0415
+
+    assert sync_harness.main(["--check", "--repo-root", str(_REPO_ROOT)]) == 0
 
 
 def test_adapter_skills_live_in_aecb_agy_and_are_not_mirrored(tmp_path: Path):

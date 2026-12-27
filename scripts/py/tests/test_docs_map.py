@@ -12,7 +12,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from docs_map import (
-    DOCS_MAP_REL,
     LEGACY_DEFAULTS,
     V2_DEFAULTS,
     load_docs_map,

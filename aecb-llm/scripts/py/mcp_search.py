@@ -17,7 +17,8 @@ from collections import Counter, OrderedDict
 from dataclasses import dataclass
 import math
 import re
-from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence, Set, Tuple
+from typing import Any, Protocol
+from collections.abc import Mapping, Sequence
 import unicodedata
 
 from mcp_catalog_cache import CatalogCache, ToolMetadata
@@ -38,7 +39,7 @@ STOPWORDS = frozenset({
 })
 
 # Grupos estrechos: misma entidad o misma acción, nunca "cualquier lectura".
-DEFAULT_SYNONYMS: Tuple[Tuple[str, ...], ...] = (
+DEFAULT_SYNONYMS: tuple[tuple[str, ...], ...] = (
     ("ticket", "tickets", "issue", "issues", "incidencia", "incidencias"),
     ("pr", "prs", "pull request", "merge request"),
     ("borrar", "eliminar", "delete", "remove"),
@@ -64,11 +65,11 @@ class ToolSearchHit:
     server: str
     tool: str
     description: str
-    annotations: Dict[str, Any]
+    annotations: dict[str, Any]
     score: float
     defer_loading: bool = True
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "server": self.server,
             "tool": self.tool,
@@ -83,7 +84,7 @@ class ToolSearchHit:
 class ToolIndex(Protocol):
     """Contrato del índice: BM25 hoy; un híbrido mañana sin cambiar a quien llama (P-05)."""
 
-    def search(self, query: str, limit: int = 5, server: Optional[str] = None) -> Tuple[ToolSearchHit, ...]:
+    def search(self, query: str, limit: int = 5, server: str | None = None) -> tuple[ToolSearchHit, ...]:
         ...
 
 
@@ -91,16 +92,16 @@ def _strip_accents(text: str) -> str:
     return "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
 
 
-def tokenize(text: str, drop_stopwords: bool = True) -> List[str]:
+def tokenize(text: str, drop_stopwords: bool = True) -> list[str]:
     tokens = _TOKEN_RE.findall(_strip_accents(_CAMEL_RE.sub(r"\1 \2", text or "")).lower())
     if not drop_stopwords:
         return tokens
     return [tok for tok in tokens if tok not in STOPWORDS]
 
 
-def build_synonym_map(extra: Sequence[Sequence[str]] = ()) -> Dict[str, Tuple[str, ...]]:
+def build_synonym_map(extra: Sequence[Sequence[str]] = ()) -> dict[str, tuple[str, ...]]:
     """Cada término (o frase) apunta al resto de términos de su grupo."""
-    mapping: Dict[str, Set[str]] = {}
+    mapping: dict[str, set[str]] = {}
     for group in (*DEFAULT_SYNONYMS, *extra):
         phrases = [" ".join(tokenize(term)) for term in group]
         phrases = [p for p in phrases if p]
@@ -110,10 +111,10 @@ def build_synonym_map(extra: Sequence[Sequence[str]] = ()) -> Dict[str, Tuple[st
     return {key: tuple(sorted(values)) for key, values in mapping.items() if values}
 
 
-def expand_query(query: str, synonyms: Mapping[str, Tuple[str, ...]]) -> List[Tuple[str, float]]:
+def expand_query(query: str, synonyms: Mapping[str, tuple[str, ...]]) -> list[tuple[str, float]]:
     """Términos de la consulta con peso 1 y sus sinónimos con ``SYNONYM_WEIGHT``."""
     base = tokenize(query)
-    weights: Dict[str, float] = dict.fromkeys(base, 1.0)
+    weights: dict[str, float] = dict.fromkeys(base, 1.0)
     joined = f" {' '.join(base)} "
     for key, targets in synonyms.items():
         matched = key in weights if " " not in key else f" {key} " in joined
@@ -123,7 +124,7 @@ def expand_query(query: str, synonyms: Mapping[str, Tuple[str, ...]]) -> List[Tu
     return list(weights.items())
 
 
-def _document_tokens(tool: ToolMetadata) -> List[str]:
+def _document_tokens(tool: ToolMetadata) -> list[str]:
     """Nombre ×3, servidor y parámetros ×2, descripción ×1."""
     params = [tok for name in tool.parameter_names() for tok in tokenize(name)]
     name = tokenize(tool.name, drop_stopwords=False)
@@ -140,8 +141,8 @@ class BM25ToolIndex:
         self._b = b
         self._synonyms = build_synonym_map(synonyms)
         self._docs = tuple(tools)
-        postings: Dict[str, List[Tuple[int, int]]] = {}
-        lengths: List[int] = []
+        postings: dict[str, list[tuple[int, int]]] = {}
+        lengths: list[int] = []
         for index, tool in enumerate(self._docs):
             tokens = _document_tokens(tool)
             lengths.append(max(1, len(tokens)))
@@ -160,8 +161,8 @@ class BM25ToolIndex:
     def size(self) -> int:
         return len(self._docs)
 
-    def _scores(self, expanded: Sequence[Tuple[str, float]]) -> Dict[int, float]:
-        scores: Dict[int, float] = {}
+    def _scores(self, expanded: Sequence[tuple[str, float]]) -> dict[int, float]:
+        scores: dict[int, float] = {}
         for term, weight in expanded:
             idf = self._idf.get(term, 0.0) * weight
             for doc, freq in self._postings.get(term, ()):
@@ -169,7 +170,7 @@ class BM25ToolIndex:
                 scores[doc] = scores.get(doc, 0.0) + idf * freq * (self._k1 + 1.0) / norm
         return scores
 
-    def search(self, query: str, limit: int = 5, server: Optional[str] = None) -> Tuple[ToolSearchHit, ...]:
+    def search(self, query: str, limit: int = 5, server: str | None = None) -> tuple[ToolSearchHit, ...]:
         limit = min(max(0, int(limit)), MAX_LIMIT)
         if not limit or not self._docs:
             return ()
@@ -183,7 +184,7 @@ class BM25ToolIndex:
         return tuple(hits[:limit])
 
 
-_MEMO: "OrderedDict[Tuple[Any, ...], BM25ToolIndex]" = OrderedDict()
+_MEMO: "OrderedDict[tuple[Any, ...], BM25ToolIndex]" = OrderedDict()
 
 
 def clear_memo() -> None:
@@ -191,7 +192,7 @@ def clear_memo() -> None:
 
 
 def index_for(registry: MCPRegistry, cache: CatalogCache, role: str,
-              now: Optional[float] = None) -> BM25ToolIndex:
+              now: float | None = None) -> BM25ToolIndex:
     """Índice de lo que ``role`` puede usar, memorizado por versión de caché, rol y frescura."""
     visible = [spec.server_id for spec in registry.visible_servers(role)]
     fresh = cache.fresh(visible, now)
@@ -209,8 +210,8 @@ def index_for(registry: MCPRegistry, cache: CatalogCache, role: str,
 
 
 def search_tools(registry: MCPRegistry, cache: CatalogCache, query: str, role: str,
-                 limit: int = 5, server: Optional[str] = None,
-                 now: Optional[float] = None) -> Tuple[ToolSearchHit, ...]:
+                 limit: int = 5, server: str | None = None,
+                 now: float | None = None) -> tuple[ToolSearchHit, ...]:
     """Búsqueda completa. Un servidor que el rol no ve da cero resultados, sin error."""
     clean_server = (server or "").strip() or None
     if clean_server and not any(s.server_id == clean_server for s in registry.visible_servers(role)):

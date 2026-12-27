@@ -19,7 +19,7 @@ Previamente, existía una fragmentación entre `aecb` (agnóstico) y `aecb-consu
 
 ## 2. Decision
 
-Se adopta formalmente una **Arquitectura Multi-Harness Unificada** en el repositorio maestro `ACB75/aecb`:
+Se adopta formalmente una **Arquitectura Multi-Harness Unificada** en el repositorio maestro `AECB75/aecb`:
 
 1. **Unificación de Distribuciones Antigravity**:
    - Se fusiona `aecb-consumer` dentro de `aecb`. Todos los comandos, esquemas, reglas SRE y subagentes se consolidan en una única distribución unificada `aecb`.

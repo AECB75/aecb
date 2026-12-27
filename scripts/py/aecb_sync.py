@@ -16,17 +16,19 @@ Uso:
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from pathlib import Path
 import shutil
 import sys
 import tempfile
-from typing import Iterable, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import aecb_config  # noqa: E402
+import aecb_python  # noqa: E402
 import install_manifest  # noqa: E402
 import repo_profiles  # noqa: E402
 import stack_profiles  # noqa: E402
@@ -50,10 +52,10 @@ PLUGIN_ROOT_TOKEN = "${AECB_PLUGIN_ROOT}"
 HARNESS_AGY = "agy"
 PHASE_STATUS = stack_profiles.PHASE_STATUS
 PHASE_ALL = stack_profiles.PHASE_ALL
-VALID_PHASES: Tuple[str, ...] = (PHASE_STATUS, *stack_profiles.ALL_PROFILE_NAMES, PHASE_ALL)
+VALID_PHASES: tuple[str, ...] = (PHASE_STATUS, *stack_profiles.ALL_PROFILE_NAMES, PHASE_ALL)
 
 
-def default_dest(home: Optional[Path] = None) -> Path:
+def default_dest(home: Path | None = None) -> Path:
     return (home or Path.home()) / DEFAULT_PLUGIN_SUBPATH
 
 
@@ -63,8 +65,8 @@ def _copy_dir(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst)
 
 
-def _stage_skills_and_agents(repo_root: Path, stage: Path, phase: str) -> List[str]:
-    notes: List[str] = []
+def _stage_skills_and_agents(repo_root: Path, stage: Path, phase: str) -> list[str]:
+    notes: list[str] = []
     skills_src = repo_root / DIR_SKILLS
     agents_src = repo_root / DIR_AGENTS
     skills_dst = stage / DIR_SKILLS
@@ -94,7 +96,7 @@ def _stage_all_catalog(
     skills_dst: Path,
     agents_dst: Path,
     repo_root: Path,
-) -> List[str]:
+) -> list[str]:
     notes = ["[+] Sincronizando catálogo completo optimizado..."]
     if skills_src.is_dir():
         for entry in sorted(skills_src.iterdir()):
@@ -113,8 +115,13 @@ def _stage_all_catalog(
     return notes
 
 
-def _stage_adapter_assets(repo_root: Path, stage: Path, dest: Path) -> List[str]:
-    notes: List[str] = []
+def _stage_adapter_assets(
+    repo_root: Path,
+    stage: Path,
+    dest: Path,
+    python: str | None = None,
+) -> list[str]:
+    notes: list[str] = []
     adapter_skills_dir = repo_root / DIR_ADAPTER / DIR_SKILLS
     if adapter_skills_dir.is_dir():
         for entry in sorted(adapter_skills_dir.iterdir()):
@@ -134,7 +141,7 @@ def _stage_adapter_assets(repo_root: Path, stage: Path, dest: Path) -> List[str]
         _copy_dir(plugin_meta, stage / DIR_CLAUDE_PLUGIN)
     hooks_src = repo_root / DIR_ADAPTER / FILE_HOOKS_JSON
     if hooks_src.is_file():
-        text = hooks_src.read_text(encoding=ENCODING).replace(PLUGIN_ROOT_TOKEN, dest.as_posix())
+        text = aecb_python.render_hooks_json(hooks_src.read_text(encoding=ENCODING), dest, python)
         (stage / FILE_HOOKS_JSON).write_text(text, encoding=ENCODING)
     return notes
 
@@ -152,12 +159,18 @@ def _stage_scripts_and_templates(repo_root: Path, stage: Path) -> None:
         _copy_dir(templates_src, stage / DIR_TEMPLATES_DST)
 
 
-def stage_plugin(repo_root: Path, stage: Path, dest: Path, phase: str) -> List[str]:
+def stage_plugin(
+    repo_root: Path,
+    stage: Path,
+    dest: Path,
+    phase: str,
+    python: str | None = None,
+) -> list[str]:
     """Prepara el árbol completo del plugin en ``stage`` para ``phase``."""
     for subdir in (DIR_SKILLS, DIR_AGENTS, DIR_RULES):
         (stage / subdir).mkdir(parents=True, exist_ok=True)
     notes = _stage_skills_and_agents(repo_root, stage, phase)
-    notes.extend(_stage_adapter_assets(repo_root, stage, dest))
+    notes.extend(_stage_adapter_assets(repo_root, stage, dest, python=python))
     _stage_scripts_and_templates(repo_root, stage)
     return notes
 
@@ -185,17 +198,25 @@ def print_status(dest: Path) -> int:
     return 0
 
 
+@dataclass(frozen=True)
+class SyncOptions:
+    """Opciones de sincronización para ``sync_phase``."""
+
+    hard: bool = False
+    force: bool = False
+    dry_run: bool = False
+    clean: bool = False
+    python: str | None = None
+
+
 def sync_phase(
     repo_root: Path,
     dest: Path,
     phase: str,
-    *,
-    hard: bool = False,
-    force: bool = False,
-    dry_run: bool = False,
-    clean: bool = False,
+    options: SyncOptions | None = None,
 ) -> int:
     """Sincroniza ``phase`` desde ``repo_root`` hacia ``dest`` usando install_manifest."""
+    opts = options or SyncOptions()
     if phase in stack_profiles.RETIRED_PHASES:
         names = ", ".join(stack_profiles.STACK_PROFILES)
         print(f"[!] La fase '{phase}' se retiró: usa los perfiles de stack ({names}).", file=sys.stderr)
@@ -203,13 +224,13 @@ def sync_phase(
     if phase not in stack_profiles.ALL_PROFILE_NAMES and phase != PHASE_ALL:
         print(f"[ERROR] Fase desconocida: '{phase}'. Válidas: {', '.join(VALID_PHASES)}.", file=sys.stderr)
         return 1
-    if clean and not dry_run:
+    if opts.clean and not opts.dry_run:
         _clean_dest(dest)
     with tempfile.TemporaryDirectory(prefix="aecb-sync-") as tmp:
         stage = Path(tmp)
-        for note in stage_plugin(repo_root, stage, dest, phase):
+        for note in stage_plugin(repo_root, stage, dest, phase, python=opts.python):
             print(note)
-        if not dry_run:
+        if not opts.dry_run:
             (dest / DIR_INSTINCTS).mkdir(parents=True, exist_ok=True)
         argv = [
             "apply",
@@ -224,11 +245,11 @@ def sync_phase(
             "--repo-root",
             str(repo_root),
         ]
-        if hard:
+        if opts.hard:
             argv.append("--hard")
-        if force:
+        if opts.force:
             argv.append("--force")
-        if dry_run:
+        if opts.dry_run:
             argv.append("--dry-run")
         rc = install_manifest.main(argv)
     if rc == 0:
@@ -236,7 +257,7 @@ def sync_phase(
     return rc
 
 
-def _delegate_repo(repo: Path, aecb_root: Path, phase_opt: Optional[str], auto: bool) -> int:
+def _delegate_repo(repo: Path, aecb_root: Path, phase_opt: str | None, auto: bool) -> int:
     action = "status" if phase_opt == PHASE_STATUS else "install"
     argv = [action, "--repo", str(repo), "--aecb-root", str(aecb_root)]
     if auto and action == "install":
@@ -244,14 +265,14 @@ def _delegate_repo(repo: Path, aecb_root: Path, phase_opt: Optional[str], auto: 
     return repo_profiles.main(argv)
 
 
-def _normalize_positional(args: argparse.Namespace) -> Tuple[str, Path]:
+def _normalize_positional(args: argparse.Namespace) -> tuple[str, Path]:
     phase = args.phase or args.phase_pos or PHASE_STATUS
     dest_raw = args.dest or args.dest_pos
     dest = Path(dest_raw).expanduser() if dest_raw else default_dest()
     return phase, dest
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Sincronizador de aecb (100 % Python stdlib).")
     parser.add_argument("phase_pos", nargs="?", default=None, help="Fase opcional posicional (status, generic, all...).")
     parser.add_argument("dest_pos", nargs="?", default=None, help="Directorio destino opcional posicional.")
@@ -264,10 +285,15 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--hard", action="store_true", help="Borra los ficheros que el perfil ya no trae.")
     parser.add_argument("--force", action="store_true", help="Pisa también los ficheros editados a mano.")
     parser.add_argument("--dry-run", action="store_true", help="Muestra qué cambiaría sin escribir.")
+    parser.add_argument(
+        "--python",
+        default=sys.executable or aecb_python.DEFAULT_PYTHON_BIN,
+        help="Ruta del intérprete Python para sustituir ${AECB_PYTHON} en hooks.json.",
+    )
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)
@@ -282,10 +308,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         aecb_root,
         dest,
         phase,
-        hard=args.hard,
-        force=args.force,
-        dry_run=args.dry_run,
-        clean=args.clean,
+        SyncOptions(
+            hard=args.hard,
+            force=args.force,
+            dry_run=args.dry_run,
+            clean=args.clean,
+            python=args.python,
+        ),
     )
 
 

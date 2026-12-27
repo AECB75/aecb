@@ -18,7 +18,8 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Any, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -31,7 +32,7 @@ ENCODING = "utf-8"
 DEFAULT_PROVIDER = "github"
 PROVIDER_LINEAR = "linear"
 PROVIDER_DUAL = "dual"
-VALID_PROVIDERS: Tuple[str, ...] = (DEFAULT_PROVIDER, PROVIDER_LINEAR, PROVIDER_DUAL)
+VALID_PROVIDERS: tuple[str, ...] = (DEFAULT_PROVIDER, PROVIDER_LINEAR, PROVIDER_DUAL)
 COST_FREE = "free"
 LINEAR_FREE_ISSUE_CAP = 250
 LINEAR_FREE_TEAM_CAP = 2
@@ -95,7 +96,7 @@ def _as_bool(raw: Any, default: bool) -> bool:
 
 def resolve_tracker_config(
     repo_root: Path,
-    environ: Optional[Mapping[str, str]] = None,
+    environ: Mapping[str, str] | None = None,
 ) -> TrackerConfig:
     """Resuelve configuración efectiva de tracker desde las 3 capas de ``aecb_config``."""
     cfg = aecb_config.load(repo_root, environ)
@@ -156,7 +157,7 @@ def evaluate_linear_quota(
     return QuotaStatus(STATUS_OK, True, count, warn_at, hard_cap, msg)
 
 
-def can_create_linear_issue(active_issues: int, cfg: TrackerConfig) -> Tuple[bool, str]:
+def can_create_linear_issue(active_issues: int, cfg: TrackerConfig) -> tuple[bool, str]:
     """Devuelve ``(permitido, motivo)`` antes de crear una issue en Linear."""
     status = evaluate_linear_quota(
         active_issues,
@@ -191,12 +192,12 @@ def format_pr_tracker_refs(
     gh_issue: int = 0,
     linear_id: str = "",
     provider: str = DEFAULT_PROVIDER,
-) -> List[str]:
+) -> list[str]:
     """Devuelve las líneas de referencia para ``## 2. Issues`` según el proveedor."""
     eff_provider = str(provider or DEFAULT_PROVIDER).strip().lower()
     if eff_provider not in VALID_PROVIDERS:
         raise ValueError(f"Proveedor inválido '{provider}'.")
-    refs: List[str] = []
+    refs: list[str] = []
     if eff_provider in (DEFAULT_PROVIDER, PROVIDER_DUAL) and gh_issue > 0:
         refs.append(f"- Closes #{gh_issue}")
     if eff_provider in (PROVIDER_LINEAR, PROVIDER_DUAL) and linear_id.strip():
@@ -229,7 +230,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.cmd == "status":

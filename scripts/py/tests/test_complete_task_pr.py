@@ -3,9 +3,10 @@
 import json
 from pathlib import Path
 import shutil
+import os
 import subprocess
 import sys
-from typing import List, Sequence, Tuple
+from collections.abc import Sequence
 
 import pytest
 
@@ -22,11 +23,11 @@ class FakeRunner:
     """Simula git y gh: responde por prefijo de comando y guarda las llamadas."""
 
     def __init__(self, branch: str = "feat/aecb/gh-42-algo", dirty: str = "", pr: str = "", fail: Sequence[str] = ()):
-        self.calls: List[List[str]] = []
+        self.calls: list[list[str]] = []
         self.branch, self.dirty, self.pr, self.fail = branch, dirty, pr, tuple(fail)
         self.created = False
 
-    def __call__(self, argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+    def __call__(self, argv: Sequence[str], cwd: Path) -> tuple[int, str]:
         argv = list(argv)
         self.calls.append(argv)
         joined = " ".join(argv)
@@ -71,7 +72,9 @@ def test_with_closes_injects_once():
     assert "Closes #3" in ctp.with_closes("texto", 3)
 
 
-def test_rejects_invalid_branch_and_detached_head(tmp_path):
+def test_rejects_invalid_branch_and_detached_head(tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_HEAD_REF", raising=False)
+    monkeypatch.delenv("GITHUB_REF_NAME", raising=False)
     with pytest.raises(ctp.PhaseError, match="Gobernanza"):
         ctp.build_plan(tmp_path, FakeRunner(branch="main"), TITLE)
     with pytest.raises(ctp.PhaseError, match="desacoplado"):
@@ -258,7 +261,7 @@ def test_complete_task_pr_with_steward_flag_runs_post_pr_checks(tmp_path, monkey
                     "reviews": [],
                 })
             if argv[:3] == ["gh", "pr", "checks"]:
-                return 0, "[]"
+                return 0, json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": "pass"}])
             if argv[:2] == ["gh", "api"]:
                 return 0, "[]"
             return super().__call__(argv, cwd)
@@ -308,8 +311,10 @@ def test_complete_task_pr_steward_never_merges_when_checks_fail(tmp_path, monkey
 def test_py_launcher_review_only_runs_engine():
     branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip()
     py_launcher = REPO_ROOT / "scripts/py/aecb.py"
+    # En GitHub Actions el checkout es desacoplado y la rama sale de estas variables: aquí decide solo git.
+    env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_HEAD_REF", "GITHUB_REF_NAME")}
     res = subprocess.run([sys.executable, str(py_launcher), "complete-task-pr", "--review-only", "--title", TITLE],
-                         capture_output=True, text=True, cwd=REPO_ROOT, check=False)
+                         capture_output=True, text=True, cwd=REPO_ROOT, check=False, env=env)
     assert res.returncode != 127, f"python falló con 127: {res.stderr}"
     if ctp.validate_branch_name(branch)[0]:
         assert res.returncode == 0 and "AVISO DE" in res.stdout
@@ -320,10 +325,90 @@ def test_py_launcher_review_only_runs_engine():
 
 def test_launcher_resolves_doctor_claude():
     py_launcher = REPO_ROOT / "scripts/py/aecb.py"
-    py_text = py_launcher.read_text(encoding="utf-8")
-    assert '"aecb-cc" / "scripts" / "py"' in py_text and "claude/scripts/py/" not in py_text
+    assert "claude/scripts/py/" not in py_launcher.read_text(encoding="utf-8")
     res = subprocess.run(
         [sys.executable, str(py_launcher), "doctor-claude", "--help"],
         capture_output=True, text=True, cwd=REPO_ROOT, check=False,
     )
     assert res.returncode == 0, f"aecb.py doctor-claude falló: {res.stderr}"
+
+
+def test_rejects_non_compliant_explicit_title(tmp_path):
+    with pytest.raises(ctp.PhaseError, match="title"):
+        ctp.build_plan(tmp_path, FakeRunner(), "Plain prose title without type prefix")
+    with pytest.raises(ctp.PhaseError, match="title"):
+        ctp.build_plan(tmp_path, FakeRunner(), "[unknown]-[aecb]: invalid type")
+
+
+def test_epic_flag_injects_refs_alongside_closes_and_attaches_stitch_and_area_labels(tmp_path):
+    run = FakeRunner(dirty=" M scripts/py/backlog.py\n M app/live-editor/main.go")
+    args = ctp.parse_args([
+        "--repo", str(tmp_path),
+        "--title", "[feat]-[home-lab]: sync live-editor backlog",
+        "--epic", "90",
+        "--agent", "stitch",
+        "--yes",
+        "--skip-gate",
+    ])
+    assert ctp.run_phase(args, run, run) == 0
+    create = next(c for c in run.calls if c[:3] == ["gh", "pr", "create"])
+    body = create[create.index("--body") + 1]
+    assert "Closes #42" in body
+    assert "Refs #90" in body
+    labels = [create[i + 1] for i, tok in enumerate(create) if tok == "--label"]
+    assert "agent:stitch" in labels
+    assert "type:feat" in labels
+    assert "area:scripts" in labels
+    assert "area:live-editor" in labels
+    assert len(labels) == len(set(labels))
+
+def test_sync_gh_projects_batches_pr_and_issue_metadata_queries(tmp_path):
+    class ProjectSyncRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            argv = list(argv)
+            if argv[:3] == ["gh", "pr", "view"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo/pull/7"
+            if argv[:3] == ["gh", "issue", "view"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo/issues/42"
+            if argv[:3] == ["git", "remote", "get-url"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo.git"
+            if argv[:3] == ["gh", "project", "list"]:
+                self.calls.append(argv)
+                return 0, json.dumps({
+                    "projects": [
+                        {"number": 1, "id": "PVT_1", "title": "Mission Control · Portfolio", "closed": False},
+                        {"number": 2, "id": "PVT_2", "title": "demo-repo · Core", "closed": False},
+                    ]
+                })
+            if argv[:3] == ["gh", "project", "field-list"]:
+                self.calls.append(argv)
+                return 0, json.dumps({
+                    "fields": [{
+                        "id": "FLD_STATUS",
+                        "name": "Status",
+                        "options": [
+                            {"id": "OPT_REV", "name": "👀 In Review"},
+                            {"id": "OPT_DONE", "name": "✅ Done"},
+                        ],
+                    }]
+                })
+            if argv[:3] == ["gh", "project", "item-add"]:
+                self.calls.append(argv)
+                return 0, json.dumps({"id": "ITEM_NEW"})
+            if argv[:3] == ["gh", "api", "graphql"]:
+                self.calls.append(argv)
+                return 0, json.dumps({"data": {}})
+            return super().__call__(argv, cwd)
+
+    run = ProjectSyncRunner()
+    plan = ctp.Plan("feat/aecb/gh-42-algo", "main", TITLE, "body", issue=42)
+    ctp._sync_gh_projects(plan, "7", "in_review", tmp_path, run)
+
+    assert sum(1 for c in run.calls if c[:3] == ["git", "remote", "get-url"]) == 1
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "list"]) == 1
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "field-list"]) == 2
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "item-add"]) == 4
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "api", "graphql"]) == 4

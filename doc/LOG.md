@@ -1,6 +1,6 @@
 # Registro Histórico de Decisiones y Cambios Materiales | AECB / `aecb` Ecosystem
 
-> **Espina Dorsal de Gobernanza Documental**: [ACB75/aecb](https://github.com/ACB75/aecb)  
+> **Espina Dorsal de Gobernanza Documental**: [AECB75/aecb](https://github.com/AECB75/aecb)  
 > **Versión Canónica**: `6.0.0`
 
 ---
@@ -10,6 +10,38 @@
 1. **Puerto `tracker` `$0` (`tracker_adapter.py`)**: añadidas claves `tracker` y `design` en [`aecb_config.py`](../scripts/py/aecb_config.py) con endpoints/tokens/`design.stitch.allow_upload` en `ENV_ONLY_KEYS`, cursor `tracker_linear_sync` en [`bookmarks.py`](../scripts/py/bookmarks.py), validación `TEAM-123` y guarda de cuota gratuita de Linear (`200` aviso / `250` bloqueo) en [`tracker_adapter.py`](../scripts/py/tracker_adapter.py). Soporte aditivo `linear=` en `backlog*.py` y `--linear` en `complete_task_pr.py`.
 2. **Gobernanza `DESIGN.md` y bucle Stitch `untrusted`**: añadida plantilla agnóstica [`design/DESIGN.md.tmpl`](00-governance/templates/design/DESIGN.md.tmpl), claves `design_system`/`design_template` en [`docs_map.py`](../scripts/py/docs_map.py), validador `check_design_md` / `check_design_system` (secciones ES/EN y secretos) en [`doc_templates.py`](../scripts/py/doc_templates.py), actualización de `engineering-lifecycle` y `shared-backlog`, y asimetría documentada en [`harnesses.json`](../harnesses.json).
 3. **Verificación y rollback**: formalizado [`ADR-0011`](02-adr/ADR_aecb_0011_tracker_abstraction_stitch_loop_and_design_md.md) y artefactos `REQ`/`PLAN`/`DAFO_PLAN`; espejado con `sync_harness.py`. Rollback (`< 2 min`): `git revert` del squash en `main` y `python scripts/py/sync_harness.py`.
+
+---
+
+## 2026-12-27: Las PR de Dependabot omiten el control de título (#334)
+
+1. **Control**: [`pr_metadata_check.py`](../scripts/py/pr_metadata_check.py) omite las PR cuyo autor en el evento de GitHub es `dependabot[bot]`, que no puede poner el título ni enlazar una issue. El resto de controles sigue igual para ellas.
+2. **CI**: [`ci-quality-gate.yml`](../.github/workflows/ci-quality-gate.yml) y su plantilla corren también con `edited`, para que corregir el título o el cuerpo de una PR repita el control.
+3. **Dependencias**: `pytest` 9.0.3 en [`requirements-ci.txt`](../requirements-ci.txt); sustituye a #331. Rollback (`< 2 min`): `git revert` del squash.
+
+---
+
+## 2026-12-26: Política de seguridad estricta, CI activa y tipado moderno (#327)
+
+1. **Política `enforce`**: [`aecb-security.json`](../.governance/aecb-security.json) exige `pytest`, `bandit` y `semgrep`, fijados en [`requirements-ci.txt`](../requirements-ci.txt); sin ellos `ci_local.py run` falla. `gitleaks` corre si está instalado, con los falsos positivos revisados en [`.gitleaks.toml`](../.gitleaks.toml). Los registros de paquetes se validan por URL canónica.
+2. **CI**: activo [`ci-quality-gate.yml`](../.github/workflows/ci-quality-gate.yml), que solo llama a `ci_local.py`; se añaden los pasos `harness_audit` y `map_docs`, y markdownlint cubre todo el repo.
+3. **Rendimiento y limpieza**: el cliente MCP de `aecb-llm` multiplexa respuestas por `id` sin retener el cerrojo durante la E/S; reglas `UP` de ruff aplicadas a todo el repo. Unifica #303, #304, #306, #312, #313, #318, #319 y #323. Rollback (`< 2 min`): `git revert` del squash y `python scripts/py/sync_harness.py`.
+
+---
+
+## 2026-12-26: Backlog con puertos, bloqueos con dueño y `pr-steward` fail-closed (#326)
+
+1. **Dominio y puertos**: [`backlog_domain.py`](../scripts/py/backlog_domain.py) y [`backlog_ports.py`](../scripts/py/backlog_ports.py) separan reglas y E/S; `backlog.py epic` enlaza épicas con issues de GitHub y sincroniza labels.
+2. **Bloqueos**: [`file_lock.py`](../scripts/py/file_lock.py) marca cada bloqueo con un token y solo libera o recupera el suyo o uno obsoleto, con un guarda que serializa la recuperación.
+3. **CI local**: pasos nuevos `gh_sync` (paridad issues y TODO, salida `75` si no hay GitHub) y `pr_metadata` (título y `Closes #N`). Unifica #307, #314, #317, #320, #321 y #322. Pendiente en TODO: #324. Rollback (`< 2 min`): `git revert` del squash.
+
+---
+
+## 2026-12-26: Instalador y CLI dirigidos por `harnesses.json` (#325)
+
+1. **Instalador**: [`install.py`](../install.py) toma los destinos de `harnesses.json`, propaga los códigos de salida, admite varios destinos, `--all`, `--status`, `--dry-run`, `--force`, `--clean` y `--python`, y conserva los ficheros del usuario.
+2. **CLI**: [`aecb.py`](../scripts/py/aecb.py) queda como lanzador y [`aecb_registry.py`](../scripts/py/aecb_registry.py) descubre harnesses y addons; `aecb llm` reenvía al addon. Paquete Python completo y workflow `release.yml` por etiqueta `v*`.
+3. **Referencias**: enlaces a la organización canónica `AECB75` y guarda en la auditoría de paridad. Unifica #305, #308, #309, #310, #311, #315 y #316. Rollback (`< 2 min`): `git revert` del squash y reinstalar.
 
 ---
 
@@ -349,7 +381,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
    - Regenerado [`README.md`](../README.md) de raíz reflejando la arquitectura definitiva (`aecb` + `claude/`, `/doc` v2 con `.governance/docs-map.json`, `scripts/{py,ps1,sh}/tests/`, motor `self_improve.py`, instalación manual `install.ps1` / `install.sh` y paridad CLI 1-a-1).
    - Sincronizados [`claude/README.md`](../aecb-cc/README.md) y [`claude/project-template/CLAUDE.md`](../aecb-cc/project-template/CLAUDE.md) con paridad verificada al 100% mediante [`audit_plugin_parity.py`](../scripts/py/audit_plugin_parity.py).
 2. **Cutover a `<padre>\aecb` Conservando Historial Git y Reinstalación Limpia del Plugin**:
-   - Construido y sincronizado `<padre>\aecb` conservando el historial Git íntegro y el remoto renombrado `https://github.com/ACB75/aecb.git`.
+   - Construido y sincronizado `<padre>\aecb` conservando el historial Git íntegro y el remoto renombrado `https://github.com/AECB75/aecb.git`.
    - Reinstalado limpiamente el plugin global en `~/.gemini/config/plugins/antigravity` mediante `install.ps1 -Target agy -Profile minimal` y superadas todas las compuertas (`pytest` 154/154, `audit-workspace.ps1 -Clean`, `audit-plugin-parity.ps1`, `map-docs.ps1`, `audit-docs.py`, `lint-markdown.ps1 -CheckOnly`, SonarQube Rating A).
 
 ---
@@ -679,7 +711,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 
 2. **Desacoplamiento Agnóstico y Saneamiento de Submódulos** (PR #11 | Commit `0106e39`):
    - Erradicación del subdirectorio anidado duplicado `aecb/` (530 archivos duplicados purgados).
-   - Consolidación del plugin agnóstico `aecb` / `aecb` directamente en la raíz de `ACB75/aecb`.
+   - Consolidación del plugin agnóstico `aecb` / `aecb` directamente en la raíz de `AECB75/aecb`.
    - Ajuste de `package.json` y `plugin.json` eliminando dependencias obsoletas.
 
 3. **Pipeline Automatizado de Ingesta IDEAS -> TODO y CLI de Mapeo Documental** (PR #12 | Commit `8877291`):

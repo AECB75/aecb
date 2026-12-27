@@ -24,12 +24,12 @@ import os
 from pathlib import Path
 import shlex
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+import aecb_python  # noqa: E402
 import doctor_checks as checks  # noqa: E402
 import doctor_core as core  # noqa: E402
 from install_manifest import InstallManifest, drift_problems, read_manifest  # noqa: E402
@@ -46,7 +46,8 @@ FILE_PLUGIN_JSON = "plugin.json"
 KEY_VERSION = "version"
 DIR_SCRIPTS = "scripts"
 FILE_HOOKS_JSON = "hooks.json"
-PLUGIN_ROOT_PLACEHOLDER = "${AECB_PLUGIN_ROOT}"
+PLUGIN_ROOT_PLACEHOLDER = aecb_python.PLUGIN_ROOT_TOKEN
+PYTHON_PLACEHOLDER = aecb_python.PYTHON_TOKEN
 FILE_RULES = "AGENTS.md"
 FILE_SKILL = "SKILL.md"
 DOCTOR_SKILL = "aecb-doctor"
@@ -57,7 +58,7 @@ PHASE_ALL = "all"
 MIN_PYTHON = (3, 12, 0)
 BIN_PYTHON = "python"
 BIN_PYTHON3 = "python3"
-PYTHON_BINS: Tuple[str, ...] = (BIN_PYTHON, BIN_PYTHON3)
+PYTHON_BINS: tuple[str, ...] = (BIN_PYTHON, BIN_PYTHON3)
 SAFETY_PROBE_DENY = "rm -rf / "
 SAFETY_PROBE_ALLOW = "ls"
 SCRIPT_EXTENSIONS = (".py",)
@@ -71,9 +72,9 @@ MSG_NO_REPO = "Sin repo aecb de origen (usa --repo-root o reinstala para crear e
 class AgyContext:
     home: Path
     plugin_dir: Path
-    repo_root: Optional[Path]
+    repo_root: Path | None
     project_dir: Path
-    manifest: Optional[InstallManifest]
+    manifest: InstallManifest | None
 
     @property
     def installed(self) -> bool:
@@ -91,13 +92,9 @@ def default_plugin_dir(home: Path) -> Path:
     return home / ".gemini" / "config" / "plugins" / PLUGIN_NAME
 
 
-def resolve_repo_root(explicit: Optional[Path], manifest: Optional[InstallManifest], project_dir: Path) -> Optional[Path]:
+def resolve_repo_root(explicit: Path | None, manifest: InstallManifest | None, project_dir: Path) -> Path | None:
     """--repo-root, después el repo de origen del manifiesto, después el repo que contiene el proyecto o este script."""
-    if explicit is not None:
-        return explicit.expanduser().resolve()
-    if manifest and manifest.source_repo and core.find_repo_root(Path(manifest.source_repo)):
-        return Path(manifest.source_repo).resolve()
-    return core.find_repo_root(project_dir.resolve()) or core.find_repo_root(Path(_SCRIPT_DIR))
+    return checks.resolve_repo_root(explicit, manifest, project_dir, Path(_SCRIPT_DIR))
 
 
 def build_context(args) -> AgyContext:
@@ -113,20 +110,20 @@ def installed_version(ctx: AgyContext) -> str:
     return str(data.get(KEY_VERSION, ""))
 
 
-def sync_fix(ctx: AgyContext) -> Optional[core.FixAction]:
+def sync_fix(ctx: AgyContext) -> core.FixAction | None:
     """Re-sincroniza el plugin global desde el repo con la fase instalada."""
     if ctx.repo_root is None:
         return None
     py = next((found for name in PYTHON_BINS if (found := core.which(name))), sys.executable)
     script = ctx.repo_root / DIR_SCRIPTS / "py" / "aecb_sync.py"
-    argv: Tuple[str, ...] = (py, str(script), "--phase", ctx.phase, "--dest", str(ctx.plugin_dir), "--clean")
+    argv: tuple[str, ...] = (py, str(script), "--phase", ctx.phase, "--dest", str(ctx.plugin_dir))
     return core.FixAction(f"Re-sincronizar aecb (fase '{ctx.phase}') desde el repo", argv)
 
 
 # --------------------------------------------------------------------------- #
 # DOC-01 .. DOC-04
 # --------------------------------------------------------------------------- #
-def _sdk_probe_note(project_dir: Optional[Path] = None) -> str:
+def _sdk_probe_note(project_dir: Path | None = None) -> str:
     try:
         import agy_sdk_adapter  # noqa: PLC0415 - import perezoso opcional
 
@@ -163,24 +160,17 @@ def check_manifests(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-03", core.STATUS_PASS, f"'{FILE_PLUGIN_JSON}' válido.")
 
 
-def _repo_version(repo_root: Optional[Path]) -> str:
+def _repo_version(repo_root: Path | None) -> str:
     if repo_root is None:
         return ""
     data = core.load_json_dict(repo_root / DIR_HARNESS / FILE_PLUGIN_JSON) or {}
     return str(data.get(KEY_VERSION, ""))
 
 
-def _ecc_version(repo_root: Optional[Path]) -> str:
-    if repo_root is None:
-        return ""
-    data = core.load_json_dict(repo_root / "aecb-cc" / ".claude-plugin" / FILE_PLUGIN_JSON) or {}
-    return str(data.get(KEY_VERSION, ""))
-
-
 def check_version(ctx: AgyContext) -> core.CheckResult:
     if not ctx.installed:
         return core.result("DOC-04", core.STATUS_SKIP, MSG_NO_PLUGIN)
-    problems: List[str] = []
+    problems: list[str] = []
     if ctx.manifest is None:
         problems.append(f"Falta {core.MANIFEST_FILE}: no se sabe qué fase se instaló (se asume '{DEFAULT_PHASE}').")
     elif ctx.plugin_dir is not None:
@@ -189,9 +179,7 @@ def check_version(ctx: AgyContext) -> core.CheckResult:
     repo_version = _repo_version(ctx.repo_root)
     if repo_version and current != repo_version:
         problems.append(f"Versión instalada '{current}' distinta de la del repo '{repo_version}'.")
-    ecc_version = _ecc_version(ctx.repo_root)
-    if repo_version and ecc_version and ecc_version != repo_version:
-        problems.append(f"claude está en '{ecc_version}' y aecb en '{repo_version}'.")
+    problems.extend(checks.sibling_version_problems(ctx.repo_root, "agy", repo_version))
     if problems:
         return core.result("DOC-04", core.STATUS_WARN, problems[0], *problems[1:], fix=sync_fix(ctx))
     commit = ctx.manifest.commit[:7] if ctx.manifest and ctx.manifest.commit else "?"
@@ -215,21 +203,21 @@ def check_rules(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-05", core.STATUS_PASS, f"rules/AGENTS.md ({size_kb:.1f} KB) dentro del presupuesto.")
 
 
-def _skill_dirs(repo_root: Path) -> Dict[str, Path]:
+def _skill_dirs(repo_root: Path) -> dict[str, Path]:
     """{skill: carpeta}: catálogo genérico de la raíz más las skills del adaptador (antigravity/skills)."""
-    found: Dict[str, Path] = {}
+    found: dict[str, Path] = {}
     for base in (repo_root / DIR_SKILLS, repo_root / DIR_HARNESS / DIR_SKILLS):
         if base.is_dir():
             found.update({p.name: p for p in base.iterdir() if p.is_dir()})
     return found
 
 
-def expected_catalog(repo_root: Optional[Path], phase: str) -> Optional[Tuple[Tuple[str, ...], Tuple[str, ...]]]:
+def expected_catalog(repo_root: Path | None, phase: str) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
     """(skills, agentes) que la fase instala (scripts/py/stack_profiles.py + skills del adaptador); None si no se sabe."""
     return stack_profiles.expected_catalog(repo_root, phase, adapter_dir=DIR_HARNESS)
 
 
-def _installed_names(ctx: AgyContext) -> Tuple[set, set]:
+def _installed_names(ctx: AgyContext) -> tuple[set, set]:
     skills_dir = ctx.plugin_dir / DIR_SKILLS
     agents_dir = ctx.plugin_dir / DIR_AGENTS
     skills = {p.name for p in skills_dir.iterdir() if p.is_dir()} if skills_dir.is_dir() else set()
@@ -253,12 +241,12 @@ def check_catalog(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-06", core.STATUS_PASS, summary)
 
 
-_INSTALLED_SCRIPTS: Tuple[str, ...] = ()
+_INSTALLED_SCRIPTS: tuple[str, ...] = ()
 
 
-def _expected_scripts_and_templates(repo_root: Path) -> Dict[str, Path]:
+def _expected_scripts_and_templates(repo_root: Path) -> dict[str, Path]:
     """Scripts y plantillas del lifecycle que aecb_sync.py instala en el plugin."""
-    expected: Dict[str, Path] = {}
+    expected: dict[str, Path] = {}
     for rel in _INSTALLED_SCRIPTS:
         src = repo_root / rel
         if src.is_file():
@@ -275,11 +263,11 @@ def _expected_scripts_and_templates(repo_root: Path) -> Dict[str, Path]:
     return expected
 
 
-def _expected_tree(ctx: AgyContext) -> Dict[str, Path]:
+def _expected_tree(ctx: AgyContext) -> dict[str, Path]:
     """Ficheros del repo que deberían estar instalados (skills/agentes presentes + reglas + manifiestos + scripts + templates)."""
     assert ctx.repo_root is not None
     skills, agents = _installed_names(ctx)
-    expected: Dict[str, Path] = {}
+    expected: dict[str, Path] = {}
     for name in sorted(skills):
         source = _skill_dirs(ctx.repo_root).get(name)
         if source is None:
@@ -315,14 +303,35 @@ def check_drift(ctx: AgyContext) -> core.CheckResult:
                        fix=sync_fix(ctx))
 
 
-def _hooks_drift(ctx: AgyContext) -> List[str]:
-    """hooks.json instalado == el del repo con ${AECB_PLUGIN_ROOT} sustituido por la carpeta del plugin."""
+def _installed_hook_python(dst: Path) -> str | None:
+    """Devuelve el intérprete resuelto de ``hooks.json`` si todos los comandos comparten uno explícito."""
+    data = core.load_json_dict(dst)
+    if data is None:
+        return None
+    interpreters = {split_command(cmd)[0] for cmd in iter_hook_commands(data)}
+    interpreters.discard("")
+    if len(interpreters) != 1:
+        return None
+    candidate = next(iter(interpreters))
+    if candidate == BIN_PYTHON and aecb_python.normalize_python_path() != BIN_PYTHON:
+        return None
+    return candidate
+
+
+def _hooks_drift(ctx: AgyContext) -> list[str]:
+    """hooks.json instalado == el del repo tras normalizar ${AECB_PLUGIN_ROOT} y ${AECB_PYTHON}."""
     assert ctx.repo_root is not None
     src, dst = ctx.repo_root / DIR_HARNESS / FILE_HOOKS_JSON, ctx.plugin_dir / FILE_HOOKS_JSON
     if not src.is_file():
         return []
-    installed = core.read_text(dst).replace(ctx.plugin_dir.as_posix(), PLUGIN_ROOT_PLACEHOLDER)
-    return [] if installed.strip() == core.read_text(src).strip() else [f"distinto {FILE_HOOKS_JSON}"]
+    src_text = core.read_text(src)
+    root_escaped = aecb_python.json_escape(ctx.plugin_dir.as_posix())
+    installed = core.read_text(dst).replace(root_escaped, PLUGIN_ROOT_PLACEHOLDER)
+    if PYTHON_PLACEHOLDER in src_text:
+        interp = _installed_hook_python(dst) or aecb_python.normalize_python_path()
+        py_escaped = aecb_python.json_escape(aecb_python.format_python_command(interp))
+        installed = installed.replace(f'"{py_escaped} ', f'"{PYTHON_PLACEHOLDER} ')
+    return [] if installed.strip() == src_text.strip() else [f"distinto {FILE_HOOKS_JSON}"]
 
 
 def check_entry_points(ctx: AgyContext) -> core.CheckResult:
@@ -338,9 +347,9 @@ def check_entry_points(ctx: AgyContext) -> core.CheckResult:
 # --------------------------------------------------------------------------- #
 # DOC-09 .. DOC-11: hooks e intérpretes
 # --------------------------------------------------------------------------- #
-def iter_hook_commands(hooks_data: Dict[str, object]) -> List[str]:
+def iter_hook_commands(hooks_data: dict[str, object]) -> list[str]:
     """Comandos de un hooks.json de Antigravity ({grupo: {evento: [{matcher, hooks: [...]}]}})."""
-    commands: List[str] = []
+    commands: list[str] = []
     for group in hooks_data.values():
         if not isinstance(group, dict):
             continue
@@ -351,7 +360,7 @@ def iter_hook_commands(hooks_data: Dict[str, object]) -> List[str]:
     return commands
 
 
-def split_command(command: str) -> Tuple[str, List[str]]:
+def split_command(command: str) -> tuple[str, list[str]]:
     """(intérprete, scripts referenciados) de un comando de hook."""
     try:
         tokens = shlex.split(command, posix=True)
@@ -363,7 +372,7 @@ def split_command(command: str) -> Tuple[str, List[str]]:
     return tokens[0], scripts
 
 
-def _hook_script_problem(script: str, ctx: AgyContext) -> Optional[str]:
+def _hook_script_problem(script: str, ctx: AgyContext) -> str | None:
     path = Path(script)
     if path.is_absolute():
         return None if path.is_file() else f"'{script}' no existe."
@@ -382,7 +391,7 @@ def check_hook_targets(ctx: AgyContext) -> core.CheckResult:
     if data is None:
         return core.result("DOC-09", core.STATUS_FAIL, f"'{FILE_HOOKS_JSON}' no es JSON válido.", fix=sync_fix(ctx))
     commands = iter_hook_commands(data)
-    problems: List[str] = []
+    problems: list[str] = []
     for command in commands:
         interpreter, scripts = split_command(command)
         if interpreter and not core.which(interpreter):
@@ -390,7 +399,8 @@ def check_hook_targets(ctx: AgyContext) -> core.CheckResult:
         problems.extend(p for p in (_hook_script_problem(s, ctx) for s in scripts) if p)
     problems = list(dict.fromkeys(problems))
     if problems:
-        return core.result("DOC-09", core.STATUS_WARN, f"{len(problems)} avisos en {len(commands)} hooks.", *problems)
+        return core.result("DOC-09", core.STATUS_WARN, f"{len(problems)} avisos en {len(commands)} hooks.", *problems,
+                           fix=sync_fix(ctx))
     return core.result("DOC-09", core.STATUS_PASS, f"{len(commands)} hooks con destinos resolubles.")
 
 
@@ -403,7 +413,7 @@ def check_interpreters(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-10", core.STATUS_PASS, f"{py_msg}.", notes[1])
 
 
-def _safety_script(ctx: AgyContext) -> Optional[Path]:
+def _safety_script(ctx: AgyContext) -> Path | None:
     for base in (ctx.plugin_dir, ctx.repo_root):
         candidate = base / DIR_SCRIPTS / "py" / "hook_safety.py" if base else None
         if candidate and candidate.is_file():
@@ -435,9 +445,9 @@ def data_dir(ctx: AgyContext) -> Path:
     return Path(env_val).expanduser() if env_val else ctx.plugin_dir / DATA_SUBDIR
 
 
-def legacy_entries(ctx: AgyContext) -> List[str]:
+def legacy_entries(ctx: AgyContext) -> list[str]:
     """Plugins del legado ecc junto a aecb, y skills/agentes instalados que ya no existen en el repo."""
-    found: List[str] = []
+    found: list[str] = []
     plugins_root = ctx.plugin_dir.parent
     if plugins_root.is_dir():
         found.extend(
@@ -491,27 +501,7 @@ def check_repo(ctx: AgyContext) -> core.CheckResult:
     return core.result("DOC-14", core.STATUS_PASS, f"Paridad PASS y git hooks instalados en {ctx.repo_root}.")
 
 
-def check_agent_worktrees(ctx) -> core.CheckResult:
-    """DOC-15: worktree fijo por agente (<repo>-antigravity / <repo>-claude), si el repo lo usa."""
-    return checks.check_agent_worktrees(ctx.project_dir)
-
-
-def check_external_config(ctx) -> core.CheckResult:
-    """DOC-17: capas de configuración externa (.governance/aecb.json y AECB_ENV_DIR)."""
-    return checks.check_external_config(ctx.project_dir)
-
-
-def check_security_policy(ctx) -> core.CheckResult:
-    """DOC-18: política de seguridad (.governance/aecb-security.json, solo endurecer) y EXCEPTIONS.md."""
-    return checks.check_security_policy(ctx.project_dir)
-
-
-def check_security_md(ctx) -> core.CheckResult:
-    """DOC-21: SECURITY.md generado desde .governance/security-surface.json."""
-    return checks.check_security_md(ctx.project_dir)
-
-
-def _agy_llm_registered(_addon: Path, home: Optional[Path] = None) -> str:
+def _agy_llm_registered(_addon: Path, home: Path | None = None) -> str:
     """``yes`` si Antigravity registra ``llm`` apuntando a una carpeta del addon que existe."""
     import aecb_llm_locate as locate  # noqa: PLC0415
 
@@ -530,51 +520,80 @@ def check_llm(ctx) -> core.CheckResult:
                           installed_version(ctx), home=ctx.home)
 
 
-
 def check_addons(ctx: AgyContext) -> core.CheckResult:
     """DOC-20: addons opcionales instalados (aecb-llm, aecb-secdev...)."""
     return core.check_addons(ctx.repo_root, harness_id="agy", home=ctx.home)
 
 
-REGISTRY: Dict[str, core.CheckFunc] = {
-    "DOC-01": check_runtime,
-    "DOC-02": check_plugin_installed,
-    "DOC-03": check_manifests,
-    "DOC-04": check_version,
-    "DOC-05": check_rules,
-    "DOC-06": check_catalog,
-    "DOC-07": check_drift,
-    "DOC-08": check_entry_points,
-    "DOC-09": check_hook_targets,
-    "DOC-10": check_interpreters,
-    "DOC-11": check_hook_smoke,
-    "DOC-12": check_data_and_legacy,
-    "DOC-13": check_project,
-    "DOC-14": check_repo,
-    "DOC-15": check_agent_worktrees,
-    "DOC-16": check_llm,
-    "DOC-17": check_external_config,
-    "DOC-18": check_security_policy,
-    "DOC-20": check_addons,
-    "DOC-21": check_security_md,
-}
+class AgyDoctor(checks.HarnessDoctor):
+    """Adaptador de doctor para Google Antigravity (aecb-agy)."""
+
+    harness_id = "agy"
+    target_name = TARGET_NAME
+    cli_description = "Diagnóstico de la instalación de aecb en Antigravity / Gemini (/aecb-doctor)."
+
+    def configure_parser(self, parser) -> None:
+        parser.add_argument("--plugin-dir", type=Path, default=None, help="Plugin a revisar (por defecto ~/.gemini/config/plugins/aecb-agy).")
+
+    def build_context(self, args) -> AgyContext:
+        return build_context(args)
+
+    def report_meta(self, ctx: AgyContext) -> tuple[str, str]:
+        return str(ctx.plugin_dir), installed_version(ctx)
+
+    def check_runtime(self, ctx: AgyContext) -> core.CheckResult:
+        return check_runtime(ctx)
+
+    def check_plugin_installed(self, ctx: AgyContext) -> core.CheckResult:
+        return check_plugin_installed(ctx)
+
+    def check_manifests(self, ctx: AgyContext) -> core.CheckResult:
+        return check_manifests(ctx)
+
+    def check_version(self, ctx: AgyContext) -> core.CheckResult:
+        return check_version(ctx)
+
+    def check_rules(self, ctx: AgyContext) -> core.CheckResult:
+        return check_rules(ctx)
+
+    def check_catalog(self, ctx: AgyContext) -> core.CheckResult:
+        return check_catalog(ctx)
+
+    def check_drift(self, ctx: AgyContext) -> core.CheckResult:
+        return check_drift(ctx)
+
+    def check_entry_points(self, ctx: AgyContext) -> core.CheckResult:
+        return check_entry_points(ctx)
+
+    def check_hook_targets(self, ctx: AgyContext) -> core.CheckResult:
+        return check_hook_targets(ctx)
+
+    def check_interpreters(self, ctx: AgyContext) -> core.CheckResult:
+        return check_interpreters(ctx)
+
+    def check_hook_smoke(self, ctx: AgyContext) -> core.CheckResult:
+        return check_hook_smoke(ctx)
+
+    def check_data_and_legacy(self, ctx: AgyContext) -> core.CheckResult:
+        return check_data_and_legacy(ctx)
+
+    def check_project(self, ctx: AgyContext) -> core.CheckResult:
+        return check_project(ctx)
+
+    def check_repo(self, ctx: AgyContext) -> core.CheckResult:
+        return check_repo(ctx)
+
+    def check_llm(self, ctx: AgyContext) -> core.CheckResult:
+        return check_llm(ctx)
+
+    def check_addons(self, ctx: AgyContext) -> core.CheckResult:
+        return check_addons(ctx)
 
 
-def parse_args(args: Optional[Sequence[str]] = None):
-    parser = core.build_parser("Diagnóstico de la instalación de aecb en Antigravity / Gemini (/aecb-doctor).")
-    parser.add_argument("--plugin-dir", type=Path, default=None, help="Plugin a revisar (por defecto ~/.gemini/config/plugins/antigravity).")
-    return parser.parse_args(args)
-
-
-def main(args: Optional[Sequence[str]] = None) -> int:
-    return checks.run_doctor_main(
-        args,
-        parse_args,
-        build_context,
-        REGISTRY,
-        TARGET_NAME,
-        lambda ctx: (str(ctx.plugin_dir), installed_version(ctx)),
-    )
+DOCTOR = AgyDoctor()
+REGISTRY: dict[str, core.CheckFunc] = DOCTOR.registry()
+parse_args = DOCTOR.parse_args
+main = DOCTOR.main
 
 
 if __name__ == "__main__":

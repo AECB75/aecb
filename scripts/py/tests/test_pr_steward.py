@@ -9,7 +9,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 import pytest
 
@@ -35,18 +36,19 @@ class MockGhRunner:
         mergeable: str = "MERGEABLE",
         merge_state: str = "CLEAN",
         review_decision: str = "APPROVED",
-        checks: Optional[List[Dict[str, Any]]] = None,
-        comments: Optional[List[Dict[str, Any]]] = None,
-        reviews: Optional[List[Dict[str, Any]]] = None,
-        inline_comments: Optional[List[Dict[str, Any]]] = None,
+        checks: list[dict[str, Any]] | None = None,
+        comments: list[dict[str, Any]] | None = None,
+        reviews: list[dict[str, Any]] | None = None,
+        inline_comments: list[dict[str, Any]] | None = None,
         local_ci_rc: int = 0,
-        local_ci_seq: Optional[List[int]] = None,
+        local_ci_seq: list[int] | None = None,
         rebase_rc: int = 0,
         merge_tree_rc: int = 0,
         ahead_behind: str = "0\t0",
         fix_clears_state: bool = False,
+        auto_merge_allowed: bool = False,
     ) -> None:
-        self.calls: List[List[str]] = []
+        self.calls: list[list[str]] = []
         self.pr_number = pr_number
         self.state = state
         self.mergeable = mergeable
@@ -62,9 +64,10 @@ class MockGhRunner:
         self.merge_tree_rc = merge_tree_rc
         self.ahead_behind = ahead_behind
         self.fix_clears_state = fix_clears_state
+        self.auto_merge_allowed = auto_merge_allowed
         self.dirty = ""
 
-    def __call__(self, argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+    def __call__(self, argv: Sequence[str], cwd: Path) -> tuple[int, str]:
         cmd = list(argv)
         self.calls.append(cmd)
         if cmd[:3] == ["gh", "pr", "view"]:
@@ -85,10 +88,13 @@ class MockGhRunner:
             return 0, json.dumps(payload)
         if cmd[:3] == ["gh", "pr", "checks"]:
             return 0, json.dumps(self.checks)
+        if cmd[:3] == ["gh", "repo", "view"]:
+            return 0, json.dumps({"autoMergeAllowed": self.auto_merge_allowed})
         if cmd[:2] == ["gh", "api"] and "comments" in " ".join(cmd):
             return 0, json.dumps(self.inline_comments)
         if cmd[:3] == ["gh", "pr", "merge"]:
-            self.state = "MERGED"
+            if "--auto" not in cmd:
+                self.state = "MERGED"
             return 0, ""
         if "ci_local.py" in " ".join(cmd):
             rc = self.local_ci_seq.pop(0) if self.local_ci_seq else self.local_ci_rc
@@ -116,7 +122,7 @@ class MockGhRunner:
         return any(c[: len(prefix)] == list(prefix) for c in self.calls)
 
 
-def _setup_env(tmp_path: Path, *, mode: str = "manual", project_cfg: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+def _setup_env(tmp_path: Path, *, mode: str = "manual", project_cfg: dict[str, Any] | None = None) -> dict[str, str]:
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True, exist_ok=True)
     if project_cfg is not None:
@@ -161,7 +167,7 @@ def test_ca01_inspect_detects_ci_failures_conflicts_and_comments(tmp_path: Path)
     assert len(info.recommendations) >= 3
 
 
-def test_ca01_inspect_detects_local_merge_tree_conflict_and_green_empty_checks(tmp_path: Path) -> None:
+def test_ca01_inspect_detects_local_merge_tree_conflict_and_fails_closed_on_empty_checks(tmp_path: Path) -> None:
     _setup_env(tmp_path)
     repo = tmp_path / "repo"
     runner_conflict = MockGhRunner(mergeable="UNKNOWN", merge_state="UNKNOWN", merge_tree_rc=1, checks=[])
@@ -169,7 +175,16 @@ def test_ca01_inspect_detects_local_merge_tree_conflict_and_green_empty_checks(t
     assert info_conflict.has_rebase_conflict is True
     assert not info_conflict.is_green
 
-    runner_green = MockGhRunner(checks=[], local_ci_rc=0, review_decision="")
+    runner_empty = MockGhRunner(checks=[], local_ci_rc=0, review_decision="")
+    info_empty = ops.inspect_pr(repo, pr_number=248, run=runner_empty)
+    assert info_empty.is_green is False
+    assert any("fail-closed" in rec for rec in info_empty.recommendations)
+
+    runner_green = MockGhRunner(
+        checks=[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}],
+        local_ci_rc=0,
+        review_decision="",
+    )
     info_green = ops.inspect_pr(repo, pr_number=248, run=runner_green)
     assert info_green.is_green is True
 
@@ -193,7 +208,7 @@ def test_ca02_manual_mode_proposes_asks_and_never_mutates_or_merges(tmp_path: Pa
     environ = _setup_env(tmp_path, mode="manual", project_cfg={"workflow": {"mode": "auto"}})
     repo = tmp_path / "repo"
     runner = MockGhRunner(local_ci_rc=1, ahead_behind="1\t0")
-    asked: List[str] = []
+    asked: list[str] = []
 
     res = ps.run_steward(
         repo,
@@ -218,7 +233,10 @@ def test_ca02_auto_mode_remediates_with_max_iters_and_never_merges_red(tmp_path:
     # Caso 1: fix_cmd resuelve fallo en iteración 1 -> iteración 2 sale verde -> merge permitido
     marker = tmp_path / "fixed.txt"
     fix_script = "from pathlib import Path; import sys; Path(sys.argv[1]).write_text('ok', encoding='utf-8')"
-    runner_ok = MockGhRunner(local_ci_seq=[1, 0])
+    runner_ok = MockGhRunner(
+        local_ci_seq=[1, 0],
+        checks=[{"name": "Verify Linters, Quality Gate A & Unit Tests", "state": "SUCCESS", "bucket": "pass"}],
+    )
     res_ok = ps.run_steward(
         repo,
         pr_number=248,
@@ -450,7 +468,7 @@ def test_ca02_commit_push_fix_and_cli_plain_paths(tmp_path: Path, monkeypatch, c
 
     # Dirty tree after fix_cmd -> commits & pushes; conflict resolved on rebase via fix_cmd
     class DirtyRebaseRunner(MockGhRunner):
-        def __call__(self, argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+        def __call__(self, argv: Sequence[str], cwd: Path) -> tuple[int, str]:
             if argv[:2] == ["git", "diff"] and "--diff-filter=U" in argv:
                 return 0, ""
             if argv[:2] == ["git", "rebase"] and "--continue" in argv:
@@ -460,7 +478,13 @@ def test_ca02_commit_push_fix_and_cli_plain_paths(tmp_path: Path, monkeypatch, c
                 return 0, ""
             return super().__call__(argv, cwd)
 
-    runner = DirtyRebaseRunner(mergeable="CONFLICTING", merge_state="DIRTY", rebase_rc=1, local_ci_seq=[1, 0])
+    runner = DirtyRebaseRunner(
+        mergeable="CONFLICTING",
+        merge_state="DIRTY",
+        rebase_rc=1,
+        local_ci_seq=[1, 0],
+        checks=[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}],
+    )
     runner.dirty = " M fixed.py"
     res = ps.run_steward(
         repo,
@@ -474,7 +498,11 @@ def test_ca02_commit_push_fix_and_cli_plain_paths(tmp_path: Path, monkeypatch, c
     assert runner.ran("git", "push", "-u", "origin", "HEAD")
 
     # Test CLI inspect (plain + json), run (--clear-stop), status (plain)
-    monkeypatch.setattr(ops, "default_runner", MockGhRunner(local_ci_rc=0))
+    monkeypatch.setattr(
+        ops,
+        "default_runner",
+        MockGhRunner(local_ci_rc=0, checks=[{"name": "ci", "state": "SUCCESS", "bucket": "pass"}]),
+    )
     assert ps.main(["--repo", str(repo), "--pr", "248", "--skip-local-ci"]) == 0
     assert "PR #248" in capsys.readouterr().out
 
@@ -485,3 +513,49 @@ def test_ca02_commit_push_fix_and_cli_plain_paths(tmp_path: Path, monkeypatch, c
 
     assert ps.main(["status", "--repo", str(repo), "--pr", "248"]) == 0
     assert "mode=auto" in capsys.readouterr().out
+
+
+def test_fail_closed_empty_checks_refuses_merge_and_auto_merge_queues_on_pending(tmp_path: Path) -> None:
+    environ = _setup_env(tmp_path, mode="auto")
+    repo = tmp_path / "repo"
+
+    # Zero remote checks -> fails closed, never calls gh pr merge
+    runner_empty = MockGhRunner(checks=[], local_ci_rc=0, auto_merge_allowed=True)
+    res_empty = ps.run_steward(
+        repo,
+        pr_number=248,
+        config=ops.StewardConfig(max_iters=1, auto_merge=True),
+        hooks=ps.StewardHooks(run=runner_empty),
+        environ=environ,
+    )
+    assert res_empty.merged is False
+    assert res_empty.exit_code == 1
+    assert not runner_empty.ran("gh", "pr", "merge")
+
+    # Pending remote check + autoMergeAllowed=True -> queues gh pr merge --auto --squash --delete-branch
+    pending_check = [{"name": "Verify Linters, Quality Gate A & Unit Tests", "state": "PENDING", "bucket": "pending"}]
+    runner_auto = MockGhRunner(checks=pending_check, local_ci_rc=0, auto_merge_allowed=True)
+    res_auto = ps.run_steward(
+        repo,
+        pr_number=248,
+        config=ops.StewardConfig(max_iters=2, auto_merge=True),
+        hooks=ps.StewardHooks(run=runner_auto),
+        environ=environ,
+    )
+    assert res_auto.stop_reason == ps.STOP_AUTO_MERGE_QUEUED
+    assert res_auto.exit_code == 0
+    assert res_auto.merged is False
+    assert runner_auto.ran("gh", "pr", "merge", "248", "--auto", "--squash", "--delete-branch")
+
+    # Pending remote check + autoMergeAllowed=False -> does NOT call gh pr merge --auto
+    runner_no_auto = MockGhRunner(checks=pending_check, local_ci_rc=0, auto_merge_allowed=False)
+    res_no_auto = ps.run_steward(
+        repo,
+        pr_number=248,
+        config=ops.StewardConfig(max_iters=1, auto_merge=True),
+        hooks=ps.StewardHooks(run=runner_no_auto),
+        environ=environ,
+    )
+    assert res_no_auto.stop_reason == ps.STOP_MAX_ITERS
+    assert res_no_auto.exit_code == 1
+    assert not runner_no_auto.ran("gh", "pr", "merge")

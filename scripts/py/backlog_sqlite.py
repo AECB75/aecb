@@ -17,7 +17,8 @@ import logging
 from pathlib import Path
 import sqlite3
 import sys
-from typing import Any, Dict, Iterator, Mapping
+from typing import Any
+from collections.abc import Iterator, Mapping
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -51,7 +52,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 """
 
 
-def _empty_state() -> Dict[str, Any]:
+def _empty_state() -> dict[str, Any]:
     return {K_VERSION: SCHEMA_VERSION, K_TASKS: {}}
 
 
@@ -105,7 +106,7 @@ def load_state(
     db_path: Path,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     wal: bool = True,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Lee el estado completo desde ``state.db`` sin crear el fichero si aún no existe."""
     if not db_path.is_file():
         return _empty_state()
@@ -118,7 +119,7 @@ def load_state(
                 return _empty_state()
             ver_row = conn.execute("SELECT value FROM meta WHERE key = ?", (K_VERSION,)).fetchone()
             version = int(ver_row[0]) if ver_row and str(ver_row[0]).isdigit() else SCHEMA_VERSION
-            tasks: Dict[str, Any] = {}
+            tasks: dict[str, Any] = {}
             for task_id, payload in conn.execute("SELECT task_id, payload FROM tasks ORDER BY task_id"):
                 parsed = json.loads(payload)
                 if isinstance(parsed, dict):

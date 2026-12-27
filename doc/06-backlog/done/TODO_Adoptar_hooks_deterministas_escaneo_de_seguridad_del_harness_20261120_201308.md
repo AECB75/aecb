@@ -1,10 +1,10 @@
 ---
-title: "**Adoptar hooks deterministas, escaneo de seguridad del harness e instintos por proyecto desde `ACB75/aecb`**"
+title: "**Adoptar hooks deterministas, escaneo de seguridad del harness e instintos por proyecto desde `AECB75/aecb`**"
 status: COMPLETED
 completed_at: "2026-11-20 20:13:08"
 ---
 
-# TODO: **Adoptar hooks deterministas, escaneo de seguridad del harness e instintos por proyecto desde `ACB75/aecb`**
+# TODO: **Adoptar hooks deterministas, escaneo de seguridad del harness e instintos por proyecto desde `AECB75/aecb`**
 
 ## 1. Descripción de la Tarea
 

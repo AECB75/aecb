@@ -9,7 +9,8 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR: str = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -78,8 +79,8 @@ def _recommend_tier(domain: str, learning: str) -> str:
 
 
 def _merge_observations_into_buckets(
-    observations: Sequence[Dict[str, Any]],
-    grouped: Dict[str, Dict[str, Any]],
+    observations: Sequence[dict[str, Any]],
+    grouped: dict[str, dict[str, Any]],
 ) -> None:
     for obs in observations:
         cid = sanitize_slug(str(obs.get("id") or "candidate"))
@@ -103,7 +104,7 @@ def _merge_observations_into_buckets(
 
 def _merge_instincts_into_buckets(
     instincts: Sequence[Instinct],
-    grouped: Dict[str, Dict[str, Any]],
+    grouped: dict[str, dict[str, Any]],
 ) -> None:
     for inst in instincts:
         bucket = grouped.setdefault(
@@ -129,18 +130,18 @@ def discover_candidates(
     scope: str = SCOPE_ALL,
     min_occurrences: int = DEFAULT_MIN_OCCURRENCES,
     limit: int = DEFAULT_LIMIT,
-    tier_filter: Optional[str] = None,
-    plugin_data_dir: Optional[Path] = None,
-) -> List[PromotionCandidate]:
+    tier_filter: str | None = None,
+    plugin_data_dir: Path | None = None,
+) -> list[PromotionCandidate]:
     """Analiza observaciones e instintos, deduplicando patrones recurrentes (>= min_occurrences)."""
-    grouped: Dict[str, Dict[str, Any]] = {}
+    grouped: dict[str, dict[str, Any]] = {}
     _merge_observations_into_buckets(_load_observations(repo_root, scope, plugin_data_dir), grouped)
 
     with _plugin_data_env(plugin_data_dir):
         instincts = list_instincts(repo_root, scope=scope)
     _merge_instincts_into_buckets(instincts, grouped)
 
-    candidates: List[PromotionCandidate] = []
+    candidates: list[PromotionCandidate] = []
     terms = cost_perf.consumer_terms(repo_root)
     for item in grouped.values():
         if item[KEY_OCCURRENCES] < min_occurrences:
@@ -171,7 +172,7 @@ def discover_candidates(
 def _render_draft_artifact(
     candidate: PromotionCandidate,
     target_tier: str,
-    custom_description: Optional[str] = None,
+    custom_description: str | None = None,
 ) -> str:
     if custom_description is not None:
         desc = custom_description
@@ -232,7 +233,7 @@ def _render_draft_artifact(
     )
 
 
-def _smoke_test_rule_in_stage(repo_root: Path, stage_root: Path, draft_content: str) -> List[str]:
+def _smoke_test_rule_in_stage(repo_root: Path, stage_root: Path, draft_content: str) -> list[str]:
     r_dir = stage_root / "rules"
     r_dir.mkdir(parents=True, exist_ok=True)
     existing_rules_dir = repo_root / "rules"
@@ -256,8 +257,8 @@ def _validate_gates_and_smoketest(
     candidate: PromotionCandidate,
     target_tier: str,
     draft_content: str,
-) -> Tuple[bool, bool, List[str]]:
-    violations: List[str] = list(check_prompt_injection(draft_content))
+) -> tuple[bool, bool, list[str]]:
+    violations: list[str] = list(check_prompt_injection(draft_content))
 
     if target_tier == TIER_SKILL:
         sec_findings = scan_agentshield_skills(f"skills/{candidate.candidate_id}/SKILL.md", draft_content)
@@ -308,10 +309,10 @@ def _resolve_target_path(repo_root: Path, candidate_id: str, target_tier: str) -
 def promote_candidate(
     repo_root: Path,
     candidate_id: str,
-    target_tier: Optional[str] = None,
+    target_tier: str | None = None,
     confirmed: bool = False,
-    custom_description: Optional[str] = None,
-    plugin_data_dir: Optional[Path] = None,
+    custom_description: str | None = None,
+    plugin_data_dir: Path | None = None,
 ) -> PromotionResult:
     """
     Promoción controlada por 4 compuertas (RF-04 / CA-02 / CA-03):

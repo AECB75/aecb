@@ -21,7 +21,8 @@ import importlib
 import importlib.metadata
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -34,7 +35,7 @@ import stack_profiles  # noqa: E402
 ENCODING = "utf-8"
 SDK_MODULE = "google.antigravity"
 SDK_PACKAGE = "google-antigravity"
-MIN_PYTHON: Tuple[int, int] = (3, 12)
+MIN_PYTHON: tuple[int, int] = (3, 12)
 MIN_PYTHON_STR = "3.12"
 MIN_CONVERSATION_ID_LEN = 32
 DEFAULT_LOCAL_API_KEY = "ollama"
@@ -47,7 +48,7 @@ RULES_REL_PATH = Path("rules") / "AGENTS.md"
 BACKEND_OPENAI = "openai"
 BACKEND_LITERT = "litert"
 BACKEND_LOCAL = "local"
-LOCAL_BACKENDS: Tuple[str, ...] = (BACKEND_OPENAI, BACKEND_LITERT)
+LOCAL_BACKENDS: tuple[str, ...] = (BACKEND_OPENAI, BACKEND_LITERT)
 DEFAULT_QUARANTINE_NAME = "quarantine-reader"
 QUARANTINE_NAMES = frozenset({DEFAULT_QUARANTINE_NAME, "secdev-quarantine-reader"})
 UNTRUSTED_NOTICE = (
@@ -72,10 +73,10 @@ class SDKStatus:
     version: str
     python_ok: bool
     min_python: str
-    supported_backends: Tuple[str, ...]
+    supported_backends: tuple[str, ...]
     reason: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["supported_backends"] = list(self.supported_backends)
         return data
@@ -85,16 +86,16 @@ class SDKStatus:
 class AgentOptions:
     """Opciones compartidas para los constructores de configuración del agente."""
 
-    workspaces: Tuple[Union[str, Path], ...] = ()
-    repo_root: Optional[Path] = None
-    profiles: Optional[Tuple[str, ...]] = None
-    system_instructions: Optional[str] = None
-    skills_paths: Optional[Tuple[str, ...]] = None
-    hooks: Tuple[Any, ...] = ()
+    workspaces: tuple[str | Path, ...] = ()
+    repo_root: Path | None = None
+    profiles: tuple[str, ...] | None = None
+    system_instructions: str | None = None
+    skills_paths: tuple[str, ...] | None = None
+    hooks: tuple[Any, ...] = ()
     compaction_config: Any = None
     timeout_seconds: float = DEFAULT_TIMEOUT_S
-    save_dir: Optional[Union[str, Path]] = None
-    conversation_id: Optional[str] = None
+    save_dir: str | Path | None = None
+    conversation_id: str | None = None
 
 
 def load_sdk() -> Any:
@@ -117,7 +118,7 @@ def _detect_sdk_version(sdk: Any) -> str:
         return ""
 
 
-def _allowed_backends(start: Optional[Path], environ: Optional[Mapping[str, str]]) -> Tuple[str, ...]:
+def _allowed_backends(start: Path | None, environ: Mapping[str, str] | None) -> tuple[str, ...]:
     if aecb_config.paid_allowed(start=start, environ=environ):
         return LOCAL_BACKENDS + (BACKEND_LOCAL,)
     return LOCAL_BACKENDS
@@ -125,10 +126,10 @@ def _allowed_backends(start: Optional[Path], environ: Optional[Mapping[str, str]
 
 def sdk_status(
     *,
-    version_info: Optional[Sequence[int]] = None,
+    version_info: Sequence[int] | None = None,
     sdk: Any = None,
-    start: Optional[Path] = None,
-    environ: Optional[Mapping[str, str]] = None,
+    start: Path | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> SDKStatus:
     """Evalúa disponibilidad, versión y backends permitidos sin fallar si el SDK falta."""
     ver = tuple(version_info[:2]) if version_info is not None else tuple(sys.version_info[:2])
@@ -158,7 +159,7 @@ def _tool_value(tool: Any) -> str:
     return str(getattr(tool, "value", tool))
 
 
-def build_security_policies(sdk: Any, workspaces: Sequence[Union[str, Path]]) -> List[Any]:
+def build_security_policies(sdk: Any, workspaces: Sequence[str | Path]) -> list[Any]:
     """Combina workspace_only + deny(RUN_COMMAND BypassSandbox) + allow_all (nunca allow_all solo)."""
     resolved = [str(Path(w).resolve()) for w in workspaces if str(w).strip()]
     if not resolved:
@@ -205,8 +206,8 @@ def load_rules_text(repo_root: Path) -> str:
         return ""
 
 
-def _active_profiles(repo_root: Path, explicit: Optional[Sequence[str]]) -> Tuple[str, ...]:
-    names: List[str] = [stack_profiles.CORE_PROFILE]
+def _active_profiles(repo_root: Path, explicit: Sequence[str] | None) -> tuple[str, ...]:
+    names: list[str] = [stack_profiles.CORE_PROFILE]
     if explicit is not None:
         names.extend(explicit)
     else:
@@ -218,7 +219,7 @@ def _active_profiles(repo_root: Path, explicit: Optional[Sequence[str]]) -> Tupl
     return tuple(dict.fromkeys(names))
 
 
-def _find_skill_dir(repo_root: Path, name: str) -> Optional[Path]:
+def _find_skill_dir(repo_root: Path, name: str) -> Path | None:
     for base in (repo_root / "skills", repo_root / "aecb-agy" / "skills", repo_root / ".agents" / "skills"):
         candidate = base / name
         if candidate.is_dir():
@@ -226,10 +227,10 @@ def _find_skill_dir(repo_root: Path, name: str) -> Optional[Path]:
     return None
 
 
-def resolve_skills_paths(repo_root: Path, profiles: Optional[Sequence[str]] = None) -> Tuple[str, ...]:
+def resolve_skills_paths(repo_root: Path, profiles: Sequence[str] | None = None) -> tuple[str, ...]:
     """Resuelve rutas absolutas de skills del perfil activo usando stack_profiles y repo_profiles."""
     root = repo_root.resolve()
-    found: List[str] = []
+    found: list[str] = []
     seen: set[str] = set()
     for profile in _active_profiles(root, profiles):
         catalog = stack_profiles.expected_catalog(root, profile)
@@ -241,11 +242,11 @@ def resolve_skills_paths(repo_root: Path, profiles: Optional[Sequence[str]] = No
     return tuple(found)
 
 
-def _common_kwargs(sdk: Any, opts: AgentOptions) -> Dict[str, Any]:
+def _common_kwargs(sdk: Any, opts: AgentOptions) -> dict[str, Any]:
     if opts.conversation_id is not None and len(opts.conversation_id) < MIN_CONVERSATION_ID_LEN:
         raise ValueError(f"conversation_id debe tener >= {MIN_CONVERSATION_ID_LEN} caracteres.")
     workspaces = opts.workspaces or ((opts.repo_root,) if opts.repo_root is not None else ())
-    kwargs: Dict[str, Any] = {
+    kwargs: dict[str, Any] = {
         "policies": build_security_policies(sdk, workspaces),
         "capabilities": build_capabilities_config(sdk, timeout_seconds=opts.timeout_seconds),
     }
@@ -276,7 +277,7 @@ def build_openai_config(
     *,
     api_key: str = DEFAULT_LOCAL_API_KEY,
     sdk: Any = None,
-    options: Optional[AgentOptions] = None,
+    options: AgentOptions | None = None,
 ) -> Any:
     """Construye LocalOpenAIAgentConfig ($0 local, p. ej. Ollama / gemma4:12b)."""
     mod = _ensure_sdk(sdk)
@@ -285,7 +286,7 @@ def build_openai_config(
     )
 
 
-def build_litert_config(model_path: str, *, sdk: Any = None, options: Optional[AgentOptions] = None) -> Any:
+def build_litert_config(model_path: str, *, sdk: Any = None, options: AgentOptions | None = None) -> Any:
     """Construye LiteRTAgentConfig ($0 local)."""
     mod = _ensure_sdk(sdk)
     return getattr(mod, "LiteRTAgentConfig")(
@@ -297,9 +298,9 @@ def build_local_agent_config(
     model: str,
     *,
     sdk: Any = None,
-    options: Optional[AgentOptions] = None,
-    start: Optional[Path] = None,
-    environ: Optional[Mapping[str, str]] = None,
+    options: AgentOptions | None = None,
+    start: Path | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> Any:
     """Construye LocalAgentConfig; bloqueado si paid_allowed() es False (AECB_BUDGET ausente o 0)."""
     opts = options or AgentOptions()
@@ -327,12 +328,12 @@ def build_quarantine_subagent_config(
     return getattr(sdk, "SubagentConfig")(name=name, description=description, system_instructions=framed, capabilities=caps)
 
 
-def tag_untrusted_output(payload: Any, *, source: str = DEFAULT_QUARANTINE_NAME) -> Dict[str, Any]:
+def tag_untrusted_output(payload: Any, *, source: str = DEFAULT_QUARANTINE_NAME) -> dict[str, Any]:
     """Etiqueta la salida de un subagente en cuarentena como datos untrusted."""
     return {"untrusted": True, "source": source, "data": payload}
 
 
-def _to_plain_dict(obj: Any) -> Optional[Dict[str, Any]]:
+def _to_plain_dict(obj: Any) -> dict[str, Any] | None:
     if obj is None:
         return None
     if isinstance(obj, Mapping):
@@ -342,7 +343,7 @@ def _to_plain_dict(obj: Any) -> Optional[Dict[str, Any]]:
     return {k: v for k, v in vars(obj).items() if not k.startswith("_")} if hasattr(obj, "__dict__") else None
 
 
-def read_sandbox_status(agent: Any) -> Dict[str, Any]:
+def read_sandbox_status(agent: Any) -> dict[str, Any]:
     """Lee agent.sandbox_status de forma segura sin asumir un tipo concreto."""
     raw = getattr(agent, "sandbox_status", None)
     parsed = _to_plain_dict(raw)
@@ -351,7 +352,7 @@ def read_sandbox_status(agent: Any) -> Dict[str, Any]:
     return {"available": False} if raw is None else {"available": True, "value": raw}
 
 
-def extract_usage(response: Any = None, conversation: Any = None) -> Dict[str, Any]:
+def extract_usage(response: Any = None, conversation: Any = None) -> dict[str, Any]:
     """Extrae uso desde response.usage_metadata y conversation.* (sin Step.usage_metadata deprecado)."""
     traj_raw = getattr(conversation, "trajectory_usages", None) if conversation is not None else None
     traj_list = [_to_plain_dict(item) for item in traj_raw] if isinstance(traj_raw, Sequence) else []

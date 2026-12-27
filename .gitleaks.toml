@@ -1,0 +1,18 @@
+# Falsos positivos revisados a mano: credenciales sintéticas de los tests de redacción
+# (el JWT es el ejemplo público de jwt.io) y un texto de doc/LOG.md con «PyTorch/RecSys».
+# Se permiten por valor exacto, no por ruta, para que un secreto real en esos ficheros siga fallando.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Valores sintéticos de tests y documentación"
+regexTarget = "secret"
+regexes = [
+  '''^supersecret_token_9876543210$''',
+  '''^AIzaSyDummyKey12345678901234567890$''',
+  '''^AIzaSySecretApiKey1234567890$''',
+  '''^ghp_12345678901234567890123456$''',
+  '''^sk-proj-1234567890abcdefghijklmnop$''',
+  '''^PyTorch/RecSys$''',
+  '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c$''',
+]

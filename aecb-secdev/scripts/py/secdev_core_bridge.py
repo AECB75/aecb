@@ -15,20 +15,20 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Iterator, Optional, Sequence, Tuple
+from collections.abc import Iterator, Sequence
 
 ENCODING = "utf-8"
 EXCLUDED_DIRS = frozenset({
     ".git", "__pycache__", ".pytest_cache", "node_modules", "dist", "build", ".venv", ".mypy_cache",
 })
-TEXT_EXTS: Tuple[str, ...] = (
+TEXT_EXTS: tuple[str, ...] = (
     ".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go", ".rs", ".c", ".cpp", ".h",
     ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".conf", ".env", ".csv", ".txt", ".md",
 )
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]|\x1b.")
 _CTRL_RE = re.compile(r"[\r\n\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
-_SECRET_RES: Tuple[Tuple[re.Pattern[str], str], ...] = (
+_SECRET_RES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]{12,}"), "Bearer [REDACTED]"),
     (re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\b"), "[REDACTED:JWT]"),
     (re.compile(r"\b(?:sk_live|rk_live|ghp|gho|glpat|xoxb)_[A-Za-z0-9_\-]{10,}\b"), "[REDACTED:SECRET]"),
@@ -46,7 +46,7 @@ class CoreStatus:
     """Estado de detección del motor núcleo DOC-18."""
     core_present: bool
     standalone_degraded: bool
-    governance_script: Optional[Path]
+    governance_script: Path | None
     notice: str
 
 
@@ -71,7 +71,7 @@ def is_synthetic_domain(domain: str) -> bool:
     return low in _SYNTHETIC_DOMAINS or any(low.endswith(sfx) for sfx in _SYNTHETIC_TLDS)
 
 
-def redact_sensitive(text: str) -> Tuple[str, int]:
+def redact_sensitive(text: str) -> tuple[str, int]:
     """Enmascara secretos, tokens y PII obvia antes de persistir salidas."""
     out = text or ""
     hits = 0
@@ -101,7 +101,7 @@ def safe_path(root: Path, rel: str) -> Path:
     return candidate
 
 
-def iter_repo_files(root: Path, extensions: Tuple[str, ...] = TEXT_EXTS) -> Iterator[Path]:
+def iter_repo_files(root: Path, extensions: tuple[str, ...] = TEXT_EXTS) -> Iterator[Path]:
     """Recorre ficheros de texto seguros dentro de ``root`` sin seguir enlaces simbólicos."""
     if root.is_file():
         yield root
@@ -133,7 +133,7 @@ def _claude_config_dirs(base_home: Path) -> Iterator[Path]:
 _PLUGINS_DIR = "plugins"
 
 
-def _core_candidates(start: Path, home: Optional[Path]) -> Iterator[Path]:
+def _core_candidates(start: Path, home: Path | None) -> Iterator[Path]:
     rel = Path("scripts") / "py" / "security_governance.py"
     env_root = (os.environ.get("AECB_PLUGIN_ROOT") or "").strip()
     if env_root:
@@ -150,7 +150,7 @@ def _core_candidates(start: Path, home: Optional[Path]) -> Iterator[Path]:
                 yield hit
 
 
-def detect_core(start: Optional[Path] = None, home: Optional[Path] = None) -> CoreStatus:
+def detect_core(start: Path | None = None, home: Path | None = None) -> CoreStatus:
     """Detecta ``security_governance.py`` (DOC-18); en ausencia devuelve modo autónomo."""
     origin = (start or Path.cwd()).resolve()
     found = next((p.resolve() for p in _core_candidates(origin, home) if p.is_file()), None)
@@ -165,7 +165,7 @@ def detect_core(start: Optional[Path] = None, home: Optional[Path] = None) -> Co
     )
 
 
-def emit_degraded_notice(start: Optional[Path] = None, home: Optional[Path] = None,
+def emit_degraded_notice(start: Path | None = None, home: Path | None = None,
                          stream=None) -> CoreStatus:
     """Invoca ``detect_core()`` y emite aviso no bloqueante por stderr en modo degradado."""
     status = detect_core(start=start, home=home)
@@ -175,7 +175,7 @@ def emit_degraded_notice(start: Optional[Path] = None, home: Optional[Path] = No
     return status
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     configure_stdout()
     parser = argparse.ArgumentParser(description="Puente opcional de aecb-secdev con el núcleo DOC-18.")
     parser.add_argument("--root", type=Path, default=Path.cwd())

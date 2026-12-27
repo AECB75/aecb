@@ -19,7 +19,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple
+from typing import Any
+from collections.abc import Iterator, Mapping
 
 _REPO_PY = Path(__file__).resolve().parents[3] / "scripts" / "py"
 if _REPO_PY.is_dir() and str(_REPO_PY) not in sys.path:
@@ -55,7 +56,7 @@ class LedgerError(RuntimeError):
         self.exit_code = code
 
 
-def identity(st: os.stat_result) -> Dict[str, int]:
+def identity(st: os.stat_result) -> dict[str, int]:
     return {KEY_DEV: st.st_dev, KEY_INO: st.st_ino}
 
 
@@ -72,7 +73,7 @@ def same_file(path: Path, expected: Mapping[str, int]) -> bool:
         return False
 
 
-def write_new(path: Path, content: str, keep_open: bool = False) -> Tuple[Dict[str, int], Optional[int]]:
+def write_new(path: Path, content: str, keep_open: bool = False) -> tuple[dict[str, int], int | None]:
     fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o600)
     retained = False
     try:
@@ -102,13 +103,13 @@ def write_atomic(path: Path, content: str) -> None:
         raise
 
 
-def read_snapshot(path: Path) -> Tuple[str, Dict[str, int]]:
+def read_snapshot(path: Path) -> tuple[str, dict[str, int]]:
     fd = os.open(str(path), os.O_RDONLY | NOFOLLOW)
     try:
         st = os.fstat(fd)
         if os.path.islink(str(path)) or not stat.S_ISREG(st.st_mode):
             raise LedgerError(f"not a regular file: {path}")
-        chunks: List[bytes] = []
+        chunks: list[bytes] = []
         while True:
             chunk = os.read(fd, 65536)
             if not chunk:
@@ -150,12 +151,12 @@ def _find_existing_ancestor(ledger_dir: Path) -> Path:
 
 def require_hardlinks(ledger_dir: Path) -> None:
     ancestor = _find_existing_ancestor(ledger_dir)
-    probe: Optional[Path] = None
-    probe_owner: Optional[Dict[str, int]] = None
-    source: Optional[Path] = None
-    target: Optional[Path] = None
-    owner: Optional[Dict[str, int]] = None
-    fd: Optional[int] = None
+    probe: Path | None = None
+    probe_owner: dict[str, int] | None = None
+    source: Path | None = None
+    target: Path | None = None
+    owner: dict[str, int] | None = None
+    fd: int | None = None
     try:
         probe = Path(tempfile.mkdtemp(prefix=".hardlink-probe-", dir=str(ancestor)))
         probe_owner = identity(probe.lstat())
@@ -227,8 +228,8 @@ def registry_dir(root: Path, ledger_dir: Path) -> Path:
         return ledger_dir / IDS_DIR
 
 
-def read_lock(ledger_dir: Path, keep_open: bool = False) -> Optional[Dict[str, Any]]:
-    fd: Optional[int] = None
+def read_lock(ledger_dir: Path, keep_open: bool = False) -> dict[str, Any] | None:
+    fd: int | None = None
     retained = False
     try:
         fd = os.open(str(ledger_dir / LOCK_NAME), os.O_RDONLY | NOFOLLOW)
@@ -259,7 +260,7 @@ def _break_stale_lock(ledger_dir: Path) -> bool:
         owner, brk_fd = write_new(brk, str(os.getpid()), keep_open=True)
     except FileExistsError:
         return False
-    holder: Optional[Dict[str, Any]] = None
+    holder: dict[str, Any] | None = None
     try:
         holder = read_lock(ledger_dir, keep_open=True)
         if holder and is_stale(holder):
@@ -279,8 +280,8 @@ def _break_stale_lock(ledger_dir: Path) -> bool:
 def owner_lock(ledger_dir: Path, wait_ms: int) -> Iterator[None]:
     lock = ledger_dir / LOCK_NAME
     deadline = time.monotonic() + (wait_ms / 1000.0)
-    owner: Optional[Dict[str, int]] = None
-    lock_fd: Optional[int] = None
+    owner: dict[str, int] | None = None
+    lock_fd: int | None = None
     payload = json.dumps({
         "pid": os.getpid(),
         "host": socket.gethostname(),

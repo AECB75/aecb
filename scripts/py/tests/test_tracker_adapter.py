@@ -155,7 +155,7 @@ def test_complete_task_pr_handles_optional_linear_ref(tmp_path: Path) -> None:
     assert ctp.with_linear_ref(plan.body, "ENG-42").count("- Linear: ENG-42") == 1
     assert any("Linear:       ENG-42" in line for line in ctp.review_lines(plan))
 
-    explicit = ctp.build_plan(repo, fake_run, title="[feat]-[aecb]: demo", linear="ENG-99")
+    explicit = ctp.build_plan(repo, fake_run, title="[feat]-[aecb]: demo", options=ctp.PrOptions(linear="ENG-99"))
     assert explicit.linear == "ENG-99"
 
 

@@ -12,10 +12,11 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import sys
-from typing import Any, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 ENCODING = "utf-8"
-CONTENT_STATES: Tuple[str, ...] = ("loading", "empty", "error", "partial", "success", "permission")
+CONTENT_STATES: tuple[str, ...] = ("loading", "empty", "error", "partial", "success", "permission")
 _WS_RE = re.compile(r"\s+")
 _MSG_ESCAPE = "Evidence artifacts must stay inside the report directory"
 
@@ -32,7 +33,7 @@ def _is_obj(value: Any) -> bool:
     return isinstance(value, dict)
 
 
-def _check_item(name: str, item: Any, allow_na: bool = False) -> List[str]:
+def _check_item(name: str, item: Any, allow_na: bool = False) -> list[str]:
     if _is_obj(item) and item.get("status") == "pass" and _is_text(item.get("evidence")):
         return []
     if allow_na and _is_obj(item) and item.get("status") == "not-applicable" and _is_text(item.get("reason")):
@@ -41,14 +42,14 @@ def _check_item(name: str, item: Any, allow_na: bool = False) -> List[str]:
     return [f"{name} needs a passing observation{extra}"]
 
 
-def check_evidence(report: Any) -> List[str]:
+def check_evidence(report: Any) -> list[str]:
     """Validate a parsed JSON evidence report and return a list of errors."""
     if not _is_obj(report):
         return ["report must be an object"]
     renders = report.get("renderedEvidence") if isinstance(report.get("renderedEvidence"), list) else []
     targets = report.get("targetViewports") if isinstance(report.get("targetViewports"), list) else []
     target_keys = list(dict.fromkeys(_viewport_key(t) for t in targets if _is_text(t)))
-    errors: List[str] = []
+    errors: list[str] = []
     if not _is_text(report.get("contract")):
         errors.append("contract is required")
     if not (targets and all(_is_text(t) for t in targets)):
@@ -100,7 +101,7 @@ def _validate_artifact(root: Path, artifact_rel: str) -> None:
         raise ValueError("Evidence artifact must be a nonempty local file")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     try:
         if len(args) != 1:

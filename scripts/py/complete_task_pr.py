@@ -38,7 +38,7 @@ import re
 import shlex
 import subprocess
 import sys
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Callable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -58,17 +58,31 @@ EXIT_DIRTY_WORKTREE = 3
 _ISSUE_IN_BRANCH = re.compile(r"(?:gh|issue)-(\d+)(?:-|$)")
 _COMPLETED = re.compile(r"^[\s*\-]*\[x\]", re.MULTILINE | re.IGNORECASE)
 _CLOSES = r"\b(closes|fixes|resolves)\s+#{n}\b"
-_TYPED_TITLE = re.compile(r"^\[[a-z]+\]-\[[^\]]+\]:\s")
+_REFS = r"\brefs\s+#{n}\b"
+_TYPED_TITLE = re.compile(r"^\[(?P<type>feat|fix|refactor|chore|docs|infra|test)\]-\[(?P<scope>[^\]]+)\]:\s+\S")
+_ISSUES_HEADING = "## 2. Issues"
+_AREA_LIVE_EDITOR = "area:live-editor"
+_AGENT_LABEL_MAP = {"claude": "agent:claude", "agy": "agent:agy", "stitch": "agent:stitch"}
+_AREA_PREFIX_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:^|/)live-editor(?:/|$)"), _AREA_LIVE_EDITOR),
+    (re.compile(r"(?:^|/)scripts/"), "area:scripts"),
+    (re.compile(r"(?:^|/)(?:skills|agents)/"), "area:skills"),
+    (re.compile(r"(?:^|/)(?:\.github|infra|templates/github-actions)/"), "area:infra"),
+    (re.compile(r"(?:^|/)(?:docs?|doc)/"), "area:docs"),
+    (re.compile(r"(?:^|/)homelab-core/"), "area:core"),
+    (re.compile(r"(?:^|/)homelab-sdk/"), "area:sdk"),
+    (re.compile(r"(?:^|/)platform/"), "area:platform"),
+)
+_SUBPROJECT_AREA_RE = re.compile(r"^(?:app|services)/([a-z0-9-]+)(?:/|$)")
 RISK_LOW = "bajo"
 RISK_MEDIUM = "medio"
 RISK_HIGH = "alto"
 RISK_SECTION_HEADING = "## Riesgo de revisión"
 _REVIEW_MD_FILE = "REVIEW.md"
-_SECTION_ISSUES = "## 2. Issues"
 _SECTION_ROLLBACK = "## 6. Rollback"
 _MULTI_FILE_THRESHOLD = 4
 
-_HIGH_RISK_RULES: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+_HIGH_RISK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("hooks/", re.compile(r"(?:^|/)(?:hooks/.*|hooks\.json|hook_[^/]+\.py|\.git/hooks/.*)$")),
     (
         "seguridad",
@@ -113,7 +127,7 @@ _MEDIUM_CONFIG_RE = re.compile(
     r"package-lock\.json|go\.mod|pom\.xml|requirements[^/]*\.txt|\.governance/[^/]+\.json|\.claude/rules/[^/]+\.md)$"
 )
 _CORE_SCRIPT_RE = re.compile(r"(?:^|/)scripts/(?:py|ps1|sh)/[^/]+$")
-_RISK_RECOMMENDATIONS: Dict[str, str] = {
+_RISK_RECOMMENDATIONS: dict[str, str] = {
     RISK_HIGH: (
         "Revisión humana obligatoria enfocada en invariantes de seguridad, autorización, migraciones/hooks, "
         "tests de regresión y plan de rollback (< 2 min)."
@@ -126,10 +140,10 @@ _RISK_RECOMMENDATIONS: Dict[str, str] = {
     ),
 }
 
-Runner = Callable[[Sequence[str], Path], Tuple[int, str]]
+Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 
 
-def default_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+def default_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str]:
     """Ejecuta un comando y devuelve (código, stdout); la salida de error va a la consola."""
     try:
         proc = subprocess.run(list(argv), cwd=str(cwd), stdout=subprocess.PIPE, text=True,  # noqa: S603
@@ -139,7 +153,7 @@ def default_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
     return proc.returncode, (proc.stdout or "").strip()
 
 
-def passthrough_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+def passthrough_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str]:
     """Como default_runner, pero con la salida en la consola (gates largos)."""
     try:
         return subprocess.call(list(argv), cwd=str(cwd)), ""  # noqa: S603
@@ -150,10 +164,17 @@ def passthrough_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
 @dataclass(frozen=True)
 class RiskAssessment:
     level: str
-    categories: Tuple[str, ...] = ()
-    matched_paths: Tuple[str, ...] = ()
+    categories: tuple[str, ...] = ()
+    matched_paths: tuple[str, ...] = ()
     recommendation: str = _RISK_RECOMMENDATIONS[RISK_LOW]
-    review_docs: Tuple[str, ...] = ()
+    review_docs: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PrOptions:
+    epic: int = 0
+    agent: str = ""
+    linear: str = ""
 
 
 @dataclass
@@ -164,8 +185,11 @@ class Plan:
     body: str
     issue: int = 0
     linear: str = ""
+    epic: int = 0
+    agent: str = ""
+    inferred_labels: tuple[str, ...] = ()
     completed_todos: bool = False
-    changes: List[str] = field(default_factory=list)
+    changes: list[str] = field(default_factory=list)
     risk: RiskAssessment = field(default_factory=lambda: RiskAssessment(level=RISK_LOW))
 
 
@@ -222,17 +246,14 @@ def with_linear_ref(body: str, linear_id: str) -> str:
     """Añade de forma idempotente ``- Linear: <ID>`` bajo ``## 2. Issues``."""
     if not linear_id or re.search(rf"\bLinear:\s*{re.escape(linear_id)}\b", body, re.IGNORECASE):
         return body
-    marker = f"{_SECTION_ISSUES}\n"
-    if marker in body:
-        return body.replace(marker, f"{marker}\n- Linear: {linear_id}\n", 1)
-    return f"{body.rstrip()}\n\n{_SECTION_ISSUES}\n\n- Linear: {linear_id}\n"
+    return _insert_issue_line(body, f"- Linear: {linear_id}")
 
 
 def default_body(branch: str, target: str) -> str:
     """Cuerpo con las secciones comunes de issues, PR y TODO (#93)."""
     return (
         f"## 1. Motivación\n\n- Tarea terminada en la rama `{branch}`.\n\n"
-        f"{_SECTION_ISSUES}\n\n"
+        f"{_ISSUES_HEADING}\n\n"
         "## 3. Criterios de aceptación\n\n- [x] `python scripts/py/ci_local.py run` en verde.\n\n"
         "## 4. Paridad antigravity ↔ claude\n\n- [ ] Igual en los dos plugins o asimetría declarada.\n\n"
         "## 5. Artefactos\n\n- Ver los ficheros de la PR.\n\n"
@@ -240,16 +261,56 @@ def default_body(branch: str, target: str) -> str:
     )
 
 
+def _insert_issue_line(body: str, line: str) -> str:
+    if f"{_ISSUES_HEADING}\n" in body:
+        return body.replace(f"{_ISSUES_HEADING}\n", f"{_ISSUES_HEADING}\n\n{line}\n", 1)
+    return f"{body.rstrip()}\n\n{_ISSUES_HEADING}\n\n{line}\n"
+
+
 def with_closes(body: str, issue: int) -> str:
     if issue <= 0 or re.search(_CLOSES.format(n=issue), body, re.IGNORECASE):
         return body
-    marker = f"{_SECTION_ISSUES}\n"
-    if marker in body:
-        return body.replace(marker, f"{marker}\n- Closes #{issue}\n", 1)
-    return f"{body.rstrip()}\n\n{_SECTION_ISSUES}\n\n- Closes #{issue}\n"
+    return _insert_issue_line(body, f"- Closes #{issue}")
 
 
-def _todo_path(root: Path) -> Optional[Path]:
+def with_epic_ref(body: str, epic: int) -> str:
+    if epic <= 0 or re.search(_REFS.format(n=epic), body, re.IGNORECASE):
+        return body
+    return _insert_issue_line(body, f"- Refs #{epic}")
+
+
+def _areas_for_path(norm: str) -> list[str]:
+    areas: list[str] = []
+    sub = _SUBPROJECT_AREA_RE.match(norm)
+    if sub:
+        areas.append(f"area:{sub.group(1)}")
+    for pattern, area in _AREA_PREFIX_RULES:
+        if pattern.search(norm) and area not in areas:
+            areas.append(area)
+    return areas
+
+
+def infer_pr_labels(title: str, paths: Sequence[str], agent: str | None = None) -> list[str]:
+    """Infiere labels estándar (agent:*, type:*, area:*) desde título, agente y rutas tocadas."""
+    labels: list[str] = []
+    resolved_agent = (agent or os.environ.get("AECB_AGENT", "")).strip().lower()
+    if resolved_agent in _AGENT_LABEL_MAP:
+        labels.append(_AGENT_LABEL_MAP[resolved_agent])
+
+    match = _TYPED_TITLE.match(title or "")
+    if match:
+        labels.append(f"type:{match.group('type')}")
+        if "live-editor" in match.group("scope").strip().lower():
+            labels.append(_AREA_LIVE_EDITOR)
+
+    for raw in paths:
+        norm = _normalize_rel(raw).lower()
+        if norm:
+            labels.extend(_areas_for_path(norm))
+    return list(dict.fromkeys(labels))
+
+
+def _todo_path(root: Path) -> Path | None:
     try:
         from docs_map import resolve_doc_path  # noqa: PLC0415
 
@@ -274,7 +335,7 @@ def _parse_status_path(line: str) -> str:
     return _normalize_rel(raw)
 
 
-def collect_changed_paths(root: Path, run: Runner, target: str = "main") -> List[str]:
+def collect_changed_paths(root: Path, run: Runner, target: str = "main") -> list[str]:
     """Recopila rutas únicas tocadas en la rama (diff frente a target + cambios locales)."""
     code, diff_out = run(["git", "diff", "--name-only", f"{target}...HEAD"], root)
     if code != 0 and not target.startswith("origin/"):
@@ -285,7 +346,7 @@ def collect_changed_paths(root: Path, run: Runner, target: str = "main") -> List
     return sorted({p for p in paths if p})
 
 
-def find_applicable_review_docs(root: Path, paths: Sequence[str]) -> List[str]:
+def find_applicable_review_docs(root: Path, paths: Sequence[str]) -> list[str]:
     """Localiza contratos REVIEW.md desde cada directorio tocado hasta la raíz."""
     found: set[str] = set()
     root_resolved = root.resolve()
@@ -307,7 +368,7 @@ def find_applicable_review_docs(root: Path, paths: Sequence[str]) -> List[str]:
     return sorted(found)
 
 
-def _classify_single_path(norm: str) -> Tuple[str, Tuple[str, ...]]:
+def _classify_single_path(norm: str) -> tuple[str, tuple[str, ...]]:
     low = norm.lower()
     leaf = low.rsplit("/", 1)[-1]
     if leaf == "review.md":
@@ -326,9 +387,9 @@ def _classify_single_path(norm: str) -> Tuple[str, Tuple[str, ...]]:
 
 def classify_pr_risk(paths: Sequence[str], review_docs: Sequence[str] = ()) -> RiskAssessment:
     """Clasifica determinísticamente el riesgo de una PR (bajo|medio|alto) según rutas tocadas."""
-    high_cats: List[str] = []
-    med_cats: List[str] = []
-    high_paths: List[str] = []
+    high_cats: list[str] = []
+    med_cats: list[str] = []
+    high_paths: list[str] = []
     code_count = 0
 
     for raw in paths:
@@ -384,7 +445,8 @@ def with_risk_assessment(body: str, assessment: RiskAssessment) -> str:
 
 
 def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target: str = "main",
-               issue: int = 0, linear: str = "") -> Plan:
+               issue: int = 0, options: PrOptions | None = None) -> Plan:
+    opts = options or PrOptions()
     branch = current_branch(root, run)
     valid, _reason = validate_branch_name(branch)
     if not valid:
@@ -392,25 +454,27 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     if not title:
         code, last = run(["git", "log", "-1", "--pretty=format:%s"], root)
         title = last if code == 0 and _TYPED_TITLE.match(last) else ""
-    if not title:
-        raise PhaseError("Falta --title con el formato [type]-[projects]: <título>.")
+    if not title or not _TYPED_TITLE.match(title):
+        raise PhaseError("El --title debe cumplir el formato [type]-[projects]: <título>.")
     number = detect_issue(branch, root, issue)
-    linear_id = detect_linear_issue(root, linear)
+    linear_id = detect_linear_issue(root, opts.linear)
     todo = _todo_path(root)
     completed = bool(todo and todo.is_file() and _COMPLETED.search(todo.read_text(encoding=ENCODING)))
     _, status = run(["git", "status", "--short"], root)
     touched = collect_changed_paths(root, run, target)
     review_docs = find_applicable_review_docs(root, touched)
     risk = classify_pr_risk(touched, review_docs)
-    rendered_body = with_closes(body or default_body(branch, target), number)
+    rendered_body = with_epic_ref(with_closes(body or default_body(branch, target), number), opts.epic)
     rendered_body = with_linear_ref(rendered_body, linear_id)
     rendered_body = with_risk_assessment(rendered_body, risk)
-    return Plan(branch=branch, target=target, title=title, issue=number, linear=linear_id,
-                completed_todos=completed, body=rendered_body,
-                changes=[line for line in status.splitlines() if line.strip()][:15], risk=risk)
+    inferred = tuple(infer_pr_labels(title, touched, agent=opts.agent))
+    return Plan(branch=branch, target=target, title=title, issue=number, linear=linear_id, epic=opts.epic,
+                agent=opts.agent, inferred_labels=inferred, completed_todos=completed,
+                body=rendered_body, changes=[line for line in status.splitlines() if line.strip()][:15],
+                risk=risk)
 
 
-def review_lines(plan: Plan) -> List[str]:
+def review_lines(plan: Plan) -> list[str]:
     cats = ", ".join(plan.risk.categories) if plan.risk.categories else "estándar"
     lines = [
         "=======================================================",
@@ -425,13 +489,17 @@ def review_lines(plan: Plan) -> List[str]:
         lines.append(f"Issue:        #{plan.issue}")
     if plan.linear:
         lines.append(f"Linear:       {plan.linear}")
+    if plan.epic:
+        lines.append(f"Épica:        #{plan.epic}")
+    if plan.inferred_labels:
+        lines.append(f"Labels:       {', '.join(plan.inferred_labels)}")
     if plan.completed_todos:
         lines.append("Tareas [x]:   se archivarán antes del commit")
     lines += ["", "Cambios:", *(plan.changes or ["(sin cambios locales)"]), "", "Cuerpo:", plan.body]
     return lines
 
 
-def declared_checks(root: Path) -> List[List[str]]:
+def declared_checks(root: Path) -> list[list[str]]:
     """``checks`` de docs-map.json: comandos de pre-merge propios del repo (RF-15)."""
     try:
         data = json.loads((root / DOCS_MAP_REL).read_text(encoding=ENCODING))
@@ -463,19 +531,28 @@ def prepare_tree(plan: Plan, root: Path, run: Runner) -> None:
             raise PhaseError("git commit falló (revisa los hooks de pre-commit).")
 
 
-def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> List[str]:
-    if plan.issue <= 0:
-        return []
-    code, raw = run(["gh", "issue", "view", str(plan.issue), "--json", "labels,milestone,projectItems"], root)
-    try:
-        meta = json.loads(raw) if code == 0 else {}
-    except ValueError:
-        meta = {}
-    args: List[str] = []
+def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> list[str]:
+    meta: dict[str, object] = {}
+    if plan.issue > 0:
+        code, raw = run(["gh", "issue", "view", str(plan.issue), "--json", "labels,milestone,projectItems"], root)
+        try:
+            meta = json.loads(raw) if code == 0 else {}
+        except ValueError:
+            meta = {}
+    args: list[str] = []
+    seen_labels: set[str] = set()
     for label in meta.get("labels") or []:
-        args += ["--label", str(label.get("name"))]
-    if (meta.get("milestone") or {}).get("title"):
-        args += ["--milestone", str(meta["milestone"]["title"])]
+        name = str(label.get("name") or "").strip()
+        if name and name not in seen_labels:
+            seen_labels.add(name)
+            args += ["--label", name]
+    for name in plan.inferred_labels:
+        if name and name not in seen_labels:
+            seen_labels.add(name)
+            args += ["--label", name]
+    milestone = meta.get("milestone") if isinstance(meta.get("milestone"), dict) else {}
+    if milestone.get("title"):
+        args += ["--milestone", str(milestone["title"])]
     for item in meta.get("projectItems") or []:
         args += ["--project", str(item.get("title"))]
     return args
@@ -484,7 +561,7 @@ def _issue_meta_args(plan: Plan, root: Path, run: Runner) -> List[str]:
 def _sync_gh_projects(plan: Plan, number: str, status_key: str, root: Path, run: Runner) -> None:
     """Actualiza el estado de la issue/PR en GitHub Projects v2 (fail-open)."""
     try:
-        urls: List[str] = []
+        urls: list[str] = []
         if number:
             code, pr_url = run(["gh", "pr", "view", number, "--json", "url", "--jq", ".url"], root)
             if code == 0 and pr_url.startswith("http"):
@@ -493,8 +570,8 @@ def _sync_gh_projects(plan: Plan, number: str, status_key: str, root: Path, run:
             code, iss_url = run(["gh", "issue", "view", str(plan.issue), "--json", "url", "--jq", ".url"], root)
             if code == 0 and iss_url.startswith("http"):
                 urls.append(iss_url.strip())
-        for url in urls:
-            gh_projects_sync.sync_item_status(url, status_key, root, run=run)
+        if urls:
+            gh_projects_sync.sync_items_status(urls, status_key, root, run=run)
     except Exception as exc:
         print(f"[WARN] Sincronización de GitHub Projects omitida: {exc}", file=sys.stderr)
 
@@ -547,7 +624,7 @@ def _run_steward_after_publish(
     plan: Plan,
     number: str,
     root: Path,
-    runners: Tuple[Runner, Runner, Callable[[str], str]],
+    runners: tuple[Runner, Runner, Callable[[str], str]],
 ) -> int:
     import pr_steward  # noqa: PLC0415
     import pr_steward_ops  # noqa: PLC0415
@@ -555,7 +632,7 @@ def _run_steward_after_publish(
     run, gate_run, ask = runners
     auto = workflow_mode.is_auto(root)
     auto_merge = bool(args.merge or (auto and not args.skip_gate))
-    overrides: Dict[str, object] = {"auto_merge": auto_merge, "base_branch": plan.target}
+    overrides: dict[str, object] = {"auto_merge": auto_merge, "base_branch": plan.target}
     if getattr(args, "steward_max_iters", 0) > 0:
         overrides["max_iters"] = args.steward_max_iters
     if getattr(args, "steward_spend_cap", -1.0) >= 0.0:
@@ -572,7 +649,7 @@ def _run_steward_after_publish(
     return 0
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Fase 4: revisión, gate, commit, push y PR (merge según el modo).")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--title", default="")
@@ -580,6 +657,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--target", default="main")
     parser.add_argument("--issue", type=int, default=0)
     parser.add_argument("--linear", default="", help="Referencia opcional a issue de Linear (ej. ENG-42).")
+    parser.add_argument("--epic", type=int, default=0, help="Número de épica padre para inyectar Refs #N.")
+    parser.add_argument("--agent", default="", help="Agente autor (claude|agy|stitch) para label agent:*.")
     parser.add_argument("--review-only", action="store_true")
     parser.add_argument("--yes", action="store_true", help="No pedir confirmación.")
     parser.add_argument("--merge", action="store_true", help="Fusionar la PR (solo si una persona lo pide).")
@@ -593,7 +672,9 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: Runner = passthrough_runner,
               ask: Callable[[str], str] = input) -> int:
     root = args.repo.resolve()
-    plan = build_plan(root, run, args.title, args.body, args.target, args.issue, getattr(args, "linear", ""))
+    opts = PrOptions(epic=getattr(args, "epic", 0), agent=getattr(args, "agent", ""),
+                     linear=getattr(args, "linear", ""))
+    plan = build_plan(root, run, args.title, args.body, args.target, args.issue, options=opts)
     print("\n".join(review_lines(plan)))
     if args.review_only:
         print("[OK] Modo --review-only: revisión completada sin cambios.")
@@ -622,7 +703,7 @@ def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: 
     return 0
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     try:

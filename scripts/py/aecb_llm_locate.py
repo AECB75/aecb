@@ -22,7 +22,8 @@ import os
 from pathlib import Path
 import subprocess  # nosec B404 - lanza aecb_llm.py sin shell
 import sys
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
+from typing import Any
+from collections.abc import Iterator, Mapping, Sequence
 
 ADDON = "aecb-llm"
 ROOT_VAR = "AECB_LLM_ROOT"
@@ -46,7 +47,7 @@ def _home(environ: Mapping[str, str]) -> Path:
     return Path(raw).expanduser() if raw else Path.home()
 
 
-def _entry(config: Path) -> Dict[str, Any]:
+def _entry(config: Path) -> dict[str, Any]:
     """Registro ``llm`` de un fichero de configuración MCP, o ``{}``."""
     try:
         data = json.loads(config.read_text(encoding=ENCODING) or "{}")
@@ -57,7 +58,7 @@ def _entry(config: Path) -> Dict[str, Any]:
     return entry if isinstance(entry, dict) else {}
 
 
-def remote_url(environ: Optional[Mapping[str, str]] = None) -> str:
+def remote_url(environ: Mapping[str, str] | None = None) -> str:
     """URL del conector remoto registrado (Antigravity ``serverUrl`` o Claude Code ``url``), o ``""``."""
     home = _home(os.environ if environ is None else environ)
     for config in (home / AGY_CONFIG, home / CLAUDE_JSON):
@@ -68,7 +69,7 @@ def remote_url(environ: Optional[Mapping[str, str]] = None) -> str:
     return ""
 
 
-def registered_agy_path(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
+def registered_agy_path(environ: Mapping[str, str] | None = None) -> Path | None:
     """Carpeta del addon según el ``mcp_config.json`` de Antigravity, o ``None``."""
     env = os.environ if environ is None else environ
     args = _entry(_home(env) / AGY_CONFIG).get("args")
@@ -78,7 +79,7 @@ def registered_agy_path(environ: Optional[Mapping[str, str]] = None) -> Optional
     return script.parents[2] if len(script.parents) > 2 else None
 
 
-def _claude_cache(home: Path) -> List[Path]:
+def _claude_cache(home: Path) -> list[Path]:
     base = home / CLAUDE_CACHE
     if not base.is_dir():
         return []
@@ -86,7 +87,7 @@ def _claude_cache(home: Path) -> List[Path]:
     return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
 
 
-def candidates(environ: Optional[Mapping[str, str]] = None, here: Optional[Path] = None) -> Iterator[Path]:
+def candidates(environ: Mapping[str, str] | None = None, here: Path | None = None) -> Iterator[Path]:
     env = os.environ if environ is None else environ
     origin = (here or _HERE).resolve()
     explicit = (env.get(ROOT_VAR) or "").strip()
@@ -102,13 +103,13 @@ def candidates(environ: Optional[Mapping[str, str]] = None, here: Optional[Path]
     yield from _claude_cache(home)
 
 
-def find(environ: Optional[Mapping[str, str]] = None, here: Optional[Path] = None) -> Optional[Path]:
+def find(environ: Mapping[str, str] | None = None, here: Path | None = None) -> Path | None:
     """Carpeta del addon ``llm`` instalado o en el repo; ``None`` si no está."""
     return next((c.resolve() for c in candidates(environ, here) if is_addon(c)), None)
 
 
-def run_cli(root: Path, args: Sequence[str], cwd: Optional[Path] = None, timeout: float = CLI_TIMEOUT_S,
-            environ: Optional[Mapping[str, str]] = None) -> Optional[Dict[str, Any]]:
+def run_cli(root: Path, args: Sequence[str], cwd: Path | None = None, timeout: float = CLI_TIMEOUT_S,
+            environ: Mapping[str, str] | None = None) -> dict[str, Any] | None:
     """Ejecuta ``aecb_llm.py <args>`` y devuelve su salida JSON; ``None`` si falla o no es JSON."""
     env = dict(os.environ if environ is None else environ)
     try:

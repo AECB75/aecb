@@ -7,7 +7,6 @@ import io
 import json
 from pathlib import Path
 import sys
-from typing import Dict
 from unittest.mock import patch
 
 import pytest
@@ -24,7 +23,7 @@ import workflow_mode as wm  # noqa: E402
 from test_complete_task_pr import FakeRunner, TITLE  # noqa: E402
 
 
-def _layers(tmp_path: Path, project: object = None, env: object = None) -> Dict[str, str]:
+def _layers(tmp_path: Path, project: object = None, env: object = None) -> dict[str, str]:
     repo = tmp_path / "repo"
     (repo / ".governance").mkdir(parents=True, exist_ok=True)
     if project is not None:

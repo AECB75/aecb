@@ -24,7 +24,7 @@ Sin embargo, para poder **utilizar este sistema en cualquier empresa externa, cl
 | **Scopes de Commits** | `[cluster]`, `[app]`, `[auth]`, `[net]` hardcodeados en validadores y reglas. | Formato parametrizado `[type]-[scope]: <title>`, donde `[scope]` se autodescubre o se configura en `.agents/config.json`. |
 | **Rutas del Monorepo** | Rutas fijas `<padre>\app\` en scripts Python y PowerShell. | Detección dinámica de la raíz del proyecto (`git rev-parse --show-toplevel` o variable `WORKSPACE_ROOT`). |
 | **Reglas de Portal Web** | Invariante de sincronización de `/portal` en `cmd/server/main.go`. | Trasladado exclusivamente al nivel de proyecto (`app/.agents/rules/portal.md`). El core agnóstico desconoce `/portal`. |
-| **Topología y Servidores** | Referencias explícitas a servidores `equipo local`, `servidor Live` y dominios `*.asuscomm.com`. | Eliminación total. Los entornos se parametrizan como `LOCAL`, `STAGING`/`SANDBOX` y `PRODUCTION`/`LIVE`. |
+| **Topología y Servidores** | Referencias explícitas a servidores `equipo local`, `servidor Live` y dominios `*.asuscomm.com`. | Eliminación total. Los entornos se parametrizan como `DEBUG`, `STAGING`/`SANDBOX` y `PRODUCTION`/`LIVE`. |
 | **Gobernanza Documental** | Dependencia de roles fijos en `.governance/docs-map.json` del laboratorio. | Estructura adaptable basada en la especificación genérica de `docs-governance` (Spine: AGENTS, INDEX, STATUS, LOG, adr/). |
 
 ---

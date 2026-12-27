@@ -20,7 +20,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Deque, Dict, List, Mapping, Optional, Protocol, TextIO, Tuple
+from typing import Any, Protocol, TextIO
+from collections.abc import Mapping
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -41,12 +42,12 @@ ELICIT_METHOD = "elicitation/create"
 class Tools(Protocol):
     """Conjunto de herramientas: definiciones fijas y una llamada que nunca lanza."""
 
-    def names(self) -> Tuple[str, ...]: ...
+    def names(self) -> tuple[str, ...]: ...
 
-    def call(self, name: str, args: Mapping[str, Any], role: str, elicit: Any = None) -> Dict[str, Any]: ...
+    def call(self, name: str, args: Mapping[str, Any], role: str, elicit: Any = None) -> dict[str, Any]: ...
 
 
-def load_proxy(root: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> Optional[Any]:
+def load_proxy(root: Path | None = None, environ: Mapping[str, str] | None = None) -> Any | None:
     """``ProxyTools`` si hay registry en la capa de entorno; ``None`` (sin importar nada) si no."""
     env = os.environ if environ is None else environ
     try:
@@ -70,7 +71,7 @@ def load_proxy(root: Optional[Path] = None, environ: Optional[Mapping[str, str]]
     return mcp_proxy_tools.ProxyTools(registry, MCPPool(registry, env), cache, AuditLog.for_root(root), env)
 
 
-def _text_result(payload: Mapping[str, Any]) -> Dict[str, Any]:
+def _text_result(payload: Mapping[str, Any]) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
             "isError": "error" in payload}
 
@@ -78,7 +79,7 @@ def _text_result(payload: Mapping[str, Any]) -> Dict[str, Any]:
 class Server:
     """Despacho JSON-RPC independiente del transporte."""
 
-    def __init__(self, toolsets: List[Tuple[List[Dict[str, Any]], Tools]], role: str = "") -> None:
+    def __init__(self, toolsets: list[tuple[list[dict[str, Any]], Tools]], role: str = "") -> None:
         self._toolsets = toolsets
         self.role = role
         self.client_can_elicit = False
@@ -87,13 +88,13 @@ class Server:
         """Mismo conjunto de herramientas con otro rol (modo http: el rol lo fija el token)."""
         return Server(self._toolsets, role or self.role)
 
-    def tool_definitions(self) -> List[Dict[str, Any]]:
+    def tool_definitions(self) -> list[dict[str, Any]]:
         return [definition for definitions, _ in self._toolsets for definition in definitions]
 
-    def _owner(self, name: str) -> Optional[Tools]:
+    def _owner(self, name: str) -> Tools | None:
         return next((tools for _, tools in self._toolsets if name in tools.names()), None)
 
-    def dispatch(self, method: str, params: Mapping[str, Any], elicit: Any = None) -> Dict[str, Any]:
+    def dispatch(self, method: str, params: Mapping[str, Any], elicit: Any = None) -> dict[str, Any]:
         if method == "initialize":
             self.client_can_elicit = isinstance((params.get("capabilities") or {}).get("elicitation"), dict)
             return {"protocolVersion": str(params.get("protocolVersion") or PROTOCOL_VERSION),
@@ -114,7 +115,7 @@ class Server:
             return _text_result(owner.call(name, args, self.role, elicit if self.client_can_elicit else None))
         raise KeyError(method)
 
-    def handle(self, message: Mapping[str, Any], elicit: Any = None) -> Optional[Dict[str, Any]]:
+    def handle(self, message: Mapping[str, Any], elicit: Any = None) -> dict[str, Any] | None:
         """Respuesta a una petición, o ``None`` para notificaciones y respuestas del cliente."""
         method = message.get("method")
         if not isinstance(method, str) or "id" not in message:
@@ -134,10 +135,10 @@ class StdioChannel:
     def __init__(self, stdin: TextIO, stdout: TextIO) -> None:
         self._stdin = stdin
         self._stdout = stdout
-        self._pending: Deque[Dict[str, Any]] = deque()
+        self._pending: deque[dict[str, Any]] = deque()
         self._next_id = 0
 
-    def _read_line(self) -> Optional[Dict[str, Any]]:
+    def _read_line(self) -> dict[str, Any] | None:
         for line in self._stdin:
             try:
                 message = json.loads(line)
@@ -147,14 +148,14 @@ class StdioChannel:
                 return message
         return None
 
-    def next_message(self) -> Optional[Dict[str, Any]]:
+    def next_message(self) -> dict[str, Any] | None:
         return self._pending.popleft() if self._pending else self._read_line()
 
     def send(self, message: Mapping[str, Any]) -> None:
         self._stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
         self._stdout.flush()
 
-    def elicit(self, text: str, schema: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def elicit(self, text: str, schema: dict[str, Any]) -> dict[str, Any] | None:
         """Pide confirmación a la persona (``elicitation/create``) y espera su respuesta."""
         self._next_id += 1
         request_id = f"llm-{self._next_id}"
@@ -181,10 +182,10 @@ def serve(stdin: TextIO, stdout: TextIO, server: Server) -> None:
             channel.send(response)
 
 
-def build_server(root: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None,
-                 core: Optional[Tuple[List[Dict[str, Any]], Tools]] = None) -> Server:
+def build_server(root: Path | None = None, environ: Mapping[str, str] | None = None,
+                 core: tuple[list[dict[str, Any]], Tools] | None = None) -> Server:
     """Núcleo (si lo hay) más el proxy si la capa de entorno lo activa al arrancar."""
-    toolsets: List[Tuple[List[Dict[str, Any]], Tools]] = [core] if core is not None else []
+    toolsets: list[tuple[list[dict[str, Any]], Tools]] = [core] if core is not None else []
     proxy = load_proxy(root, environ)
     role = ""
     if proxy is not None:
@@ -195,15 +196,15 @@ def build_server(root: Optional[Path] = None, environ: Optional[Mapping[str, str
     return Server(toolsets, role)
 
 
-def core_tools(root: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None,
-               allow_paths: bool = True) -> Tuple[List[Dict[str, Any]], Tools]:
+def core_tools(root: Path | None = None, environ: Mapping[str, str] | None = None,
+               allow_paths: bool = True) -> tuple[list[dict[str, Any]], Tools]:
     """``llm_status`` y ``llm_run`` del núcleo."""
     import aecb_llm_tools  # noqa: PLC0415 - evita cargar el núcleo en pruebas del proxy
 
     return aecb_llm_tools.definitions(), aecb_llm_tools.CoreTools(root, environ, allow_paths)
 
 
-def serve_http(environ: Optional[Mapping[str, str]] = None, root: Optional[Path] = None) -> Any:
+def serve_http(environ: Mapping[str, str] | None = None, root: Path | None = None) -> Any:
     """Servidor HTTP (RF-16) listo para ``serve_forever``: núcleo sin ``paths`` más el proxy si lo hay."""
     import aecb_llm_server_http as remote  # noqa: PLC0415 - solo en modo http
 

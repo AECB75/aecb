@@ -8,13 +8,14 @@ Solo Python 3 stdlib. Espejado en ``aecb-cc/scripts/py/`` vía ``sync_harness.py
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 from urllib.parse import urlparse
 
 _HERE = Path(__file__).resolve().parent
@@ -53,6 +54,7 @@ K_STEP_TIMEOUT = "step_timeout_s"
 K_AUTO_REBASE = "auto_rebase"
 _STATE_CHANGES_REQ = "CHANGES_REQUESTED"
 _K_IN_REPLY_TO = "in_reply_to_id"
+_K_AUTO_MERGE_ALLOWED = "autoMergeAllowed"
 
 _FAIL_STATES = frozenset({"FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "CANCELLED", "STARTUP_FAILURE", "FAIL"})
 _PENDING_STATES = frozenset({"PENDING", "QUEUED", "IN_PROGRESS", "WAITING", "EXPECTED", "REQUESTED"})
@@ -65,7 +67,7 @@ _PR_VIEW_FIELDS = (
     "mergeStateStatus,reviewDecision,statusCheckRollup,comments,reviews"
 )
 
-Runner = Callable[[Sequence[str], Path], Tuple[int, str]]
+Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 
 
 class StewardError(Exception):
@@ -82,7 +84,7 @@ class StewardConfig:
     fast_ci: bool = False
     auto_rebase: bool = True
     auto_merge: bool = False
-    fix_cmd: Tuple[str, ...] = ()
+    fix_cmd: tuple[str, ...] = ()
     base_branch: str = ""
     poll_interval_s: float = 0.0
     step_cost_usd: float = 0.0
@@ -90,7 +92,7 @@ class StewardConfig:
 
 @dataclass(frozen=True)
 class InspectOptions:
-    gate_run: Optional[Runner] = None
+    gate_run: Runner | None = None
     fast_ci: bool = False
     skip_local_ci: bool = False
     base_override: str = ""
@@ -123,21 +125,26 @@ class PrInspection:
     mergeable: str
     merge_state: str
     review_decision: str
-    remote_checks: Tuple[CheckItem, ...]
+    remote_checks: tuple[CheckItem, ...]
     local_ci_ok: bool
     local_ci_summary: str
     has_rebase_conflict: bool
     behind_base: bool
-    pending_comments: Tuple[ReviewComment, ...]
-    recommendations: Tuple[str, ...]
+    pending_comments: tuple[ReviewComment, ...]
+    recommendations: tuple[str, ...]
+    auto_merge_allowed: bool = False
 
     @property
-    def failing_remote_checks(self) -> Tuple[CheckItem, ...]:
+    def failing_remote_checks(self) -> tuple[CheckItem, ...]:
         return tuple(c for c in self.remote_checks if c.state == STATE_CHECK_FAIL)
 
     @property
-    def pending_remote_checks(self) -> Tuple[CheckItem, ...]:
+    def pending_remote_checks(self) -> tuple[CheckItem, ...]:
         return tuple(c for c in self.remote_checks if c.state == STATE_CHECK_PENDING)
+
+    @property
+    def passing_remote_checks(self) -> tuple[CheckItem, ...]:
+        return tuple(c for c in self.remote_checks if c.state == STATE_CHECK_PASS)
 
     @property
     def is_green(self) -> bool:
@@ -145,24 +152,39 @@ class PrInspection:
             self.state.upper() == "OPEN"
             and self.local_ci_ok
             and not self.has_rebase_conflict
+            and bool(self.passing_remote_checks)
             and not self.failing_remote_checks
             and not self.pending_remote_checks
             and self.review_decision.upper() != _STATE_CHANGES_REQ
             and not self.pending_comments
         )
 
-    def to_dict(self) -> Dict[str, Any]:
+    @property
+    def can_queue_auto_merge(self) -> bool:
+        return (
+            self.state.upper() == "OPEN"
+            and self.auto_merge_allowed
+            and self.local_ci_ok
+            and not self.has_rebase_conflict
+            and not self.failing_remote_checks
+            and bool(self.pending_remote_checks)
+            and self.review_decision.upper() != _STATE_CHANGES_REQ
+            and not self.pending_comments
+        )
+
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["failing_remote_checks"] = [asdict(c) for c in self.failing_remote_checks]
         data["pending_remote_checks"] = [asdict(c) for c in self.pending_remote_checks]
         data["is_green"] = self.is_green
+        data["can_queue_auto_merge"] = self.can_queue_auto_merge
         return data
 
 
 @dataclass(frozen=True)
 class IterationRecord:
     iteration: int
-    actions: Tuple[str, ...]
+    actions: tuple[str, ...]
     local_ci_ok: bool
     remote_failing: int
     remote_pending: int
@@ -182,12 +204,12 @@ class StewardResult:
     spent_usd: float
     tokens_used: int
     merged: bool
-    inspection: Optional[PrInspection]
-    history: Tuple[IterationRecord, ...]
+    inspection: PrInspection | None
+    history: tuple[IterationRecord, ...]
     detail: str
     exit_code: int
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "stop_reason": self.stop_reason,
             "pr_number": self.pr_number,
@@ -203,7 +225,7 @@ class StewardResult:
         }
 
 
-def default_runner(argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+def default_runner(argv: Sequence[str], cwd: Path) -> tuple[int, str]:
     """Ejecuta un comando sin shell=True y devuelve (código, stdout|stderr)."""
     try:
         proc = subprocess.run(  # noqa: S603
@@ -224,7 +246,7 @@ def sanitize_comment_text(raw: str, limit: int = 240) -> str:
     return clean if len(clean) <= limit else clean[: max(1, limit - 3)].rstrip() + "..."
 
 
-def _num_val(raw: Any) -> Optional[float]:
+def _num_val(raw: Any) -> float | None:
     if isinstance(raw, bool) or raw is None:
         return None
     try:
@@ -261,8 +283,8 @@ def _bool_setting(cfg: aecb_config.Config, key: str, default: bool) -> bool:
 
 def resolve_config(
     root: Path,
-    overrides: Optional[Mapping[str, Any]] = None,
-    environ: Optional[Mapping[str, str]] = None,
+    overrides: Mapping[str, Any] | None = None,
+    environ: Mapping[str, str] | None = None,
 ) -> StewardConfig:
     """Carga límites y opciones desde `.governance/aecb.json`, `env.json` y `AECB_PR_STEWARD_*`."""
     try:
@@ -298,7 +320,7 @@ def _normalize_check_state(bucket: str, state: str, status: str) -> str:
     return STATE_CHECK_PASS
 
 
-def _parse_json_list(raw: str) -> List[Dict[str, Any]]:
+def _parse_json_list(raw: str) -> list[dict[str, Any]]:
     text = (raw or "").strip()
     if not text.startswith("["):
         return []
@@ -309,9 +331,9 @@ def _parse_json_list(raw: str) -> List[Dict[str, Any]]:
         return []
 
 
-def parse_checks(checks_raw: str, rollup: Sequence[Mapping[str, Any]] = ()) -> Tuple[CheckItem, ...]:
+def parse_checks(checks_raw: str, rollup: Sequence[Mapping[str, Any]] = ()) -> tuple[CheckItem, ...]:
     """Normaliza checks de `gh pr checks --json` con respaldo en `statusCheckRollup`."""
-    items: List[CheckItem] = [
+    items: list[CheckItem] = [
         CheckItem(
             name=str(row.get("name") or row.get("context") or "check"),
             state=_normalize_check_state(str(row.get("bucket") or ""), str(row.get("state") or ""), str(row.get("status") or "")),
@@ -338,8 +360,8 @@ def _author_name(item: Mapping[str, Any]) -> str:
     return "reviewer"
 
 
-def _collect_review_requests(reviews: Sequence[Any]) -> List[ReviewComment]:
-    latest: Dict[str, Tuple[str, str]] = {}
+def _collect_review_requests(reviews: Sequence[Any]) -> list[ReviewComment]:
+    latest: dict[str, tuple[str, str]] = {}
     for rev in reviews:
         if not isinstance(rev, Mapping):
             continue
@@ -352,9 +374,9 @@ def _collect_review_requests(reviews: Sequence[Any]) -> List[ReviewComment]:
     ]
 
 
-def _collect_inline_comments(inline_comments: Sequence[Mapping[str, Any]]) -> List[ReviewComment]:
+def _collect_inline_comments(inline_comments: Sequence[Mapping[str, Any]]) -> list[ReviewComment]:
     replied = {int(c[_K_IN_REPLY_TO]) for c in inline_comments if isinstance(c, Mapping) and c.get(_K_IN_REPLY_TO)}
-    found: List[ReviewComment] = []
+    found: list[ReviewComment] = []
     for item in inline_comments:
         if not isinstance(item, Mapping) or item.get(_K_IN_REPLY_TO):
             continue
@@ -369,8 +391,8 @@ def _collect_inline_comments(inline_comments: Sequence[Mapping[str, Any]]) -> Li
     return found
 
 
-def _collect_pr_comments(comments: Sequence[Any]) -> List[ReviewComment]:
-    found: List[ReviewComment] = []
+def _collect_pr_comments(comments: Sequence[Any]) -> list[ReviewComment]:
+    found: list[ReviewComment] = []
     for item in comments:
         if not isinstance(item, Mapping):
             continue
@@ -383,7 +405,7 @@ def _collect_pr_comments(comments: Sequence[Any]) -> List[ReviewComment]:
 def parse_pending_comments(
     view_data: Mapping[str, Any],
     inline_comments: Sequence[Mapping[str, Any]] = (),
-) -> Tuple[ReviewComment, ...]:
+) -> tuple[ReviewComment, ...]:
     """Extrae revisiones `CHANGES_REQUESTED`, comentarios inline sin responder y comentarios recientes."""
     found = _collect_review_requests(view_data.get("reviews") or ())
     found.extend(_collect_inline_comments(inline_comments))
@@ -396,7 +418,7 @@ def _repo_slug_from_url(url: str) -> str:
     return f"{parts[0]}/{parts[1]}" if len(parts) >= 4 and parts[2] == "pull" else ""
 
 
-def _check_git_rebase(root: Path, base_branch: str, run: Runner) -> Tuple[bool, bool]:
+def _check_git_rebase(root: Path, base_branch: str, run: Runner) -> tuple[bool, bool]:
     if run(["git", "fetch", "origin", base_branch], root)[0] != 0:
         return False, False
     c_rev, rev_out = run(["git", "rev-list", "--left-right", "--count", f"origin/{base_branch}...HEAD"], root)
@@ -405,7 +427,7 @@ def _check_git_rebase(root: Path, base_branch: str, run: Runner) -> Tuple[bool, 
     return behind, c_tree == 1
 
 
-def _fetch_pr_view(root: Path, pr_number: int, run: Runner) -> Dict[str, Any]:
+def _fetch_pr_view(root: Path, pr_number: int, run: Runner) -> dict[str, Any]:
     view_cmd = ["gh", "pr", "view", *([str(pr_number)] if pr_number > 0 else []), "--json", _PR_VIEW_FIELDS]
     code, raw_view = run(view_cmd, root)
     if code != 0:
@@ -419,7 +441,7 @@ def _fetch_pr_view(root: Path, pr_number: int, run: Runner) -> Dict[str, Any]:
     return data
 
 
-def _run_local_ci(root: Path, opts: InspectOptions, run: Runner) -> Tuple[bool, str]:
+def _run_local_ci(root: Path, opts: InspectOptions, run: Runner) -> tuple[bool, str]:
     if opts.skip_local_ci:
         return True, "omitido"
     local = root / "scripts" / "py" / "ci_local.py"
@@ -430,15 +452,33 @@ def _run_local_ci(root: Path, opts: InspectOptions, run: Runner) -> Tuple[bool, 
     return ci_rc == 0, ("OK" if ci_rc == 0 else sanitize_comment_text(ci_out or f"ci_local exit {ci_rc}", 160))
 
 
-def _build_recommendations(info_flags: Tuple[bool, Sequence[CheckItem], Sequence[CheckItem], bool, bool, Sequence[ReviewComment]]) -> Tuple[str, ...]:
-    local_ok, failing, pending, conflict, behind, comments = info_flags
-    recs: List[str] = []
+def _fetch_auto_merge_allowed(root: Path, slug: str, view_data: Mapping[str, Any], run: Runner) -> bool:
+    if _K_AUTO_MERGE_ALLOWED in view_data:
+        return bool(view_data.get(_K_AUTO_MERGE_ALLOWED))
+    cmd = ["gh", "repo", "view", *([slug] if slug else []), "--json", _K_AUTO_MERGE_ALLOWED]
+    rc, raw = run(cmd, root)
+    if rc != 0 or not raw.strip().startswith("{"):
+        return False
+    try:
+        parsed = json.loads(raw)
+        return bool(parsed.get(_K_AUTO_MERGE_ALLOWED)) if isinstance(parsed, dict) else False
+    except ValueError:
+        return False
+
+
+def _build_recommendations(
+    info_flags: tuple[bool, Sequence[CheckItem], Sequence[CheckItem], Sequence[CheckItem], bool, bool, Sequence[ReviewComment]],
+) -> tuple[str, ...]:
+    local_ok, all_remote, failing, pending, conflict, behind, comments = info_flags
+    recs: list[str] = []
     if conflict:
         recs.append("Resolver conflictos de rebase frente a la rama base (git fetch && git rebase).")
     elif behind:
         recs.append("Actualizar rama con rebase limpio sobre origin/<base>.")
     if not local_ok:
         recs.append("Corregir fallos reportados por ci_local.py antes de volver a publicar.")
+    if not all_remote:
+        recs.append("Esperar al menos un check remoto en verde (fail-closed: sin checks remotos).")
     if failing:
         recs.append("Corregir checks remotos en rojo: " + ", ".join(c.name for c in failing[:5]))
     if pending:
@@ -449,7 +489,7 @@ def _build_recommendations(info_flags: Tuple[bool, Sequence[CheckItem], Sequence
 
 
 def inspect_pr(
-    root: Path, pr_number: int = 0, run: Optional[Runner] = None, options: Optional[InspectOptions] = None,
+    root: Path, pr_number: int = 0, run: Runner | None = None, options: InspectOptions | None = None,
 ) -> PrInspection:
     """Inspecciona PR abierta (`gh pr view/checks`), `ci_local.py`, rebase y comentarios pendientes."""
     active_run = run or default_runner
@@ -462,6 +502,7 @@ def inspect_pr(
     _, raw_checks = active_run(["gh", "pr", "checks", str(number), "--json", "name,state,bucket,description"], root)
     remote_checks = parse_checks(raw_checks, view_data.get("statusCheckRollup") or ())
     slug = _repo_slug_from_url(url)
+    auto_merge_allowed = _fetch_auto_merge_allowed(root, slug, view_data, active_run)
     api_target = f"repos/{slug}/pulls/{number}/comments" if slug else f"repos/:owner/:repo/pulls/{number}/comments"
     c_api, raw_inline = active_run(["gh", "api", api_target], root)
     pending_comments = parse_pending_comments(view_data, _parse_json_list(raw_inline) if c_api == 0 else [])
@@ -475,7 +516,7 @@ def inspect_pr(
     local_ok, local_summary = _run_local_ci(root, opts, active_run)
     failing = [c for c in remote_checks if c.state == STATE_CHECK_FAIL]
     pending = [c for c in remote_checks if c.state == STATE_CHECK_PENDING]
-    recs = _build_recommendations((local_ok, failing, pending, has_conflict, behind_base, pending_comments))
+    recs = _build_recommendations((local_ok, remote_checks, failing, pending, has_conflict, behind_base, pending_comments))
     return PrInspection(
         pr_number=number, url=url, title=sanitize_comment_text(str(view_data.get("title") or ""), 160),
         state=str(view_data.get("state") or "OPEN").upper(), head_branch=str(view_data.get("headRefName") or ""),
@@ -483,6 +524,7 @@ def inspect_pr(
         review_decision=str(view_data.get("reviewDecision") or ""), remote_checks=remote_checks,
         local_ci_ok=local_ok, local_ci_summary=local_summary, has_rebase_conflict=has_conflict,
         behind_base=behind_base, pending_comments=pending_comments, recommendations=recs,
+        auto_merge_allowed=auto_merge_allowed,
     )
 
 
@@ -500,14 +542,14 @@ def write_stop_signal(root: Path, pr_number: int = 0, reason: str = "Parada segu
     payload = {
         "stopped": True, "pr": pr_number,
         "reason": sanitize_comment_text(reason, 200) or "Parada segura solicitada",
-        "requested_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "requested_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     with file_lock.file_lock(_agents_path(root, STOP_LOCK)):
         file_lock.write_atomic(target, json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding=ENCODING)
     return target
 
 
-def is_stop_requested(root: Path, pr_number: int = 0) -> Tuple[bool, str]:
+def is_stop_requested(root: Path, pr_number: int = 0) -> tuple[bool, str]:
     candidates = [stop_signal_path(root, pr_number), stop_signal_path(root, 0)] if pr_number > 0 else [stop_signal_path(root, 0)]
     for path in candidates:
         if not path.is_file():
@@ -540,7 +582,7 @@ def save_state(root: Path, payload: Mapping[str, Any]) -> Path:
     return target
 
 
-def load_state(root: Path) -> Dict[str, Any]:
+def load_state(root: Path) -> dict[str, Any]:
     target = _agents_path(root, STATE_FILE)
     if not target.is_file():
         return {}

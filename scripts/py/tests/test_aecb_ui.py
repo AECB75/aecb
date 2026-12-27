@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import time
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
@@ -148,7 +148,7 @@ def test_stale_usage_cache(tmp_path: Path) -> None:
 
 # --------------------------------------------------------------------------- avisos
 
-def _cfg(tmp_path: Path, env: Dict[str, str]) -> aecb_config.Config:
+def _cfg(tmp_path: Path, env: dict[str, str]) -> aecb_config.Config:
     return aecb_config.load(tmp_path, env)
 
 
@@ -164,11 +164,11 @@ def test_notify_modes(tmp_path: Path) -> None:
 
 
 def _transcript(tmp_path: Path, seconds_ago: float) -> str:
-    start = datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)
+    start = datetime.now(UTC) - timedelta(seconds=seconds_ago)
     rows = [
         {"type": "user", "message": {"content": "haz algo"}, "timestamp": start.isoformat()},
         {"type": "user", "message": {"content": [{"type": "tool_result", "content": "x"}]},
-         "timestamp": datetime.now(timezone.utc).isoformat()},
+         "timestamp": datetime.now(UTC).isoformat()},
     ]
     path = tmp_path / "t.jsonl"
     path.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
@@ -269,7 +269,7 @@ def test_merge_recommendations(tmp_path: Path) -> None:
 
 def test_usage_without_ccusage(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
     monkeypatch.setattr(ui.shutil, "which", lambda _name: None)
-    assert ui.main(["usage"]) == 0
+    assert ui.main(["usage", "--harness", "claude"]) == 0
     assert "npm install -g ccusage" in capsys.readouterr().out
 
 
@@ -283,7 +283,60 @@ def test_plain_agy_context_from_monitor(monkeypatch: pytest.MonkeyPatch) -> None
 def test_status_per_harness(capsys: pytest.CaptureFixture) -> None:
     assert ui.main(["status", "--harness", "agy"]) == 0
     out = capsys.readouterr().out
+    assert "harness: agy" in out
     assert "statusline (CLI de Antigravity)" in out and "ccusage: no aplica" in out
+
+
+def test_harness_autodetect_defaults_to_agy_without_claude_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("CLAUDECODE", raising=False)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+
+    assert ui.main(["status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "harness: agy" in status_out
+    assert "statusline (CLI de Antigravity)" in status_out
+
+    assert ui.main(["statusline", "on"]) == 0
+    sl_out = capsys.readouterr().out
+    agy_settings = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
+    assert agy_settings.is_file()
+    assert "[agy]" in sl_out and str(agy_settings) in sl_out
+    assert not (tmp_path / ".claude" / "settings.json").exists()
+
+    # Explicit --harness claude overrides auto-detection
+    assert ui.main(["status", "--harness", "claude"]) == 0
+    override_out = capsys.readouterr().out
+    assert "harness: claude" in override_out
+    assert "ccusage: ui.ccusage=" in override_out
+
+
+@pytest.mark.parametrize("env_var", ["CLAUDE_PLUGIN_ROOT", "CLAUDECODE"])
+def test_harness_autodetect_defaults_to_claude_with_env_marker(
+    env_var: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("CLAUDE_PLUGIN_ROOT", raising=False)
+    monkeypatch.delenv("CLAUDECODE", raising=False)
+    monkeypatch.setenv(env_var, "1")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+
+    assert ui.main(["status"]) == 0
+    status_out = capsys.readouterr().out
+    assert "harness: claude" in status_out
+
+    assert ui.main(["statusline", "on"]) == 0
+    sl_out = capsys.readouterr().out
+    claude_settings = tmp_path / ".claude" / "settings.json"
+    assert claude_settings.is_file()
+    assert "[claude]" in sl_out and str(claude_settings) in sl_out
+    assert not (tmp_path / ".gemini" / "antigravity-cli" / "settings.json").exists()
+
+    monkeypatch.setattr(ui.shutil, "which", lambda _name: None)
+    assert ui.main(["usage"]) == 0
+    assert "npm install -g ccusage" in capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------- usage en Antigravity (#123)
@@ -342,7 +395,7 @@ def test_agy_observe_marks_turn_start_and_confirmation(tmp_path: Path) -> None:
     pending = {**base, "agent_state": "tool_use", "tool_confirmation_pending": True}
     assert nt.agy_observe(pending, now=125.0, tmp=tmp_path) == nt.EVENT_NOTIFICATION
     assert nt.agy_observe(pending, now=126.0, tmp=tmp_path) is None
-    now = datetime.fromtimestamp(150.0, tz=timezone.utc)
+    now = datetime.fromtimestamp(150.0, tz=UTC)
     assert nt.agy_turn_seconds({"conversationId": "c-1"}, now, tmp=tmp_path) == 40.0
     assert nt.agy_turn_seconds({"conversationId": "otra"}, now, tmp=tmp_path) is None
     assert nt.agy_state_path("", tmp_path) is None

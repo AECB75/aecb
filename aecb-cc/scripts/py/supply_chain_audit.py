@@ -40,7 +40,7 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Callable, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
+from collections.abc import Callable, Iterable, Iterator, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -80,7 +80,7 @@ EXCLUDED_DIRS = frozenset({
 })
 PACKAGE_JSON = "package.json"
 PYPROJECT = "pyproject.toml"
-STACK_MARKERS: Dict[str, Tuple[str, ...]] = {
+STACK_MARKERS: dict[str, tuple[str, ...]] = {
     "node": (PACKAGE_JSON,),
     "python": (PYPROJECT, "requirements.txt", "setup.py"),
     "go": ("go.mod",),
@@ -100,7 +100,7 @@ _URL = re.compile(r"(?:index-url|extra-index-url|registry|trusted-host)\s*[=\s]\
 _REQ_LINE = re.compile(r"^\s*([A-Za-z0-9_.\-\[\]]+)\s*(.*)$")
 _NET_ERROR = re.compile(r"(network|connection|resolve|timed? ?out|ENOTFOUND|EAI_AGAIN|offline|unreachable)", re.I)
 
-SCA_TOOLS: Dict[str, Tuple[str, Tuple[str, ...]]] = {
+SCA_TOOLS: dict[str, tuple[str, tuple[str, ...]]] = {
     "pip-audit": ("python", ("pip-audit", "--progress-spinner", "off")),
     "npm": ("node", ("npm", "audit", "--audit-level=high")),
     "govulncheck": ("go", ("govulncheck", "./...")),
@@ -125,7 +125,7 @@ class ToolRun:
 
 
 ToolRunner = Callable[[Sequence[str], Path, int], ToolRun]
-Which = Callable[[str], Optional[str]]
+Which = Callable[[str], str | None]
 
 
 def _run_tool(argv: Sequence[str], cwd: Path, timeout_s: int) -> ToolRun:
@@ -160,15 +160,15 @@ def _read(path: Path) -> str:
         return ""
 
 
-def detect_stacks(root: Path) -> Tuple[str, ...]:
+def detect_stacks(root: Path) -> tuple[str, ...]:
     return tuple(s for s, markers in STACK_MARKERS.items() if any((root / m).is_file() for m in markers))
 
 
 # --------------------------------------------------------------------------- comprobaciones
 
 
-def check_lockfiles(root: Path, stacks: Sequence[str]) -> List[Finding]:
-    found: List[Finding] = []
+def check_lockfiles(root: Path, stacks: Sequence[str]) -> list[Finding]:
+    found: list[Finding] = []
     pkg = root / PACKAGE_JSON
     if "node" in stacks and _has_node_deps(pkg) and not any((root / n).is_file() for n in NODE_LOCKS):
         found.append(Finding(C_LOCKFILE, SEV_HIGH, PACKAGE_JSON, "dependencias sin lockfile (package-lock.json, pnpm-lock.yaml...)"))
@@ -192,8 +192,8 @@ def _has_py_deps(pyproject: Path) -> bool:
     return bool(re.search(r"^\s*dependencies\s*=\s*\[\s*['\"]", _read(pyproject), re.MULTILINE))
 
 
-def check_requirements(root: Path, path: Path, allowed: Sequence[str]) -> List[Finding]:
-    found: List[Finding] = []
+def check_requirements(root: Path, path: Path, allowed: Sequence[str]) -> list[Finding]:
+    found: list[Finding] = []
     rel = _rel(root, path)
     for number, line in enumerate(_read(path).splitlines(), start=1):
         text = line.split(" #", 1)[0].strip()
@@ -208,24 +208,25 @@ def check_requirements(root: Path, path: Path, allowed: Sequence[str]) -> List[F
     return found
 
 
-def _registry_findings(rel: str, number: int, line: str, allowed: Sequence[str]) -> List[Finding]:
+def _registry_findings(rel: str, number: int, line: str, allowed: Sequence[str]) -> list[Finding]:
     match = _URL.search(line)
     if not match:
         return []
-    url = match.group(1).rstrip("/")
-    if url.startswith("http://"):
+    raw_url = match.group(1)
+    url = raw_url.rstrip("/")
+    if raw_url.lower().startswith("http://"):
         return [Finding(C_REGISTRY, SEV_HIGH, f"{rel}:{number}", f"registro sin TLS: {url}")]
-    if url.startswith("https://") and not any(url.startswith(a) for a in allowed):
+    if raw_url.lower().startswith("https://") and not sp.is_allowed_registry(raw_url, allowed):
         return [Finding(C_REGISTRY, SEV_MEDIUM, f"{rel}:{number}", f"registro fuera de allowed_registries: {url}")]
     return []
 
 
-def check_registry_file(root: Path, path: Path, allowed: Sequence[str]) -> List[Finding]:
+def check_registry_file(root: Path, path: Path, allowed: Sequence[str]) -> list[Finding]:
     return registry_text_findings(_rel(root, path), _read(path), allowed)
 
 
-def registry_text_findings(rel: str, text: str, allowed: Sequence[str]) -> List[Finding]:
-    found: List[Finding] = []
+def registry_text_findings(rel: str, text: str, allowed: Sequence[str]) -> list[Finding]:
+    found: list[Finding] = []
     for number, line in enumerate(text.splitlines(), start=1):
         if line.strip().startswith(("#", ";")):
             continue
@@ -233,14 +234,14 @@ def registry_text_findings(rel: str, text: str, allowed: Sequence[str]) -> List[
     return found
 
 
-def check_workflow(root: Path, path: Path) -> List[Finding]:
+def check_workflow(root: Path, path: Path) -> list[Finding]:
     return workflow_findings(_rel(root, path), _read(path))
 
 
-def workflow_findings(rel: str, text: str) -> List[Finding]:
+def workflow_findings(rel: str, text: str) -> list[Finding]:
     """Actions sin SHA, write-all e inyección en run: sobre el texto de un workflow."""
-    found: List[Finding] = []
-    run_indent: Optional[int] = None
+    found: list[Finding] = []
+    run_indent: int | None = None
     for number, line in enumerate(text.splitlines(), start=1):
         where = f"{rel}:{number}"
         indent = len(line) - len(line.lstrip())
@@ -260,7 +261,7 @@ def workflow_findings(rel: str, text: str) -> List[Finding]:
     return found
 
 
-def _image_finding(where: str, image: str) -> Optional[Finding]:
+def _image_finding(where: str, image: str) -> Finding | None:
     if image.lower() == "scratch" or "$" in image or "@sha256:" in image:
         return None
     name = image.rsplit("/", 1)[-1]
@@ -271,13 +272,13 @@ def _image_finding(where: str, image: str) -> Optional[Finding]:
     return None
 
 
-def check_container(root: Path, path: Path) -> List[Finding]:
+def check_container(root: Path, path: Path) -> list[Finding]:
     return container_findings(_rel(root, path), _read(path), path.name.lower().startswith(("dockerfile", "containerfile")))
 
 
-def container_findings(rel: str, text: str, is_dockerfile: bool) -> List[Finding]:
+def container_findings(rel: str, text: str, is_dockerfile: bool) -> list[Finding]:
     """Imágenes sin etiqueta o con :latest en un Dockerfile o un compose."""
-    found: List[Finding] = []
+    found: list[Finding] = []
     stages: set = set()
     for number, line in enumerate(text.splitlines(), start=1):
         match = _FROM.match(line) if is_dockerfile else _IMAGE.match(line)
@@ -294,11 +295,11 @@ def container_findings(rel: str, text: str, is_dockerfile: bool) -> List[Finding
     return found
 
 
-def check_mcp(root: Path, path: Path) -> List[Finding]:
+def check_mcp(root: Path, path: Path) -> list[Finding]:
     return mcp_findings(_rel(root, path), _read(path))
 
 
-def mcp_findings(rel: str, text: str) -> List[Finding]:
+def mcp_findings(rel: str, text: str) -> list[Finding]:
     """Servidores MCP lanzados con npx/uvx sin versión fijada."""
     try:
         data = json.loads(text or "{}")
@@ -307,7 +308,7 @@ def mcp_findings(rel: str, text: str) -> List[Finding]:
     servers = data.get("mcpServers") or data.get("servers") if isinstance(data, dict) else None
     if not isinstance(servers, dict):
         return []
-    found: List[Finding] = []
+    found: list[Finding] = []
     for name, spec in sorted(servers.items()):
         if not isinstance(spec, dict) or spec.get("command") not in ("npx", "uvx", "bunx", "pnpx"):
             continue
@@ -318,8 +319,8 @@ def mcp_findings(rel: str, text: str) -> List[Finding]:
     return found
 
 
-def scan_files(root: Path, policy: sp.SecurityPolicy) -> List[Finding]:
-    found: List[Finding] = []
+def scan_files(root: Path, policy: sp.SecurityPolicy) -> list[Finding]:
+    found: list[Finding] = []
     allowed = policy.allowed_registries
     for path in iter_files(root):
         name = path.name.lower()
@@ -340,9 +341,9 @@ def scan_files(root: Path, policy: sp.SecurityPolicy) -> List[Finding]:
 # --------------------------------------------------------------------------- herramientas SCA
 
 
-def tools_to_run(policy: sp.SecurityPolicy, stacks: Sequence[str], sca: bool) -> Tuple[List[str], List[str]]:
+def tools_to_run(policy: sp.SecurityPolicy, stacks: Sequence[str], sca: bool) -> tuple[list[str], list[str]]:
     """(obligatorias, opcionales) para los stacks presentes."""
-    required = list(policy.tools_for(stacks))
+    required = [t for t in policy.tools_for(stacks) if t in SCA_TOOLS]
     optional = []
     if sca:
         optional = [t for t, (stack, _argv) in SCA_TOOLS.items()
@@ -351,9 +352,9 @@ def tools_to_run(policy: sp.SecurityPolicy, stacks: Sequence[str], sca: bool) ->
 
 
 def run_sca(root: Path, policy: sp.SecurityPolicy, stacks: Sequence[str], sca: bool,
-            runner: ToolRunner = _run_tool, which: Which = shutil.which) -> List[Finding]:
+            runner: ToolRunner = _run_tool, which: Which = shutil.which) -> list[Finding]:
     required, optional = tools_to_run(policy, stacks, sca)
-    found: List[Finding] = []
+    found: list[Finding] = []
     for tool in required + optional:
         if not which(tool):
             if tool in required:
@@ -367,7 +368,7 @@ def run_sca(root: Path, policy: sp.SecurityPolicy, stacks: Sequence[str], sca: b
     return found
 
 
-def _sca_result(tool: str, run: ToolRun) -> List[Finding]:
+def _sca_result(tool: str, run: ToolRun) -> list[Finding]:
     if run.timed_out:
         return [Finding(C_SCA, SEV_HIGH, tool, "timeout: resultado degradado", STATUS_DEGRADED)]
     if run.code == 0:
@@ -381,7 +382,7 @@ def _sca_result(tool: str, run: ToolRun) -> List[Finding]:
 # --------------------------------------------------------------------------- decisión
 
 
-def classify(findings: Iterable[Finding], policy: sp.SecurityPolicy, waived: frozenset) -> List[Finding]:
+def classify(findings: Iterable[Finding], policy: sp.SecurityPolicy, waived: frozenset) -> list[Finding]:
     out = []
     for f in findings:
         if f.status in (STATUS_DEGRADED, STATUS_FAIL):
@@ -396,7 +397,7 @@ def classify(findings: Iterable[Finding], policy: sp.SecurityPolicy, waived: fro
 
 
 def audit(root: Path, sca: bool = False, environ=None, runner: ToolRunner = _run_tool,
-          which: Which = shutil.which) -> Tuple[sp.LoadedPolicy, List[Finding]]:
+          which: Which = shutil.which) -> tuple[sp.LoadedPolicy, list[Finding]]:
     loaded = sp.load_policy(root, environ)
     policy = loaded.policy
     if policy.mode == sp.MODE_OFF:
@@ -419,7 +420,7 @@ def exit_code(findings: Sequence[Finding]) -> int:
     return EXIT_OK
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     parser = argparse.ArgumentParser(description="Auditoría de cadena de suministro.")
