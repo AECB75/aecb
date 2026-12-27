@@ -4,11 +4,19 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+_SCRIPTS_DIR = REPO_ROOT / "scripts" / "py"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+import supply_chain_audit  # noqa: E402
+
 GITHUB_DIR = REPO_ROOT / ".github"
 ISSUE_TEMPLATE_DIR = GITHUB_DIR / "ISSUE_TEMPLATE"
 PR_TEMPLATE = GITHUB_DIR / "pull_request_template.md"
+RELEASE_WORKFLOW = GITHUB_DIR / "workflows" / "release.yml"
 
 
 def test_issue_templates_exist_and_have_frontmatter() -> None:
@@ -61,4 +69,36 @@ def test_project_auto_sync_workflow_exists_and_handles_projects_and_labels() -> 
     # 4. El estado de los tableros (Review/Done) lo lleva gh_projects_sync.py en local ($0, #149):
     #    la plantilla lo indica y no lo duplica (tests en test_gh_projects_sync.py).
     assert "gh_projects_sync.py" in text
+
+    # 5. Endurecimiento: mínimos privilegios a nivel de workflow, sin enmascarar errores y parseo seguro.
+    before_jobs = text.split("\njobs:\n", 1)[0]
+    assert "permissions:\n  contents: read\n" in before_jobs
+    assert "issues: write" not in before_jobs
+    assert "pull-requests: write" not in before_jobs
+    assert "    permissions:\n      contents: read\n      pull-requests: write\n" in text
+    assert "REPO: ${{ github.repository }}" in text
+    assert '--repo "$REPO"' in text
+    assert "|| true" not in text
+    assert "2>/dev/null ||" not in text
+    assert "${PROJECTS//,/ }" not in text
+    assert "IFS=',' read -r -a PROJECT_IDS <<< \"$PROJECTS\"" in text
+    assert "^[0-9]+$" in text
+    assert supply_chain_audit.workflow_findings("templates/github-actions/project-auto-sync.yml", text) == []
+
+
+def test_release_workflow_passes_supply_chain_audit_and_is_not_template() -> None:
+    """Verifica .github/workflows/release.yml: SHA pins, permisos mínimos, sin marcador aecb-template."""
+    assert RELEASE_WORKFLOW.is_file(), f"Falta workflow de release: {RELEASE_WORKFLOW}"
+    text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
+
+    assert "# aecb-template:" not in text
+    assert "tags:\n      - 'v*'" in text
+    assert "permissions:\n  contents: read\n" in text.split("\njobs:\n", 1)[0]
+    assert "python -m build" in text
+    assert "SHA256SUMS.txt" in text
+    assert "actions/attest-build-provenance@" in text
+    assert "gh release create" in text
+    assert "id-token: write" in text
+    assert "attestations: write" in text
+    assert supply_chain_audit.workflow_findings(".github/workflows/release.yml", text) == []
 

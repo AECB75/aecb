@@ -66,7 +66,8 @@ def test_repo_active_ci_quality_gate_matches_template_and_calls_ci_local() -> No
     active = _REPO_ROOT / ".github" / "workflows" / "ci-quality-gate.yml"
     template = _REPO_ROOT / parity.CI_TEMPLATE
     assert ci_local.active_templates(_REPO_ROOT) == [active]
-    assert [p.name for p in (_REPO_ROOT / ".github" / "workflows").glob("*.yml")] == ["ci-quality-gate.yml"]
+    workflows = sorted(p.name for p in (_REPO_ROOT / ".github" / "workflows").glob("*.yml") if p.name != "release.yml")
+    assert workflows == ["ci-quality-gate.yml"]
     assert active.read_text(encoding="utf-8") == template.read_text(encoding="utf-8")
     discrepancies: List[str] = []
     parity._check_ci_template(_REPO_ROOT, discrepancies)

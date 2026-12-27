@@ -322,8 +322,7 @@ def test_py_launcher_review_only_runs_engine():
 
 def test_launcher_resolves_doctor_claude():
     py_launcher = REPO_ROOT / "scripts/py/aecb.py"
-    py_text = py_launcher.read_text(encoding="utf-8")
-    assert '"aecb-cc" / "scripts" / "py"' in py_text and "claude/scripts/py/" not in py_text
+    assert "claude/scripts/py/" not in py_launcher.read_text(encoding="utf-8")
     res = subprocess.run(
         [sys.executable, str(py_launcher), "doctor-claude", "--help"],
         capture_output=True, text=True, cwd=REPO_ROOT, check=False,

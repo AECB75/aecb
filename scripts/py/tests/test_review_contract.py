@@ -131,6 +131,9 @@ def test_install_py_copies_and_preserves_review_md(tmp_path: Path) -> None:
         (fake_repo / "scripts" / "py" / mod).write_text("import sys; sys.exit(0)\n", encoding="utf-8")
     shutil.copytree(REPO_ROOT / "aecb-cc" / "project-template", fake_repo / "aecb-cc" / "project-template")
     shutil.copy2(REPO_ROOT / "install.py", fake_repo / "install.py")
+    shutil.copy2(REPO_ROOT / "harnesses.json", fake_repo / "harnesses.json")
+    for mod in ("harness_registry.py", "aecb_python.py"):
+        shutil.copy2(REPO_ROOT / "scripts" / "py" / mod, fake_repo / "scripts" / "py" / mod)
 
     dest = tmp_path / "proj"
     env = dict(os.environ, AECB_NO_PLUGIN="1")

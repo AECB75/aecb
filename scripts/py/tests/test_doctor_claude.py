@@ -473,3 +473,23 @@ def test_doc18_validates_declarative_security_keys(tmp_path: Path, claude_home: 
     harnesses = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
     assert "declarative_security_settings" in harnesses["asymmetries"]["agy"]
 
+
+def test_claude_doctor_implements_harness_doctor_and_sibling_registry(tmp_path: Path, repo: Path, claude_home: Path):
+    import doctor_checks as checks  # noqa: PLC0415
+
+    assert isinstance(doc.DOCTOR, checks.HarnessDoctor)
+    reg = json.loads((repo / "harnesses.json").read_text(encoding="utf-8"))
+    reg["harnesses"]["codex"] = {
+        "name": "Codex",
+        "dir": "aecb-codex",
+        "plugin_id": "aecb-codex",
+        "manifest": "plugin.json",
+        "hooks": "hooks.json",
+    }
+    _write(repo / "harnesses.json", json.dumps(reg))
+    _write(repo / "aecb-codex" / "plugin.json", '{"name": "aecb-codex", "version": "3.0.0"}')
+    res = _run(_ctx(tmp_path, claude_home, repo), "DOC-04")
+    assert res.status == core.STATUS_WARN
+    assert "3.0.0" in " ".join((res.message, *res.evidence))
+
+

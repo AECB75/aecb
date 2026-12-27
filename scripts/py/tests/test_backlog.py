@@ -456,12 +456,12 @@ def test_gh_sync_creates_closes_and_imports_issues(repo: Path, monkeypatch: pyte
         if args[:2] == ("issue", "list"):
             return json.dumps(
                 [
-                    {"number": 70, "title": "[feat]-[aecb]: issue remota abierta", "state": "OPEN", "url": "https://github.com/ACB75/aecb/issues/70"},
-                    {"number": 50, "title": "Tarea vieja", "state": "OPEN", "url": "https://github.com/ACB75/aecb/issues/50"},
+                    {"number": 70, "title": "[feat]-[aecb]: issue remota abierta", "state": "OPEN", "url": "https://github.com/AECB75/aecb/issues/70"},
+                    {"number": 50, "title": "Tarea vieja", "state": "OPEN", "url": "https://github.com/AECB75/aecb/issues/50"},
                 ]
             )
         if args[:2] == ("issue", "create"):
-            return "https://github.com/ACB75/aecb/issues/88"
+            return "https://github.com/AECB75/aecb/issues/88"
         if args[:2] == ("issue", "close"):
             return ""
         return ""
