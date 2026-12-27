@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-27: Los clones sin hooks también quedan protegidos (#324)
+
+1. **Agentes**: [`push_guard.py`](../scripts/py/push_guard.py) rechaza `--no-verify` y el push directo a las ramas de `git.protected_branches`, con o sin hooks en el clon.
+2. **Clones**: `install_git_hooks.py --global-template` protege los nuevos; el check `DOC-22` y `SessionStart` avisan en los que ya existen, y `aecb-doctor --fix` lo arregla.
+3. **Rollback (`< 2 min`)**: `git revert` del squash y `install_git_hooks.py --uninstall-global-template`.
+
+---
+
 ## 2026-12-27: Abstracción opcional de tracker (`$0`), bucle Stitch y gobernanza `DESIGN.md` (`ADR-0011`)
 
 1. **Puerto `tracker` `$0` (`tracker_adapter.py`)**: añadidas claves `tracker` y `design` en [`aecb_config.py`](../scripts/py/aecb_config.py) con endpoints/tokens/`design.stitch.allow_upload` en `ENV_ONLY_KEYS`, cursor `tracker_linear_sync` en [`bookmarks.py`](../scripts/py/bookmarks.py), validación `TEAM-123` y guarda de cuota gratuita de Linear (`200` aviso / `250` bloqueo) en [`tracker_adapter.py`](../scripts/py/tracker_adapter.py). Soporte aditivo `linear=` en `backlog*.py` y `--linear` en `complete_task_pr.py`.

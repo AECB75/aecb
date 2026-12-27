@@ -3,7 +3,7 @@
 Checks compartidos entre doctor_agy.py y doctor_claude.py (doctor_checks.py).
 
 Agrupa las comprobaciones independientes de harness (DOC-12, DOC-15, DOC-16,
-DOC-17, DOC-18, DOC-20, DOC-21) y el bucle común de ``main()`` para evitar
+DOC-17, DOC-18, DOC-20, DOC-21, DOC-22) y el bucle común de ``main()`` para evitar
 duplicación entre ambos doctores.
 """
 
@@ -85,6 +85,25 @@ def check_security_md(project_dir: Path, check_id: str = "DOC-21") -> core.Check
         return core.result(check_id, core.STATUS_SKIP, "security_md.py no está instalado junto al doctor.")
     status, message, evidence = security_md.doctor_findings(project_dir)
     return core.result(check_id, status, message, *evidence)
+
+
+def check_pre_push(project_dir: Path, check_id: str = "DOC-22") -> core.CheckResult:
+    """DOC-22: el clon tiene ``pre-push`` activo si el repo declara ramas protegidas (ADR-0010, #324)."""
+    try:
+        import install_git_hooks as hooks  # noqa: PLC0415 - mismo directorio que el doctor
+        from validate_branch import declared_protected_branches  # noqa: PLC0415
+    except ImportError:
+        return core.result(check_id, core.STATUS_SKIP, "install_git_hooks.py no está instalado junto al doctor.")
+    if not declared_protected_branches(project_dir):
+        return core.result(check_id, core.STATUS_SKIP, "El proyecto no declara git.protected_branches.")
+    root = hooks.git_root(project_dir)
+    if root is None:
+        return core.result(check_id, core.STATUS_SKIP, f"{project_dir} no es un repositorio Git.")
+    if not hooks.pre_push_missing(root):
+        return core.result(check_id, core.STATUS_PASS, "pre-push activo: las ramas protegidas no admiten push directo.")
+    argv = (sys.executable, str(Path(hooks.__file__).resolve()), "--shim", "--repo", str(root))
+    return core.result(check_id, core.STATUS_WARN, "Este clon no tiene pre-push: nada impide un push directo a una rama protegida.",
+                       fix=core.FixAction("Activar pre-push en este clon", argv))
 
 
 def check_llm(project_dir: Path | None, registered: Callable[[Path], str], harness_version: str = "",
@@ -264,11 +283,12 @@ STANDARD_CHECK_METHODS: tuple[tuple[str, str], ...] = (
     ("DOC-18", "check_security_policy"),
     ("DOC-20", "check_addons"),
     ("DOC-21", "check_security_md"),
+    ("DOC-22", "check_pre_push"),
 )
 
 
 def build_registry(provider: Any) -> dict[str, core.CheckFunc]:
-    """Construye el mapa DOC-01..DOC-21 desde un ``HarnessDoctor`` o módulo con métodos ``check_*``."""
+    """Construye el mapa DOC-01..DOC-22 desde un ``HarnessDoctor`` o módulo con métodos ``check_*``."""
     registry: dict[str, core.CheckFunc] = {}
     for check_id, method_name in STANDARD_CHECK_METHODS:
         func = getattr(provider, method_name, None)
@@ -278,7 +298,7 @@ def build_registry(provider: Any) -> dict[str, core.CheckFunc]:
 
 
 class HarnessDoctor:
-    """Contrato base para adaptadores de doctor por harness (DOC-01..DOC-21)."""
+    """Contrato base para adaptadores de doctor por harness (DOC-01..DOC-22)."""
 
     harness_id: str = ""
     target_name: str = ""
@@ -309,6 +329,9 @@ class HarnessDoctor:
 
     def check_security_md(self, ctx: Any) -> core.CheckResult:
         return check_security_md(ctx.project_dir)
+
+    def check_pre_push(self, ctx: Any) -> core.CheckResult:
+        return check_pre_push(ctx.project_dir)
 
     def registry(self) -> dict[str, core.CheckFunc]:
         return build_registry(self)
