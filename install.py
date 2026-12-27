@@ -2,11 +2,12 @@
 """Instalador raíz único y multiplataforma de aecb (install.py).
 
 Sustituye ``install.ps1`` e ``install.sh`` para desplegar cualquiera de los
-4 plugins autocontenidos del ecosistema:
+5 plugins autocontenidos del ecosistema:
   - ``aecb-agy`` (alias: ``agy``)
   - ``aecb-cc``  (alias: ``cc``, deprecado: ``claude``)
   - ``aecb-llm`` (alias: ``llm``)
   - ``aecb-secdev`` (alias: ``secdev``)
+  - ``aecb-factory`` (alias: ``factory``)
 
 Solo Python 3.12+ stdlib pura; cero dependencias externas y cero ``shell=True``.
 """
@@ -63,6 +64,7 @@ PRESERVED_TEMPLATE_FILES = frozenset({
 })
 DEFAULT_PLUGINS_HOME = Path(".gemini", "config", "plugins")
 CLEANUP_DIRS = frozenset({"__pycache__", "tests"})
+ADDON_MANAGED_DIRS: tuple[str, ...] = ("skills", "agents", "commands", "scripts", "templates", "hooks", ".claude-plugin")
 ENV_NO_PLUGIN = "AECB_NO_PLUGIN"
 ENV_NO_REGISTER_MCP = "AECB_NO_REGISTER_MCP"
 MODE_MIRROR_HARNESS = "mirror_harness"
@@ -339,6 +341,14 @@ def _register_addon_mcp(addon: harness_registry.Addon, dest: Path, ctx: InstallC
     return rc
 
 
+def _clean_addon_dirs(dest: Path) -> None:
+    """Limpia los subdirectorios gestionados del addon preservando datos de usuario (p. ej. .data/)."""
+    for name in ADDON_MANAGED_DIRS:
+        sub = dest / name
+        if sub.is_dir():
+            shutil.rmtree(sub)
+
+
 def _install_addon(spec: TargetSpec, ctx: InstallContext) -> int:
     assert spec.addon is not None
     addon = spec.addon
@@ -348,13 +358,17 @@ def _install_addon(spec: TargetSpec, ctx: InstallContext) -> int:
         return 1
     dest = ctx.destination if ctx.destination is not None else _default_addon_dest(addon)
     if ctx.dry_run:
-        print(f"{DRY_RUN_PREFIX}[+] Antigravity: {addon.plugin_id} se copiaría a {dest} (sin escribir cambios).")
+        clean_note = " tras limpiar subdirectorios gestionados" if ctx.clean else ""
+        print(f"{DRY_RUN_PREFIX}[+] Antigravity: {addon.plugin_id} se copiaría a {dest}{clean_note} (sin escribir cambios).")
         return 0
     sync_script = ctx.repo_root / DIR_SCRIPTS / "py" / "sync_harness.py"
     if addon.mcp_server and sync_script.is_file():
         rc = _run_py(sync_script, [FLAG_REPO_ROOT, str(ctx.repo_root)])
         if rc != 0:
             return rc
+    if ctx.clean and dest.is_dir():
+        print(f"[+] Antigravity: limpiando subdirectorios gestionados de {addon.plugin_id} en {dest}")
+        _clean_addon_dirs(dest)
     print(f"[+] Antigravity: copiando {addon.plugin_id} a {dest}")
     _copy_addon_tree(addon_src, dest)
     _render_addon_files(addon, dest, ctx.python)
@@ -489,7 +503,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
                         help="Ruta del intérprete Python para hooks y MCP instalados.")
     parser.add_argument(FLAG_DRY_RUN, action="store_true", help="Muestra las acciones previstas sin escribir cambios.")
     parser.add_argument(FLAG_FORCE, action="store_true", help="Sobrescribe ficheros preservados o editados a mano.")
-    parser.add_argument(FLAG_CLEAN, action="store_true", help="aecb-agy: limpia skills/, agents/ y rules/ antes de sincronizar.")
+    parser.add_argument(FLAG_CLEAN, action="store_true", help="Limpia subdirectorios gestionados (aecb-agy y addons) preservando .data/.")
     parser.add_argument(FLAG_REPO_ROOT, type=Path, default=REPO_ROOT, help="Raíz del repositorio aecb.")
     return parser.parse_args(argv)
 

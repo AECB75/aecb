@@ -1,0 +1,12 @@
+{
+  "name": "aecb-factory",
+  "displayName": "aecb-factory: software factory agnóstica ($0)",
+  "version": "0.1.0",
+  "description": "Optional aecb addon for $0 agnostic Software Factory workflows: Woodpecker PR/promotion templates, fast-forward promotion, forward-only CalVer, deploy card gates, untrusted LLM draft audits, and E2E orchestration over core engines.",
+  "author": {
+    "name": "AECB75",
+    "url": "https://github.com/AECB75"
+  },
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png"
+}

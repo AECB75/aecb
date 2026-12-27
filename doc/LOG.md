@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-27: Nuevo addon opcional `aecb-factory` de Software Factory agnóstica (`ADR-0012`)
+
+1. **Qué se añade**: 5º plugin autocontenido [`aecb-factory/`](../aecb-factory/README.md) (`4` skills lazy, `2` subagentes de solo lectura, `3` comandos `/factory-*`, `4` plantillas y `6` módulos Python `3.12+` stdlib `$0`) con pruebas TDD offline y guía en [`MANUAL_aecb_factory.md`](04-operations/runbooks/MANUAL_aecb_factory.md).
+2. **Integración**: registrado en `harnesses.json`, `workflow_skeleton.py`, `doctor_checks.py`, `ci_local.py`, `aecb_registry.py` y `security-surface.json`; `install.py --clean` ahora limpia subdirectorios gestionados en addons preservando `.data/`.
+3. **Rollback (`< 2 min`)**: `git revert` del squash, `python scripts/py/sync_harness.py` y `python install.py aecb-agy --clean --profile minimal --no-plugin`.
+
+---
+
 ## 2026-12-27: Fuera lo que depende de APIs de pago (#342)
 
 1. **Qué se retira**: la plantilla `gemini-mcp`, `toggle_gemini_mcp.py`, la lectura de `GEMINI_API_KEY` en `gemini_deep_ops.py` y la skill `council-multi-model`, que enviaba datos a OpenAI.

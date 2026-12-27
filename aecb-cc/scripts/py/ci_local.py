@@ -276,7 +276,7 @@ def run_plugin_validate(root: Path) -> int:
 
 def default_steps(root: Path) -> list[Step]:
     tests = [d for d in ("scripts/py/tests", "aecb-llm/scripts/py/tests", "aecb-secdev/scripts/py/tests",
-                         "skills/skill-comply/tests") if (root / d).is_dir()]
+                         "aecb-factory/scripts/py/tests", "skills/skill-comply/tests") if (root / d).is_dir()]
     steps = [
         Step(MD_LINT, _markdownlint(root), needs=(MD_CONFIG,)),
         Step("pytest", (PY, "-m", "pytest", "-q", "-rs", *tests), fast=False, needs=tuple(tests[:1])),

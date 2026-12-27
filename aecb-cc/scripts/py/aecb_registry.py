@@ -116,6 +116,13 @@ COMMAND_REGISTRY: dict[str, tuple[str, str]] = {
     "session-gate": (CAT_HARNESS, "Run anti-premature-victory gate and handoff check"),
     "gemini-deep-ops": (CAT_HARNESS, "Analyze large logs and draft postmortems with the local model"),
     "launch-task-session": (CAT_HARNESS, "Launch a new Antigravity session for a backlog task"),
+    # Addons (aecb-factory)
+    "factory-core-bridge": (CAT_ADDONS, "Detect installed aecb core modules for aecb-factory"),
+    "factory-promote": (CAT_ADDONS, "Promote tested commit atomically by fast-forward"),
+    "factory-calver": (CAT_ADDONS, "Compute and validate forward-only CalVer tags (vYYYY.MM.DD.N)"),
+    "factory-deploy-gate": (CAT_ADDONS, "Run post-deploy UI/endpoint card gate without averaging"),
+    "factory-llm-audit": (CAT_ADDONS, "Audit untrusted LLM pipeline drafts for leaks and citations"),
+    "factory-pipeline-scaffold": (CAT_ADDONS, "Scaffold and validate Woodpecker CI/CD templates ($0)"),
 }
 
 # Internal hooks and low-level plumbing hidden from default help (shown via --all).

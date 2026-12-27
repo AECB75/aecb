@@ -13,7 +13,7 @@
   "scope": {
     "in": [
       "Plugins de harness `aecb-cc` (Claude Code) y `aecb-agy` (Antigravity): hooks, reglas, skills, agentes y comandos.",
-      "Addons opcionales `aecb-llm` y `aecb-secdev`.",
+      "Addons opcionales `aecb-llm`, `aecb-secdev` y `aecb-factory`.",
       "Motor 100 % Python 3.12+ en `scripts/py/`, instalador `install.py`, `pyproject.toml` y scripts Python en `skills/*/scripts/`.",
       "Plantillas de gobernanza y de ciclo de vida que se copian a otros repos."
     ],
@@ -42,6 +42,12 @@
       "exposure": "No escucha en red: skills y plantillas de desarrollo seguro",
       "auth": "No aplica",
       "data": "Evidencias sanitizadas en el repo que lo usa"
+    },
+    {
+      "id": "aecb-factory",
+      "exposure": "No escucha en red salvo ejecución explícita de `factory_deploy_gate.py` contra URLs HTTP/HTTPS declaradas por el usuario (timeout 1..10s)",
+      "auth": "No aplica (secretos delegados en `from_secret:` dentro de plantillas CI)",
+      "data": "Manifiestos de tarjetas, resultados de auditoría de borradores untrusted y refs locales Git"
     },
     {
       "id": "scripts e instaladores",

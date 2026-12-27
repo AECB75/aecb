@@ -23,7 +23,7 @@ if _HERE not in sys.path:
 
 import doctor_core as core  # noqa: E402
 
-_DEFAULT_ADDONS: tuple[str, ...] = ("aecb-llm", "aecb-secdev")
+_DEFAULT_ADDONS: tuple[str, ...] = ("aecb-llm", "aecb-secdev", "aecb-factory")
 _DIR_PLUGINS = "plugins"
 _KEY_INSTALL_PATH = "installPath"
 
