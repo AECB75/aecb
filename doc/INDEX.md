@@ -1,6 +1,6 @@
 # Índice Maestro de Documentación y Gobernanza (`/doc` v2)
 
-> **Espina Dorsal Documental**: Repositorio [ACB75/aecb](https://github.com/ACB75/aecb)  
+> **Espina Dorsal Documental**: Repositorio [AECB75/aecb](https://github.com/AECB75/aecb)  
 > **Versión del Esquema**: `2.0.0` | **Última Actualización**: 2026-12-06
 
 ---

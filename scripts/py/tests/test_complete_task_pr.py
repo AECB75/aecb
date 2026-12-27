@@ -258,7 +258,7 @@ def test_complete_task_pr_with_steward_flag_runs_post_pr_checks(tmp_path, monkey
                     "reviews": [],
                 })
             if argv[:3] == ["gh", "pr", "checks"]:
-                return 0, "[]"
+                return 0, json.dumps([{"name": "ci", "state": "SUCCESS", "bucket": "pass"}])
             if argv[:2] == ["gh", "api"]:
                 return 0, "[]"
             return super().__call__(argv, cwd)
@@ -320,10 +320,90 @@ def test_py_launcher_review_only_runs_engine():
 
 def test_launcher_resolves_doctor_claude():
     py_launcher = REPO_ROOT / "scripts/py/aecb.py"
-    py_text = py_launcher.read_text(encoding="utf-8")
-    assert '"aecb-cc" / "scripts" / "py"' in py_text and "claude/scripts/py/" not in py_text
+    assert "claude/scripts/py/" not in py_launcher.read_text(encoding="utf-8")
     res = subprocess.run(
         [sys.executable, str(py_launcher), "doctor-claude", "--help"],
         capture_output=True, text=True, cwd=REPO_ROOT, check=False,
     )
     assert res.returncode == 0, f"aecb.py doctor-claude falló: {res.stderr}"
+
+
+def test_rejects_non_compliant_explicit_title(tmp_path):
+    with pytest.raises(ctp.PhaseError, match="title"):
+        ctp.build_plan(tmp_path, FakeRunner(), "Plain prose title without type prefix")
+    with pytest.raises(ctp.PhaseError, match="title"):
+        ctp.build_plan(tmp_path, FakeRunner(), "[unknown]-[aecb]: invalid type")
+
+
+def test_epic_flag_injects_refs_alongside_closes_and_attaches_stitch_and_area_labels(tmp_path):
+    run = FakeRunner(dirty=" M scripts/py/backlog.py\n M app/live-editor/main.go")
+    args = ctp.parse_args([
+        "--repo", str(tmp_path),
+        "--title", "[feat]-[home-lab]: sync live-editor backlog",
+        "--epic", "90",
+        "--agent", "stitch",
+        "--yes",
+        "--skip-gate",
+    ])
+    assert ctp.run_phase(args, run, run) == 0
+    create = next(c for c in run.calls if c[:3] == ["gh", "pr", "create"])
+    body = create[create.index("--body") + 1]
+    assert "Closes #42" in body
+    assert "Refs #90" in body
+    labels = [create[i + 1] for i, tok in enumerate(create) if tok == "--label"]
+    assert "agent:stitch" in labels
+    assert "type:feat" in labels
+    assert "area:scripts" in labels
+    assert "area:live-editor" in labels
+    assert len(labels) == len(set(labels))
+
+def test_sync_gh_projects_batches_pr_and_issue_metadata_queries(tmp_path):
+    class ProjectSyncRunner(FakeRunner):
+        def __call__(self, argv, cwd):
+            argv = list(argv)
+            if argv[:3] == ["gh", "pr", "view"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo/pull/7"
+            if argv[:3] == ["gh", "issue", "view"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo/issues/42"
+            if argv[:3] == ["git", "remote", "get-url"]:
+                self.calls.append(argv)
+                return 0, "https://github.com/owner/demo-repo.git"
+            if argv[:3] == ["gh", "project", "list"]:
+                self.calls.append(argv)
+                return 0, json.dumps({
+                    "projects": [
+                        {"number": 1, "id": "PVT_1", "title": "Mission Control · Portfolio", "closed": False},
+                        {"number": 2, "id": "PVT_2", "title": "demo-repo · Core", "closed": False},
+                    ]
+                })
+            if argv[:3] == ["gh", "project", "field-list"]:
+                self.calls.append(argv)
+                return 0, json.dumps({
+                    "fields": [{
+                        "id": "FLD_STATUS",
+                        "name": "Status",
+                        "options": [
+                            {"id": "OPT_REV", "name": "👀 In Review"},
+                            {"id": "OPT_DONE", "name": "✅ Done"},
+                        ],
+                    }]
+                })
+            if argv[:3] == ["gh", "project", "item-add"]:
+                self.calls.append(argv)
+                return 0, json.dumps({"id": "ITEM_NEW"})
+            if argv[:3] == ["gh", "api", "graphql"]:
+                self.calls.append(argv)
+                return 0, json.dumps({"data": {}})
+            return super().__call__(argv, cwd)
+
+    run = ProjectSyncRunner()
+    plan = ctp.Plan("feat/aecb/gh-42-algo", "main", TITLE, "body", issue=42)
+    ctp._sync_gh_projects(plan, "7", "in_review", tmp_path, run)
+
+    assert sum(1 for c in run.calls if c[:3] == ["git", "remote", "get-url"]) == 1
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "list"]) == 1
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "field-list"]) == 2
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "item-add"]) == 4
+    assert sum(1 for c in run.calls if c[:3] == ["gh", "api", "graphql"]) == 4

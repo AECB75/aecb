@@ -13,7 +13,7 @@ python3 ../install.py aecb-secdev
 ```
 
 ```text
-/plugin install aecb-secdev --marketplace ACB75/aecb
+/plugin install aecb-secdev --marketplace AECB75/aecb
 ```
 
 ## Licencia

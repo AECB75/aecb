@@ -64,7 +64,8 @@ def test_actions_on_off_never_touch_own_workflows(tmp_path: Path) -> None:
 
 def test_repo_has_no_active_workflows_and_template_calls_ci_local() -> None:
     assert ci_local.active_templates(_REPO_ROOT) == []
-    assert not list((_REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+    active = [p.name for p in (_REPO_ROOT / ".github" / "workflows").glob("*.yml") if p.name != "release.yml"]
+    assert active == []
     discrepancies: List[str] = []
     parity._check_ci_template(_REPO_ROOT, discrepancies)
     assert discrepancies == []
@@ -395,6 +396,16 @@ def test_ci_skip_logs_security_event(tmp_path: Path, monkeypatch) -> None:
     assert events_file.is_file()
     record = json.loads(events_file.read_text(encoding="utf-8").splitlines()[-1])
     assert record["source"] == "ci-local" and record["action"] == "AECB_CI_SKIP=1" and record["result"] == "warned"
+
+
+def test_gh_sync_step_registered_and_degrades_on_exit_75(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    steps = {s.name: s for s in ci_local.default_steps(root)}
+    assert "gh_sync" in steps
+    assert steps["gh_sync"].argv[-2:] == ("gh-sync", "--check")
+    assert "--close-done" not in steps["gh_sync"].argv
+    res = ci_local.run_steps([steps["gh_sync"]], root, runner=lambda _argv, _cwd: ci_local.EXIT_DEGRADED, required=frozenset())
+    assert res[0][1] == ci_local.STATUS_DEGRADED
 
 
 

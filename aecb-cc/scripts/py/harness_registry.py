@@ -23,13 +23,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Mapping, Optional, Tuple
 
 REGISTRY_FILE = "harnesses.json"
 EVIDENCE_HOOK = "hook:"
 EVIDENCE_FILE = "file:"
+CLAUDE_MARKERS: Tuple[str, ...] = ("CLAUDE_PLUGIN_ROOT", "CLAUDECODE")
+HARNESS_CLAUDE = "claude"
+HARNESS_AGY = "agy"
+
+
+def current_harness(environ: Optional[Mapping[str, str]] = None, here: Optional[Path] = None) -> str:
+    """Detecta el harness activo (claude vs agy) por variables de entorno y scripts hermanos."""
+    env = os.environ if environ is None else environ
+    if any(env.get(marker) for marker in CLAUDE_MARKERS):
+        return HARNESS_CLAUDE
+    base = Path(__file__).resolve().parent if here is None else here
+    if (base / "doctor_claude.py").is_file() and not (base / "doctor_agy.py").is_file():
+        return HARNESS_CLAUDE
+    return HARNESS_AGY
 
 
 @dataclass(frozen=True)
@@ -63,6 +78,7 @@ class Addon:
     mcp_server: str = ""
     server_script: str = ""
     mcp_configs: Dict[str, str] = field(default_factory=dict)
+    install_dirs: Dict[str, str] = field(default_factory=dict)
 
     def root(self, repo_root: Path) -> Path:
         return repo_root / self.dir
@@ -116,6 +132,7 @@ def _addon(addon_id: str, data: Dict[str, object]) -> Addon:
         mcp_server=str(data.get("mcp_server", "")),
         server_script=str(data.get("server_script", "")),
         mcp_configs=_str_map(data.get("mcp_configs")),
+        install_dirs=_str_map(data.get("install_dirs")),
     )
 
 

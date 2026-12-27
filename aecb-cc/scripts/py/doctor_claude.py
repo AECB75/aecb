@@ -140,11 +140,7 @@ def find_install_path(claude_home: Path, entries: List[Dict[str, object]]) -> Op
 
 
 def resolve_repo_root(explicit: Optional[Path], manifest: Optional[InstallManifest], project_dir: Path) -> Optional[Path]:
-    if explicit is not None:
-        return explicit.expanduser().resolve()
-    if manifest and manifest.source_repo and core.find_repo_root(Path(manifest.source_repo)):
-        return Path(manifest.source_repo).resolve()
-    return core.find_repo_root(project_dir.resolve()) or core.find_repo_root(Path(_SCRIPT_DIR))
+    return checks.resolve_repo_root(explicit, manifest, project_dir, Path(_SCRIPT_DIR))
 
 
 def build_context(args) -> EccContext:
@@ -250,11 +246,6 @@ def check_manifests(ctx: EccContext) -> core.CheckResult:
     return core.result("DOC-03", core.STATUS_PASS, "plugin.json y marketplace.json válidos y coherentes.")
 
 
-def _root_version(repo_root: Optional[Path]) -> str:
-    data = core.load_json_dict(repo_root / "aecb-agy" / FILE_PLUGIN_JSON) if repo_root else None
-    return str((data or {}).get(KEY_VERSION, ""))
-
-
 def check_version(ctx: EccContext) -> core.CheckResult:
     if not ctx.installed:
         return core.result("DOC-04", core.STATUS_SKIP, MSG_NO_PLUGIN)
@@ -267,9 +258,7 @@ def check_version(ctx: EccContext) -> core.CheckResult:
     repo_version = manifest_version(ctx.repo_plugin)
     if repo_version and current != repo_version:
         problems.append(f"Versión instalada '{current}' distinta de la del repo '{repo_version}'.")
-    root_version = _root_version(ctx.repo_root)
-    if repo_version and root_version and repo_version != root_version:
-        problems.append(f"claude está en '{repo_version}' y aecb en '{root_version}'.")
+    problems.extend(checks.sibling_version_problems(ctx.repo_root, "claude", repo_version))
     if problems:
         return core.result("DOC-04", core.STATUS_WARN, problems[0], *problems[1:], fix=reinstall_fix(ctx))
     commit = ctx.manifest.commit[:7] if ctx.manifest and ctx.manifest.commit else "?"
@@ -693,16 +682,6 @@ def check_repo(ctx: EccContext) -> core.CheckResult:
     return core.result("DOC-14", core.STATUS_PASS, f"Espejo IN_SYNC, paridad PASS y git hooks instalados en {ctx.repo_root}.")
 
 
-def check_agent_worktrees(ctx) -> core.CheckResult:
-    """DOC-15: worktree fijo por agente (<repo>-antigravity / <repo>-claude), si el repo lo usa."""
-    return checks.check_agent_worktrees(ctx.project_dir)
-
-
-def check_external_config(ctx) -> core.CheckResult:
-    """DOC-17: capas de configuración externa (.governance/aecb.json y AECB_ENV_DIR)."""
-    return checks.check_external_config(ctx.project_dir)
-
-
 def check_security_policy(ctx) -> core.CheckResult:
     """DOC-18: política de seguridad (.governance/aecb-security.json, solo endurecer), EXCEPTIONS.md y mods."""
     base = checks.check_security_policy(ctx.project_dir)
@@ -722,11 +701,6 @@ def check_security_policy(ctx) -> core.CheckResult:
     return core.result(base.check_id, base.status, base.message, *base.evidence, *extras, fix=base.fix)
 
 
-def check_security_md(ctx) -> core.CheckResult:
-    """DOC-21: SECURITY.md generado desde .governance/security-surface.json."""
-    return checks.check_security_md(ctx.project_dir)
-
-
 def _claude_llm_registered(addon: Path) -> str:
     """``yes`` si el addon trae su ``.mcp.json`` con el servidor ``aecb-llm``."""
     mcp = addon / ".mcp.json"
@@ -739,52 +713,84 @@ def check_llm(ctx) -> core.CheckResult:
     return core.check_llm(ctx.project_dir, _claude_llm_registered, manifest_version(ctx.install_path), home=ctx.home)
 
 
-
 def check_addons(ctx: EccContext) -> core.CheckResult:
     """DOC-20: addons opcionales instalados (aecb-llm, aecb-secdev...)."""
     return core.check_addons(ctx.repo_root, harness_id="claude", home=ctx.home, claude_home=ctx.claude_home)
 
 
-REGISTRY: Dict[str, core.CheckFunc] = {
-    "DOC-01": check_runtime,
-    "DOC-02": check_plugin_installed,
-    "DOC-03": check_manifests,
-    "DOC-04": check_version,
-    "DOC-05": check_rules,
-    "DOC-06": check_catalog,
-    "DOC-07": check_drift,
-    "DOC-08": check_entry_points,
-    "DOC-09": check_hook_targets,
-    "DOC-10": check_interpreters,
-    "DOC-11": check_hook_smoke,
-    "DOC-12": check_data_and_legacy,
-    "DOC-13": check_project,
-    "DOC-14": check_repo,
-    "DOC-15": check_agent_worktrees,
-    "DOC-16": check_llm,
-    "DOC-17": check_external_config,
-    "DOC-18": check_security_policy,
-    "DOC-20": check_addons,
-    "DOC-21": check_security_md,
-}
+class ClaudeDoctor(checks.HarnessDoctor):
+    """Adaptador de doctor para Claude Code (aecb-cc)."""
+
+    harness_id = "claude"
+    target_name = TARGET_NAME
+    cli_description = "Diagnóstico de la instalación de claude en Claude Code (/aecb-doctor)."
+
+    def configure_parser(self, parser) -> None:
+        parser.add_argument("--claude-home", type=Path, default=None, help="Configuración de Claude Code (por defecto ~/.claude o CLAUDE_CONFIG_DIR).")
+        parser.add_argument("--plugin-dir", type=Path, default=None, help="Copia instalada de claude a revisar (por defecto, la de installed_plugins.json).")
+
+    def build_context(self, args) -> EccContext:
+        return build_context(args)
+
+    def report_meta(self, ctx: EccContext) -> Tuple[str, str]:
+        return (str(ctx.install_path) if ctx.install_path else ""), manifest_version(ctx.install_path)
+
+    def check_runtime(self, ctx: EccContext) -> core.CheckResult:
+        return check_runtime(ctx)
+
+    def check_plugin_installed(self, ctx: EccContext) -> core.CheckResult:
+        return check_plugin_installed(ctx)
+
+    def check_manifests(self, ctx: EccContext) -> core.CheckResult:
+        return check_manifests(ctx)
+
+    def check_version(self, ctx: EccContext) -> core.CheckResult:
+        return check_version(ctx)
+
+    def check_rules(self, ctx: EccContext) -> core.CheckResult:
+        return check_rules(ctx)
+
+    def check_catalog(self, ctx: EccContext) -> core.CheckResult:
+        return check_catalog(ctx)
+
+    def check_drift(self, ctx: EccContext) -> core.CheckResult:
+        return check_drift(ctx)
+
+    def check_entry_points(self, ctx: EccContext) -> core.CheckResult:
+        return check_entry_points(ctx)
+
+    def check_hook_targets(self, ctx: EccContext) -> core.CheckResult:
+        return check_hook_targets(ctx)
+
+    def check_interpreters(self, ctx: EccContext) -> core.CheckResult:
+        return check_interpreters(ctx)
+
+    def check_hook_smoke(self, ctx: EccContext) -> core.CheckResult:
+        return check_hook_smoke(ctx)
+
+    def check_data_and_legacy(self, ctx: EccContext) -> core.CheckResult:
+        return check_data_and_legacy(ctx)
+
+    def check_project(self, ctx: EccContext) -> core.CheckResult:
+        return check_project(ctx)
+
+    def check_repo(self, ctx: EccContext) -> core.CheckResult:
+        return check_repo(ctx)
+
+    def check_llm(self, ctx: EccContext) -> core.CheckResult:
+        return check_llm(ctx)
+
+    def check_security_policy(self, ctx: EccContext) -> core.CheckResult:
+        return check_security_policy(ctx)
+
+    def check_addons(self, ctx: EccContext) -> core.CheckResult:
+        return check_addons(ctx)
 
 
-def parse_args(args: Optional[Sequence[str]] = None):
-    parser = core.build_parser("Diagnóstico de la instalación de claude en Claude Code (/aecb-doctor).")
-    parser.add_argument("--claude-home", type=Path, default=None, help="Configuración de Claude Code (por defecto ~/.claude o CLAUDE_CONFIG_DIR).")
-    parser.add_argument("--plugin-dir", type=Path, default=None, help="Copia instalada de claude a revisar (por defecto, la de installed_plugins.json).")
-    return parser.parse_args(args)
-
-
-def main(args: Optional[Sequence[str]] = None) -> int:
-    return checks.run_doctor_main(
-        args,
-        parse_args,
-        build_context,
-        REGISTRY,
-        TARGET_NAME,
-        lambda ctx: (str(ctx.install_path) if ctx.install_path else "", manifest_version(ctx.install_path)),
-    )
+DOCTOR = ClaudeDoctor()
+REGISTRY: Dict[str, core.CheckFunc] = DOCTOR.registry()
+parse_args = DOCTOR.parse_args
+main = DOCTOR.main
 
 
 if __name__ == "__main__":

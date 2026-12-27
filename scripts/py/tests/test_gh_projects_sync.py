@@ -115,3 +115,86 @@ def test_sync_repo_adds_open_issues_and_closes_stale_items(tmp_path):
     assert res["projects"][1]["added"] == 1
     assert res["projects"][1]["marked_done"] == 1
     assert res["projects"][2]["marked_ready"] == 1
+
+
+def _count_prefix(calls, prefix):
+    return sum(1 for c in calls if c[: len(prefix)] == prefix)
+
+
+def test_sync_repo_reuses_prefetched_metadata_benchmark_k0(tmp_path):
+    open_issues = [{"url": f"https://github.com/owner/demo-repo/issues/{i}"} for i in range(1, 21)]
+    run = FakeGhRunner(open_issues=open_issues, items_by_proj={1: [], 2: []})
+
+    res = gps.sync_repo(tmp_path, run=run)
+
+    assert res["ok"] is True
+    assert res["projects"][1]["added"] == 20
+    assert res["projects"][2]["added"] == 20
+    assert len(run.calls) <= 88
+    assert _count_prefix(run.calls, ["git", "remote", "get-url"]) == 1
+    assert _count_prefix(run.calls, ["gh", "project", "list"]) == 1
+    assert _count_prefix(run.calls, ["gh", "project", "field-list"]) == 2
+    assert _count_prefix(run.calls, ["gh", "project", "item-add"]) == 40
+    assert _count_prefix(run.calls, ["gh", "api", "graphql"]) == 40
+
+
+def test_sync_repo_reuses_prefetched_metadata_benchmark_k10(tmp_path):
+    open_issues = [{"url": f"https://github.com/owner/demo-repo/issues/{i}"} for i in range(1, 21)]
+    stale_items = [
+        {"id": f"IT_STALE_{i}", "status": "🎯 Ready", "content": {"url": f"https://github.com/owner/demo-repo/issues/{100 + i}"}}
+        for i in range(1, 11)
+    ]
+    run = FakeGhRunner(open_issues=open_issues, items_by_proj={1: stale_items, 2: stale_items})
+
+    res = gps.sync_repo(tmp_path, run=run)
+
+    assert res["ok"] is True
+    assert res["projects"][1] == {"added": 20, "marked_ready": 0, "marked_done": 10}
+    assert res["projects"][2] == {"added": 20, "marked_ready": 0, "marked_done": 10}
+    assert len(run.calls) <= 108
+    assert _count_prefix(run.calls, ["git", "remote", "get-url"]) == 1
+    assert _count_prefix(run.calls, ["gh", "project", "list"]) == 1
+    assert _count_prefix(run.calls, ["gh", "project", "field-list"]) == 2
+
+
+def test_sync_repo_adds_missing_issues_without_status_update_when_ready_option_absent(tmp_path):
+    class NoReadyOptionRunner(FakeGhRunner):
+        def __call__(self, argv, cwd):
+            if list(argv)[:3] == ["gh", "project", "field-list"]:
+                self.calls.append(list(argv))
+                return 0, json.dumps({
+                    "fields": [{
+                        "id": "FLD_STATUS",
+                        "name": "Status",
+                        "options": [{"id": "OPT_DONE", "name": "✅ Done"}],
+                    }]
+                })
+            return super().__call__(argv, cwd)
+
+    open_issues = [{"url": "https://github.com/owner/demo-repo/issues/10"}]
+    run = NoReadyOptionRunner(open_issues=open_issues, items_by_proj={1: [], 2: []})
+
+    res = gps.sync_repo(tmp_path, run=run)
+
+    assert res["ok"] is True
+    assert res["projects"][1]["added"] == 1
+    assert res["projects"][2]["added"] == 1
+    assert _count_prefix(run.calls, ["gh", "project", "item-add"]) == 2
+    assert _count_prefix(run.calls, ["gh", "api", "graphql"]) == 0
+
+
+def test_sync_items_status_batches_multiple_urls_without_repeating_metadata(tmp_path):
+    run = FakeGhRunner()
+    urls = [
+        "https://github.com/owner/demo-repo/pull/7",
+        "https://github.com/owner/demo-repo/issues/42",
+    ]
+    res = gps.sync_items_status(urls, "in_review", tmp_path, run=run)
+
+    assert res["ok"] is True
+    assert res["items"] == {urls[0]: [1, 2], urls[1]: [1, 2]}
+    assert _count_prefix(run.calls, ["git", "remote", "get-url"]) == 1
+    assert _count_prefix(run.calls, ["gh", "project", "list"]) == 1
+    assert _count_prefix(run.calls, ["gh", "project", "field-list"]) == 2
+    assert _count_prefix(run.calls, ["gh", "project", "item-add"]) == 4
+    assert _count_prefix(run.calls, ["gh", "api", "graphql"]) == 4
