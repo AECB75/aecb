@@ -1,19 +1,13 @@
-# Manual de Operaciones: Diagnóstico Multimodal y Deep Ops con Gemini
+# Manual de Operaciones: análisis de logs con `gemini-deep-ops`
 
-> **Referencia Operacional**: Integración Zero-Overhead de `gemini-mcp` y Skill `gemini-deep-ops`  
-> **Fecha**: `2026-11-20` | **Autor**: `Carbon (C6) / Gemini Platform Architect`  
+> **Referencia Operacional**: skill `gemini-deep-ops`
+> **Fecha**: `2026-11-20`, revisado el `2026-12-27`
 
 ---
 
-## 1. Filosofía de Diseño: Zero-Overhead en Reposo
+## 1. Qué usa y cuánto cuesta
 
-El ecosistema proyecto consumidor y Antigravity prioriza la economía estricta de tokens en cada turno conversacional. El servidor `gemini-mcp` (RLabs-Inc) contiene más de 30 herramientas especializadas que, si se cargaran permanentemente en el arnés global, consumirían de 4.500 a 10.000 tokens en reposo.
-
-Para combinar la máxima potencia analítica con coste cero en reposo, se implementa una arquitectura en tres capas:
-
-1. **Plantilla Aislada (`skills/gemini-deep-ops/templates/gemini-mcp/`)**: Contiene `"disabled": true` por defecto y referencias seguras `${GEMINI_API_KEY}`.
-2. **Utilidad de Alternancia (`aecb toggle-gemini-mcp`)**: Permite conmutar el estado del plugin en segundos para sesiones específicas.
-3. **Skill Tier 2 y CLI Nativo (`aecb gemini-deep-ops`)**: Provee capacidades diagnósticas sobre logs masivos y volcados de memoria sin requerir la inyección de esquemas MCP en el contexto del modelo.
+El script analiza el log con una heurística y, si el addon `aecb-llm` está instalado, añade el resumen del modelo local. No llama a ninguna API de pago ni gasta tokens en reposo. El servidor `gemini-mcp` y su utilidad de alternancia se retiraron el 27-12-2026 (presupuesto 0 $).
 
 ---
 

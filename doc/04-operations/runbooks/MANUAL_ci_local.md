@@ -83,7 +83,7 @@ python scripts/py/ci_local.py actions off   # quita solo las copiadas por aecb
 - Las skills que usen una API de pago deben declarar `cost: paid` en su frontmatter
   (actualmente el catálogo no incluye skills de pago). `audit_plugin_parity.py` lo comprueba.
 - Con `AECB_BUDGET` sin definir o `0` (`budget` en las capas de `aecb_config`), `aecb-sync`
-  no las instala y `toggle_gemini_mcp.py --enable` se niega.
+  no las instala.
 - `gemini_deep_ops.py` no usa la API de Gemini: análisis heurístico más el resumen del
   modelo local (`llm_run`) si está disponible.
 

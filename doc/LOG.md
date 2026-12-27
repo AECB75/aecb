@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-27: Fuera lo que depende de APIs de pago (#342)
+
+1. **Qué se retira**: la plantilla `gemini-mcp`, `toggle_gemini_mcp.py`, la lectura de `GEMINI_API_KEY` en `gemini_deep_ops.py` y la skill `council-multi-model`, que enviaba datos a OpenAI.
+2. **Qué sigue**: `gemini-deep-ops` con heurística y modelo local, `stitch-loop`, `stitch-loop-optimize` y el aviso de `workspace_audit.py` si alguien vuelve a activar `gemini-mcp`.
+3. **Rollback (`< 2 min`)**: `git revert` del squash y reinstalar el plugin.
+
+---
+
 ## 2026-12-27: Pipeline de solo lectura en el Woodpecker de home-lab (#340)
 
 1. **Qué hace**: [`.woodpecker/pr.yaml`](../.woodpecker/pr.yaml) ejecuta la misma `ci_local.py` que el pre-push y publica el estado del commit con [`ci_status.py`](../scripts/py/ci_status.py). No despliega.
@@ -416,7 +424,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 
 1. **Consolidación Final de `scripts/{py,ps1,sh}/tests/` y Purga de Raíz**:
    - Eliminados los directorios proxy heredados `scripts/bin/` y `scripts/aecb/`, junto con los scripts `scripts/*.js` y `scripts/lib/` del antiguo instalador Node.js.
-   - Purgados en raíz `manifests/`, `schemas/`, `templates/` (reubicando la plantilla opcional Gemini MCP en [`skills/gemini-deep-ops/templates/gemini-mcp/`](../skills/gemini-deep-ops/templates/gemini-mcp/README.md)), `.gemini/GEMINI.md`, `plugin.json`, `VERSION`, `package-lock.json` y `.vscode/aecb.code-workspace`.
+   - Purgados en raíz `manifests/`, `schemas/`, `templates/` (reubicando la plantilla opcional Gemini MCP en `skills/gemini-deep-ops/templates/gemini-mcp/`), `.gemini/GEMINI.md`, `plugin.json`, `VERSION`, `package-lock.json` y `.vscode/aecb.code-workspace`.
    - Trasladados `aecb-sync.ps1` y `aecb-sync.sh` a `scripts/ps1/aecb-sync.ps1` y `scripts/sh/aecb-sync.sh`, manteniendo en raíz `install.ps1` e `install.sh`.
 2. **Compactación de `rules/AGENTS.md` (< 12 KB), `AGENTS.md` Raíz y Retiro de Copia Duplicada `aecb`**:
    - Fusionada `rules/pr-automerge-lifecycle.md` dentro de [`rules/AGENTS.md`](../rules/AGENTS.md) y compactado el archivo único a `< 12 KB` (~7.8 KB / ~2.050 tokens) delegando tutoriales a skills *lazy-loaded*.
@@ -675,7 +683,7 @@ Versión mayor: se retiran los envoltorios `.ps1`/`.sh` y los comandos cambian d
 1. **Plantilla Aislada con Guardrail en Reposo (`skills/gemini-deep-ops/templates/gemini-mcp/`)**:
    - Manifiestos `plugin.json` y `mcp_config.json` con `"disabled": true` por defecto para garantizar 0 tokens en reposo.
    - Parametrización segura de credenciales vía `${GEMINI_API_KEY}` sin claves en texto plano.
-   - Utilidad de alternancia idempotente [`toggle_gemini_mcp.py`](../scripts/py/toggle_gemini_mcp.py) y wrappers `.ps1` / `.sh`.
+   - Utilidad de alternancia idempotente `toggle_gemini_mcp.py` y wrappers `.ps1` / `.sh`.
 2. **Skill Tier 2 `gemini-deep-ops` y CLI Multimodal**:
    - Creada [`skills/gemini-deep-ops/SKILL.md`](../skills/gemini-deep-ops/SKILL.md) con descripción $\le 140$ caracteres y carga bajo demanda.
    - Implementado motor de diagnóstico [`gemini_deep_ops.py`](../scripts/py/gemini_deep_ops.py) y wrappers `.ps1` / `.sh` con análisis heurístico de caídas OOMKilled, bloqueos PostgreSQL y latencia.

@@ -1,11 +1,8 @@
 """
-Tests unitarios para la integración zero-overhead de gemini-mcp y CLI gemini_deep_ops.
+Tests unitarios de gemini_deep_ops: heurística y modelo local, sin API de pago.
 """
 from __future__ import annotations
 
-import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -14,71 +11,13 @@ SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import gemini_deep_ops
-import toggle_gemini_mcp
-
-
-def test_template_gemini_mcp_config():
-    repo_root = SCRIPTS_DIR.parent.parent
-    template_dir = repo_root / "skills" / "gemini-deep-ops" / "templates" / "gemini-mcp"
-    assert template_dir.is_dir()
-
-    plugin_json_file = template_dir / "plugin.json"
-    assert plugin_json_file.is_file()
-    plugin_data = json.loads(plugin_json_file.read_text(encoding="utf-8"))
-    assert plugin_data.get("name") == "gemini-mcp"
-    assert plugin_data.get("disabled") is True
-
-    mcp_config_file = template_dir / "mcp_config.json"
-    assert mcp_config_file.is_file()
-    mcp_data = json.loads(mcp_config_file.read_text(encoding="utf-8"))
-    servers = mcp_data.get("mcpServers", {})
-    assert "gemini-mcp" in servers
-    assert servers["gemini-mcp"].get("disabled") is True
-
-    # Verificar que no contenga claves secretas hardcodeadas
-    raw_content = mcp_config_file.read_text(encoding="utf-8")
-    assert "AIza" not in raw_content
-    assert "${GEMINI_API_KEY}" in raw_content
-
-
-def test_toggle_gemini_mcp(tmp_path):
-    target_config = tmp_path / "mcp_config.json"
-    target_config.write_text(
-        json.dumps({
-            "mcpServers": {
-                "gemini-mcp": {
-                    "command": "npx",
-                    "args": ["-y", "@rlabs/gemini-mcp"],
-                    "disabled": True
-                }
-            }
-        }),
-        encoding="utf-8",
-    )
-
-    # 1. Status inicial: disabled = True
-    status = toggle_gemini_mcp.check_status(target_config)
-    assert status.exists is True
-    assert status.is_disabled is True
-
-    # 2. Habilitar
-    res_enable = toggle_gemini_mcp.toggle(target_config, enable=True)
-    assert res_enable is True
-    status_enabled = toggle_gemini_mcp.check_status(target_config)
-    assert status_enabled.is_disabled is False
-
-    # 3. Deshabilitar
-    res_disable = toggle_gemini_mcp.toggle(target_config, enable=False)
-    assert res_disable is True
-    status_disabled = toggle_gemini_mcp.check_status(target_config)
-    assert status_disabled.is_disabled is True
 
 
 def test_gemini_deep_ops_cli_status():
     status = gemini_deep_ops.get_ops_status()
-    assert isinstance(status, dict)
-    assert "api_key_configured" in status
-    assert "sdk_available" in status
+    assert set(status) == {"local_llm"}
+    assert isinstance(status["local_llm"], bool)
+    assert gemini_deep_ops.main(["status"]) == 0
 
 
 def test_gemini_deep_ops_analyze_log_mock(tmp_path):

@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """
-Motor de Diagnóstico Multimodal y Deep Ops con Gemini (stdlib pura).
+Análisis de logs grandes y secciones de Post-Mortem 5W (stdlib pura).
 
-Provee capacidades de análisis masivo de logs, volcados de memoria y soporte
-para Post-Mortems 5W con zero-overhead de tokens en reposo.
+Usa una heurística y, si el addon llm está activo, el modelo local. Nunca llama a una API de pago.
 """
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import logging
-import os
 import re
 import sys
 from dataclasses import dataclass
@@ -20,9 +17,7 @@ from collections.abc import Sequence
 
 logger: logging.Logger = logging.getLogger("gemini-deep-ops")
 
-API_KEY_ENV_VAR: str = "GEMINI_API_KEY"
-DEFAULT_MODEL: str = "gemini-2.5-flash"
-KEY_API_CONFIGURED: str = "api_key_configured"
+KEY_LOCAL_LLM: str = "local_llm"
 
 
 @dataclass(frozen=True)
@@ -34,25 +29,19 @@ class DeepOpsReport:
     raw_details: str = ""
 
 
-def _sdk_available() -> bool:
-    try:
-        return importlib.util.find_spec("google.genai") is not None
-    except ModuleNotFoundError:
-        return False
-
-
 def get_ops_status() -> dict[str, Any]:
-    """Retorna el estado de disponibilidad del motor de Gemini Deep Ops."""
-    api_key = os.environ.get(API_KEY_ENV_VAR, "").strip()
-    return {
-        KEY_API_CONFIGURED: bool(api_key),
-        "sdk_available": _sdk_available(),
-        "default_model": DEFAULT_MODEL,
-    }
+    """Dice si el addon del modelo local está instalado; sin él solo queda la heurística."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import aecb_llm_locate as locate  # noqa: PLC0415
+
+        return {KEY_LOCAL_LLM: locate.find() is not None}
+    except Exception:  # noqa: BLE001 - el modelo local es opcional
+        return {KEY_LOCAL_LLM: False}
 
 
 def _heuristic_log_analysis(content: str) -> DeepOpsReport:
-    """Análisis heurístico de contingencia cuando no hay API remota o en modo mock."""
+    """Análisis heurístico sin modelo, siempre disponible."""
     severity = "INFO"
     recommendations: list[str] = []
     summary_items: list[str] = []
@@ -113,7 +102,7 @@ def analyze_log(
     report = _heuristic_log_analysis(content)
     if mock:
         return report
-    # Presupuesto 0 $: el resumen lo hace el addon llm si está instalado; la API de Gemini no se usa.
+    # Presupuesto 0 $: el resumen lo hace el addon llm si está instalado.
     local = _local_summary(log_path)
     if not local:
         return report
@@ -141,7 +130,7 @@ def generate_postmortem_summary(issue_id: str, log_path: Path) -> str:
     """Genera una sección estructurada para integrar en un Post-Mortem 5W."""
     report = analyze_log(log_path)
     lines = [
-        f"### Diagnóstico Asistido Gemini Deep Ops (Incidencia {issue_id})",
+        f"### Diagnóstico Asistido Deep Ops (Incidencia {issue_id})",
         "",
         f"- **Severidad Diagnosticada**: `{report.severity}`",
         f"- **Resumen Causal**: {report.summary}",
@@ -154,11 +143,11 @@ def generate_postmortem_summary(issue_id: str, log_path: Path) -> str:
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="CLI de Gemini Deep Ops (diagnóstico multimodal de logs).")
+    parser = argparse.ArgumentParser(description="Análisis de logs con heurística y modelo local.")
     subparsers = parser.add_subparsers(dest="subcommand", help="Comandos disponibles")
 
     # status
-    subparsers.add_parser("status", help="Comprueba el estado de la API y SDK.")
+    subparsers.add_parser("status", help="Dice si el modelo local está disponible.")
 
     # analyze-log
     p_log = subparsers.add_parser("analyze-log", help="Analiza un volcado de logs.")
@@ -179,12 +168,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.subcommand == "status" or not args.subcommand:
         status = get_ops_status()
-        logger.info("=== ESTADO GEMINI DEEP OPS ===")
-        logger.info("API Key Configurada: %s", status[KEY_API_CONFIGURED])
-        logger.info("SDK Disponible:      %s", status["sdk_available"])
-        logger.info("Modelo por Defecto:  %s", status["default_model"])
-        if not status[KEY_API_CONFIGURED]:
-            logger.info("\n[TIP] Configura %s para habilitar llamadas a la API de Gemini Studio.", API_KEY_ENV_VAR)
+        logger.info("=== ESTADO DEEP OPS ===")
+        logger.info("Modelo local: %s", "disponible" if status[KEY_LOCAL_LLM] else "no instalado (solo heurística)")
         return 0
 
     if args.subcommand == "analyze-log":

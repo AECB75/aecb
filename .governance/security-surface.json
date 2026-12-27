@@ -48,7 +48,7 @@
       "exposure": "No escucha en red; Python 3.12+ stdlib pura sin dependencias obligatorias de npm ni PyPI (solo adaptador opcional `google-antigravity`)",
       "auth": "`gh` autenticado del usuario para issues y PR",
       "data": "Ninguno propio",
-      "secrets": ["GH_TOKEN", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"]
+      "secrets": ["GH_TOKEN", "ANTHROPIC_API_KEY"]
     }
   ],
   "secrets": {

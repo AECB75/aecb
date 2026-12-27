@@ -61,7 +61,7 @@ Una clave filtrada se revoca en su proveedor (GitHub, Anthropic, Google) y se su
 | Componente | Variables (solo nombres) |
 | :--- | :--- |
 | `aecb-llm` | `ANTHROPIC_AUTH_TOKEN` |
-| `scripts e instaladores` | `GH_TOKEN`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` |
+| `scripts e instaladores` | `GH_TOKEN`, `ANTHROPIC_API_KEY` |
 
 Si un secreto se filtra: rótalo primero, revoca las sesiones o tokens que firmaba, y después abre el reporte por el canal de la sección 3 sin incluir su valor.
 

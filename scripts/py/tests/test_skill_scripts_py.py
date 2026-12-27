@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the 4 ported Python stdlib skill scripts (RF-05, CA-05)."""
+"""Unit tests for the 3 ported Python stdlib skill scripts (RF-05, CA-05)."""
 
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ def _load_script_module(rel_dir: str, module_name: str):
     return __import__(module_name)
 
 
-rwc = _load_script_module("council-multi-model", "review_with_codex")
 ce = _load_script_module("frontend-design-direction", "check_evidence")
 ld = _load_script_module("story-lifecycle", "ledger")
 ot = _load_script_module("terminal-opener", "open_terminal")
@@ -32,62 +31,6 @@ def test_no_js_scripts_remain_in_skills_or_extras() -> None:
     extras = REPO_ROOT / "aecb-cc" / "packs" / "extras" / "skills"
     if extras.is_dir():
         assert list(extras.rglob("*.js")) == []
-
-
-# --------------------------------------------------------------------------- review_with_codex
-
-def test_codex_parse_args_and_labels() -> None:
-    with pytest.raises(rwc.UsageError):
-        rwc.parse_args(["--host-provider", "anthropic"])
-    with pytest.raises(rwc.UsageError):
-        rwc.parse_args(["--consent-to-openai", "--host-provider", "other"])
-    with pytest.raises(rwc.UsageError):
-        rwc.parse_args(["--consent-to-openai", "--host-provider", "anthropic", "--timeout-seconds", "5"])
-    opts = rwc.parse_args(["--consent-to-openai", "--host-provider", "anthropic", "--timeout-seconds", "30"])
-    assert opts.consent is True and opts.timeout_s == 30
-    assert rwc.provider_label("anthropic") == "cross-provider external critique"
-    assert rwc.provider_label("openai") == "same-provider external critique"
-    assert rwc.provider_label("unknown") == "provider relationship unverified"
-    assert rwc.main(["--help"]) == 0
-
-
-def test_codex_build_args_and_env() -> None:
-    args = rwc.build_codex_args("/tmp/dir", "/tmp/dir/out.txt")
-    for feat in rwc.REQUIRED_TOOLLESS_FEATURES:
-        assert "--disable" in args and feat in args
-    assert "read-only" in args
-    env = rwc.build_environment({"PATH": "/usr/bin", "SECRET_TOKEN": "nope", "HOME": "/home/u"})
-    assert env == {"PATH": "/usr/bin", "HOME": "/home/u"}
-
-
-def test_codex_verify_and_run_review() -> None:
-    features_out = "\n".join(f"{f} stable true" for f in rwc.REQUIRED_TOOLLESS_FEATURES)
-
-    def fake_runner(argv, _cwd, _env, _timeout, _stdin):
-        if argv[1] == "--version":
-            return subprocess.CompletedProcess(argv, 0, f"codex-cli {rwc.SUPPORTED_CODEX_VERSION}\n", "")
-        if argv[1:3] == ["features", "list"]:
-            return subprocess.CompletedProcess(argv, 0, features_out, "")
-        out_idx = argv.index("--output-last-message") + 1
-        Path(argv[out_idx]).write_text("Critique body", encoding="utf-8")
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-    opts = rwc.ReviewOptions(consent=True, host_provider="anthropic", timeout_s=30)
-    result = rwc.run_review("review packet", opts, runner=fake_runner, env={"PATH": "/bin"})
-    assert result == "cross-provider external critique\nCritique body"
-
-    with pytest.raises(rwc.ReviewError, match="empty"):
-        rwc.run_review("   ", opts, runner=fake_runner, env={})
-    with pytest.raises(rwc.ReviewError, match="exceeds"):
-        rwc.run_review("x" * (rwc.MAX_PROMPT_BYTES + 1), opts, runner=fake_runner, env={})
-
-
-def test_codex_verify_rejects_wrong_version() -> None:
-    def bad_runner(argv, *_args):
-        return subprocess.CompletedProcess(argv, 0, "codex-cli 0.0.1\n", "")
-
-    with pytest.raises(rwc.ReviewError, match="unsupported Codex version"):
-        rwc.verify_toolless_support(runner=bad_runner, env={})
 
 
 # --------------------------------------------------------------------------- check_evidence

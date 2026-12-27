@@ -65,7 +65,7 @@ flowchart TD
    - **Paradigma**: Ejecución secuencial interactiva en terminal con captura directa de flujos estándar (`stdin`/`stdout`).
 2. **`aecb`**:
    - **Motor**: Google Antigravity & Gemini (modelos Gemini 2.5 Pro / Flash).
-   - **Artefactos**: Reglas jerárquicas ([`rules/AGENTS.md`](../../rules/AGENTS.md)), catálogo de 165 skills ([`skills/`](../../skills/)), 47 subagentes especializados ([`agents/`](../../agents/)) y puntos de entrada en forma de skill, como [`aecb-doctor`](../../aecb-agy/skills/aecb-doctor/SKILL.md). La raíz no tiene carpeta `commands/`: los comandos slash viven en [`aecb-cc/commands/`](../../aecb-cc/commands/).
+   - **Artefactos**: Reglas jerárquicas ([`rules/AGENTS.md`](../../rules/AGENTS.md)), catálogo de 164 skills ([`skills/`](../../skills/)), 47 subagentes especializados ([`agents/`](../../agents/)) y puntos de entrada en forma de skill, como [`aecb-doctor`](../../aecb-agy/skills/aecb-doctor/SKILL.md). La raíz no tiene carpeta `commands/`: los comandos slash viven en [`aecb-cc/commands/`](../../aecb-cc/commands/).
    - **Paradigma**: Invocación estructurada de herramientas en sandboxes OS, orquestación concurrente de subagentes en workspaces aislados (`branch`/`share`), integración nativa de Model Context Protocol (MCP) y bucle de despertar reactivo (*reactive wakeup*).
 
 ---
