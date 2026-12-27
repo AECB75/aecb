@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-27: Pipeline de solo lectura en el Woodpecker de home-lab (#340)
+
+1. **Qué hace**: [`.woodpecker/pr.yaml`](../.woodpecker/pr.yaml) ejecuta la misma `ci_local.py` que el pre-push y publica el estado del commit con [`ci_status.py`](../scripts/py/ci_status.py). No despliega.
+2. **Activación**: no corre hasta dar de alta el repositorio en Woodpecker y añadirlo a `POLL_REPOS` (runbook de home-lab, sección 23, paso 10).
+3. **Rollback (`< 2 min`)**: quitar `AECB75/aecb` de `POLL_REPOS`.
+
+---
+
 ## 2026-12-27: Google Stitch Loops, gratis antes de lanzar y de pago después (#332)
 
 1. **Skills**: `stitch-loop`, `design-md` y `enhance-prompt` (`cost: free`) y `stitch-loop-optimize` (`cost: paid`), con plantillas `.stitch/` y ejemplo MCP con la clave en `${STITCH_API_KEY}`. Guía en [`MANUAL_ui.md`](04-operations/runbooks/MANUAL_ui.md).

@@ -1,0 +1,40 @@
+# Verificación de solo lectura de aecb en Woodpecker (home-lab#760): la misma CI local que GitHub Actions y el pre-push.
+# Sin socket de Docker y sin secretos de despliegue. Publica `pending`, `success` y `failure` con el token acotado
+# `github_status_token`. Solo la lanza el sondeo de home-lab (`POLL_REPOS`), para `main` y las PR de mantenedores.
+when:
+  - event: [manual, pull_request]
+
+variables:
+  - &tools ${CI_TOOLS_IMAGE}
+  - &token
+    GITHUB_STATUS_TOKEN:
+      from_secret: github_status_token
+
+steps:
+  - name: status-pending
+    image: *tools
+    environment: *token
+    commands:
+      - python3 scripts/py/ci_status.py --state pending --description "Woodpecker aecb CI en marcha"
+
+  - name: ci-local
+    image: *tools
+    commands:
+      - python3 -m pip install --quiet -r requirements-ci.txt
+      - python3 scripts/py/ci_local.py run
+
+  - name: status-success
+    image: *tools
+    environment: *token
+    commands:
+      - python3 scripts/py/ci_status.py --state success --description "Woodpecker aecb CI en verde"
+    when:
+      - status: [success]
+
+  - name: status-failure
+    image: *tools
+    environment: *token
+    commands:
+      - python3 scripts/py/ci_status.py --state failure --description "Woodpecker aecb CI en rojo"
+    when:
+      - status: [failure]
