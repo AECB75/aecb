@@ -112,17 +112,6 @@ def test_doctor_warns_private_repo_with_workflows(tmp_path: Path) -> None:
     assert status == aecb_config.STATUS_WARN and "minutos de pago" in message
 
 
-def test_toggle_gemini_refuses_without_budget(tmp_path: Path, monkeypatch) -> None:
-    import toggle_gemini_mcp
-
-    config = tmp_path / "mcp_config.json"
-    config.write_text(json.dumps({"mcpServers": {"gemini-mcp": {"disabled": True}}}), encoding="utf-8")
-    monkeypatch.delenv("AECB_BUDGET", raising=False)
-    monkeypatch.chdir(tmp_path)
-    assert toggle_gemini_mcp.main(["--config", str(config), "--enable"]) == 2
-    assert json.loads(config.read_text(encoding="utf-8"))["mcpServers"]["gemini-mcp"]["disabled"] is True
-
-
 def test_missing_required_tool_is_fail_not_skip(tmp_path: Path) -> None:
     """CA-03: con enforce + fail_closed_on_missing, una herramienta obligatoria ausente no es un SKIP verde."""
     root = _repo(tmp_path)

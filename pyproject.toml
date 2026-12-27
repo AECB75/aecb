@@ -130,7 +130,6 @@ py-modules = [
     "sync_ideas_todo",
     "sync_labels",
     "task_graph",
-    "toggle_gemini_mcp",
     "tracker_adapter",
     "validate_branch",
     "workflow_mode",

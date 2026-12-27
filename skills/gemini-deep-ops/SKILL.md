@@ -31,8 +31,7 @@ Envoltorios: `python3 <PLUGIN>/scripts/py/aecb.py gemini-deep-ops` y `<PLUGIN>/p
 
 ## Reglas
 
-1. Presupuesto 0 $: el servidor MCP de Gemini es de pago. `toggle_gemini_mcp.py --enable` se niega salvo que `budget` lo permita.
-2. Si lo activas, desactívalo al acabar (`toggle_gemini_mcp.py --disable`).
+1. Presupuesto 0 $: solo heurística y modelo local. No llama a la API de Gemini, pese al nombre.
 
 ## Paridad
 

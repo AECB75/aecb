@@ -114,7 +114,7 @@ COMMAND_REGISTRY: dict[str, tuple[str, str]] = {
     "autonomous-loop": (CAT_HARNESS, "Run bounded autonomous task execution loop"),
     "session-init": (CAT_HARNESS, "Initialize agent session contract"),
     "session-gate": (CAT_HARNESS, "Run anti-premature-victory gate and handoff check"),
-    "gemini-deep-ops": (CAT_HARNESS, "Run multimodal diagnostics and deep ops with Gemini"),
+    "gemini-deep-ops": (CAT_HARNESS, "Analyze large logs and draft postmortems with the local model"),
     "launch-task-session": (CAT_HARNESS, "Launch a new Antigravity session for a backlog task"),
 }
 
@@ -139,7 +139,6 @@ INTERNAL_COMMANDS = frozenset({
     "session-token-monitor",
     "skill-promotion",
     "stack-profiles",
-    "toggle-gemini-mcp",
     "workflow-skeleton",
 })
 
