@@ -33,17 +33,20 @@ from backlog_gh import (  # noqa: E402, F401
     _sync_import_open,
     _sync_update_placeholder_bodies,
     _todo_rel_path,
+    agent_label,
     issue_body_for,
     link_task_issue,
     op_add,
     op_epic_add,
     op_epic_close,
+    op_epic_gh_create,
     op_epic_sync,
     op_gh_check,
     op_gh_sync,
     parity_diff,
     sync_gh_claim,
     sync_gh_done,
+    sync_gh_labels,
     sync_gh_status,
     task_block,
 )
@@ -78,8 +81,11 @@ from backlog_store import (  # noqa: E402, F401
     ENV_AGENT,
     ENV_STORE,
     ENV_TTL,
+    EPIC_BLOCKQUOTE_RE,
     EPIC_HEADER,
     EPIC_ISSUE_RE,
+    EPIC_REF_RE,
+    EXIT_DEGRADED,
     GH_ID_RE,
     GH_REF_RE,
     GIT_REV_PARSE,
@@ -112,15 +118,26 @@ from backlog_store import (  # noqa: E402, F401
     VALID_STORES,
     WORKTREE_SUFFIX,
     Backlog,
+    BacklogDegradedError,
     BacklogError,
+    BacklogStateStore,
     Context,
+    DiskHandoffStore,
     Epic,
+    GitHubGateway,
+    GitRunner,
+    HandoffStore,
+    JsonStateStore,
     Repo,
+    SqliteStateStore,
+    SubprocessGitHubGateway,
+    SubprocessGitRunner,
     Task,
     _extract_issue,
     _meta_from,
     apply_snapshot,
     clean_title,
+    create_store,
     effective_status,
     entry_for,
     git_snapshot,
@@ -135,6 +152,7 @@ from backlog_store import (  # noqa: E402, F401
     record,
     resolve_doc_path,
     run_gh,
+    run_gh_result,
     run_git,
     save_state,
     slugify,
@@ -230,7 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(CMD_SESSION_CONTEXT, help="Devuelve el contexto mínimo de una tarea para abrir nueva sesión.")
     p.add_argument("id")
 
-    epic = sub.add_parser("epic", help="Épicas: add, sync, close.")
+    epic = sub.add_parser("epic", help="Épicas: add, sync, close, gh-create.")
     esub = epic.add_subparsers(dest="epic_cmd", required=True)
     p = esub.add_parser("add")
     p.add_argument("title")
@@ -238,6 +256,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = esub.add_parser("sync")
     p.add_argument("id", nargs="?")
     p = with_agent(esub.add_parser("close"))
+    p.add_argument("id")
+    p = with_agent(esub.add_parser("gh-create", help="Crea o reutiliza la issue padre de la épica y vincula sub-issues."))
     p.add_argument("id")
     return parser
 
@@ -321,6 +341,16 @@ def _dispatch_epic(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[st
             lines.append(f"Épica {item['id']}: {item['title']} ({item['total']} tareas: {counts})")
             lines.extend(f"  [{label}] {tid}" for tid, label in item["tasks"])
         return summary, lines or ["No hay épicas."]
+    if args.epic_cmd == "gh-create":
+        res = op_epic_gh_create(ctx, args.id, getattr(args, "agent", None))
+        action = "creada" if res["created_epic"] else "reutilizada"
+        msg = (
+            f"Épica {res['epic_id']} (#{res['epic_issue']}, {action}): "
+            f"sub-issues creadas={len(res['created_children'])}, "
+            f"vinculadas={len(res['linked_sub_issues'])}, "
+            f"respaldo={len(res['fallback_children'])}"
+        )
+        return res, [msg]
     messages = op_epic_close(ctx, args.id, validate_agent(args.agent))
     return messages, messages
 
@@ -340,7 +370,7 @@ def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[s
         task = ctx.backlog().find(validate_id(args.id))
         entry = op_claim(ctx, args.id, agent, args.branch, args.worktree, args.force)
         if getattr(args, "gh", False) and task.issue:
-            sync_gh_claim(ctx.cwd, task.issue, agent, str(entry.get("branch", "")))
+            sync_gh_claim(ctx.cwd, task.issue, agent, str(entry.get("branch", "")), gh=ctx.gh)
         return entry, _claim_lines(entry)
     if cmd == "checkpoint":
         ids = op_checkpoint(ctx, agent, args.id, args.note)
@@ -354,7 +384,7 @@ def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[s
         task = ctx.backlog().find(validate_id(args.id))
         messages = op_done(ctx, args.id, agent, args.note, not args.no_archive, args.force)
         if getattr(args, "gh", False) and task.issue:
-            sync_gh_done(ctx.cwd, task.issue, agent, args.note)
+            sync_gh_done(ctx.cwd, task.issue, agent, args.note, gh=ctx.gh)
         return messages, [f"Tarea {args.id} terminada."] + messages
     status = {"release": ST_TODO, "review": ST_REVIEW, "block": ST_BLOCKED}[cmd]
     op_transition(ctx, args.id, agent, status, args.note, args.force)
@@ -365,7 +395,7 @@ def _dispatch_agent(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[s
 def _sync_status_issue(ctx: Context, args: argparse.Namespace, agent: str, task_id: str, status: str, note: Optional[str]) -> None:
     """Con --gh, refleja el estado en los labels status:* de la issue vinculada."""
     if getattr(args, "gh", False):
-        sync_gh_status(ctx.cwd, ctx.backlog().find(validate_id(task_id)).issue, agent, status, note)
+        sync_gh_status(ctx.cwd, ctx.backlog().find(validate_id(task_id)).issue, agent, status, note, gh=ctx.gh)
 
 
 def _sync_handoff_issues(ctx: Context, args: argparse.Namespace, agent: str, results: List[Tuple[str, Path]]) -> None:
@@ -386,10 +416,24 @@ def _claim_lines(entry: Dict[str, Any]) -> List[str]:
     return lines
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(
+    argv: Optional[Sequence[str]] = None,
+    *,
+    store: Optional[BacklogStateStore] = None,
+    gh: Optional[GitHubGateway] = None,
+    git: Optional[GitRunner] = None,
+    handoffs: Optional[HandoffStore] = None,
+) -> int:
     args = build_parser().parse_args(argv)
     cwd = args.repo.resolve()
-    ctx = Context(repo=locate_repo(cwd, store=getattr(args, "store", None)), cwd=cwd)
+    ctx = Context(
+        repo=locate_repo(cwd, store=getattr(args, "store", None), git=git),
+        cwd=cwd,
+        store=store,
+        gh=gh,
+        git=git,
+        handoffs=handoffs,
+    )
     auto = getattr(args, "auto", False)
     try:
         if auto and not ctx.repo.todo_path.is_file():
@@ -398,6 +442,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             payload, lines = _dispatch_simple(args, ctx)
         else:
             payload, lines = _dispatch_agent(args, ctx)
+    except BacklogDegradedError as exc:
+        if auto:
+            return 0
+        print(f"[WARN] {exc}", file=sys.stderr)
+        return EXIT_DEGRADED
     except (BacklogError, ValueError, KeyError) as exc:
         if auto:
             return 0

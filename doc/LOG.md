@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-26: Backlog con puertos, bloqueos con dueño y `pr-steward` fail-closed (#326)
+
+1. **Dominio y puertos**: [`backlog_domain.py`](../scripts/py/backlog_domain.py) y [`backlog_ports.py`](../scripts/py/backlog_ports.py) separan reglas y E/S; `backlog.py epic` enlaza épicas con issues de GitHub y sincroniza labels.
+2. **Bloqueos**: [`file_lock.py`](../scripts/py/file_lock.py) marca cada bloqueo con un token y solo libera o recupera el suyo o uno obsoleto, con un guarda que serializa la recuperación.
+3. **CI local**: pasos nuevos `gh_sync` (paridad issues y TODO, salida `75` si no hay GitHub) y `pr_metadata` (título y `Closes #N`). Unifica #307, #314, #317, #320, #321 y #322. Pendiente en TODO: #324. Rollback (`< 2 min`): `git revert` del squash.
+
+---
+
 ## 2026-12-26: Instalador y CLI dirigidos por `harnesses.json` (#325)
 
 1. **Instalador**: [`install.py`](../install.py) toma los destinos de `harnesses.json`, propaga los códigos de salida, admite varios destinos, `--all`, `--status`, `--dry-run`, `--force`, `--clean` y `--python`, y conserva los ficheros del usuario.

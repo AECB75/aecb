@@ -6,11 +6,10 @@ Sincronización bidireccional con GitHub Issues, alta de tareas y gestión de é
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
 import re
 import sys
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -18,26 +17,15 @@ if _SCRIPT_DIR not in sys.path:
 
 from backlog_ops import _status_label, mark_done_in_todo  # noqa: E402
 from backlog_store import (  # noqa: E402
-    ENCODING, EPIC_HEADER, EPIC_ISSUE_RE, META_COMMENT, SECTION_HEADER, ST_BLOCKED, ST_DONE, ST_HANDOFF,
-    Backlog, BacklogError, Context, Repo, Task,
-    effective_status, load_state, parse_backlog, run_gh, slugify, utc_now, validate_id,
+    ENCODING, ENV_AGENT, EPIC_BLOCKQUOTE_RE, EPIC_HEADER, EPIC_ISSUE_RE, EPIC_REF_RE, META_COMMENT, SECTION_HEADER,
+    ST_BLOCKED, ST_DONE, ST_HANDOFF,
+    Backlog, BacklogDegradedError, BacklogError, Context, Epic, GitHubGateway, Repo, SubprocessGitHubGateway, Task,
+    effective_status, logger, parse_backlog, slugify, utc_now, validate_id,
 )
 import bookmarks  # noqa: E402
 from file_lock import write_atomic  # noqa: E402
 
-
-def _resolve_hook(name: str, default: Callable[..., Any]) -> Callable[..., Any]:
-    """Respeta monkeypatches aplicados sobre el módulo fachada ``backlog`` en tests."""
-    facade = sys.modules.get("backlog")
-    if facade is not None and hasattr(facade, name):
-        candidate = getattr(facade, name)
-        if candidate is not default:
-            return candidate
-    return default
-
-
-def _call_run_gh(cwd: Path, *args: str) -> Optional[str]:
-    return _resolve_hook("run_gh", run_gh)(cwd, *args)
+_DEFAULT_GH = SubprocessGitHubGateway()
 
 
 def _insert_after_section(text: str, block: str) -> str:
@@ -117,54 +105,84 @@ def link_task_issue(todo_path: Path, task: Task, issue_number: int) -> None:
 
 
 DEFAULT_ISSUE_LABELS = "type:feat"
+LABEL_EPIC = "type:epic"
 LABEL_BLOCKED = "status:blocked"
 LABEL_HANDOFF = "status:handoff"
+STATE_OPEN = "OPEN"
+_GH_ISSUE = "issue"
+_GH_EDIT = "edit"
+_GH_BODY = "--body"
+_GH_LABEL = "--label"
+_EPIC_CLOSED_RE = re.compile(r"\(cerrada\b", re.IGNORECASE)
+_SUB_ISSUE_FALLBACK_RE = re.compile(r"\b(?:403|404)\b|HTTP\s+(?:403|404)|Not Found|Forbidden", re.IGNORECASE)
 
 
 def agent_label(agent: str) -> Optional[str]:
     """Label `agent:*` del agente (labels estándar, `.github/labels.json`); `human` no lleva."""
-    return f"agent:{agent}" if agent in ("claude", "agy") else None
+    return f"agent:{agent}" if agent in ("claude", "agy", "stitch") else None
 
 
-def sync_gh_labels(cwd: Path, issue_number: Optional[int], add: Sequence[str] = (), remove: Sequence[str] = ()) -> bool:
+def sync_gh_labels(
+    cwd: Path,
+    issue_number: Optional[int],
+    add: Sequence[str] = (),
+    remove: Sequence[str] = (),
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Pone y quita labels de la issue, uno por llamada: un label que falte en el repo no bloquea el resto."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     num_str = str(issue_number)
     for label in add:
-        _call_run_gh(cwd, "issue", "edit", num_str, "--add-label", label)
+        gateway.run(cwd, "issue", "edit", num_str, "--add-label", label)
     for label in remove:
-        _call_run_gh(cwd, "issue", "edit", num_str, "--remove-label", label)
+        gateway.run(cwd, "issue", "edit", num_str, "--remove-label", label)
     return True
 
 
-def sync_gh_status(cwd: Path, issue_number: Optional[int], agent: str, status: str, note: Optional[str]) -> bool:
+def sync_gh_status(
+    cwd: Path,
+    issue_number: Optional[int],
+    agent: str,
+    status: str,
+    note: Optional[str],
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Refleja block/handoff/release/review en los labels `status:*` y deja el comentario con formato fijo."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     own = [lbl for lbl in (agent_label(agent),) if lbl]
     if status == ST_BLOCKED:
-        sync_gh_labels(cwd, issue_number, add=[LABEL_BLOCKED])
+        sync_gh_labels(cwd, issue_number, add=[LABEL_BLOCKED], gh=gateway)
         body = f"**Bloqueado** · Necesito: {note or '(sin detalle)'} · `{agent}`"
     elif status == ST_HANDOFF:
-        sync_gh_labels(cwd, issue_number, add=[LABEL_HANDOFF], remove=own)
+        sync_gh_labels(cwd, issue_number, add=[LABEL_HANDOFF], remove=own, gh=gateway)
         body = f"**Relevo** · {note or '(sin nota)'} · `{agent}`"
     else:
-        sync_gh_labels(cwd, issue_number, remove=[LABEL_BLOCKED])
+        sync_gh_labels(cwd, issue_number, remove=[LABEL_BLOCKED], gh=gateway)
         return True
-    _call_run_gh(cwd, "issue", "comment", str(issue_number), "--body", body)
+    gateway.run(cwd, "issue", "comment", str(issue_number), "--body", body)
     return True
 
 
-def sync_gh_claim(cwd: Path, issue_number: Optional[int], agent: str, branch: str) -> bool:
+def sync_gh_claim(
+    cwd: Path,
+    issue_number: Optional[int],
+    agent: str,
+    branch: str,
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Actualiza la GitHub Issue vinculada al hacer claim en el backlog compartido."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     num_str = str(issue_number)
-    _call_run_gh(cwd, "issue", "edit", num_str, "--add-assignee", "@me")
+    gateway.run(cwd, "issue", "edit", num_str, "--add-assignee", "@me")
     own = agent_label(agent)
-    sync_gh_labels(cwd, issue_number, add=[own] if own else [], remove=[LABEL_HANDOFF, LABEL_BLOCKED])
-    _call_run_gh(
+    sync_gh_labels(cwd, issue_number, add=[own] if own else [], remove=[LABEL_HANDOFF, LABEL_BLOCKED], gh=gateway)
+    gateway.run(
         cwd,
         "issue",
         "comment",
@@ -175,26 +193,26 @@ def sync_gh_claim(cwd: Path, issue_number: Optional[int], agent: str, branch: st
     return True
 
 
-def sync_gh_done(cwd: Path, issue_number: Optional[int], agent: str, note: Optional[str]) -> bool:
+def sync_gh_done(
+    cwd: Path,
+    issue_number: Optional[int],
+    agent: str,
+    note: Optional[str],
+    gh: Optional[GitHubGateway] = None,
+) -> bool:
     """Cierra y comenta la GitHub Issue vinculada al completar una tarea del backlog compartido."""
     if not issue_number:
         return False
+    gateway = gh or _DEFAULT_GH
     comment = f"Completada en backlog compartido (`TODO.md`) por `{agent}`."
     if note:
         comment += f" Nota: {note}"
-    _call_run_gh(cwd, "issue", "close", str(issue_number), "--comment", comment)
+    gateway.run(cwd, "issue", "close", str(issue_number), "--comment", comment)
     return True
 
 
-def _fetch_gh_issues(cwd: Path) -> List[Dict[str, Any]]:
-    raw = _call_run_gh(cwd, "issue", "list", "--state", "all", "--limit", "500", "--json", "number,title,state,url,body")
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-    except ValueError:
-        return []
-    return data if isinstance(data, list) else []
+def _fetch_gh_issues(cwd: Path, gh: Optional[GitHubGateway] = None) -> List[Dict[str, Any]]:
+    return (gh or _DEFAULT_GH).fetch_issues(cwd) or []
 
 
 def _todo_rel_path(repo: Repo) -> str:
@@ -225,38 +243,120 @@ def issue_body_for(
     )
 
 
+def _epic_is_closed(epic: Epic) -> bool:
+    return bool(_EPIC_CLOSED_RE.search(epic.title))
+
+
+def _task_refs_epic(task_issue: Mapping[str, Any], epic_issue: Optional[Mapping[str, Any]], epic_num: int, task_num: int) -> bool:
+    child_body = str(task_issue.get("body") or "")
+    if re.search(rf"(?<!\d)#{epic_num}\b", child_body):
+        return True
+    parent_info = task_issue.get("parent") or task_issue.get("parent_issue_url") or ""
+    if isinstance(parent_info, dict) and int(parent_info.get("number") or 0) == epic_num:
+        return True
+    if isinstance(parent_info, str) and parent_info.endswith(f"/{epic_num}"):
+        return True
+    epic_body = str((epic_issue or {}).get("body") or "")
+    return bool(re.search(rf"(?<!\d)#{task_num}\b", epic_body))
+
+
+def _find_missing_epic_refs(
+    backlog: Backlog,
+    by_num: Mapping[int, Mapping[str, Any]],
+    states: Mapping[int, str],
+    epic_issue_by_id: Mapping[str, int],
+) -> List[str]:
+    missing_refs: List[str] = []
+    for task in backlog.tasks:
+        epic_num = epic_issue_by_id.get(task.epic or "")
+        if task.done_mark or not task.issue or not epic_num:
+            continue
+        if states.get(task.issue) != STATE_OPEN:
+            continue
+        child_remote = by_num.get(task.issue)
+        if child_remote and not _task_refs_epic(child_remote, by_num.get(epic_num), epic_num, task.issue):
+            missing_refs.append(f"{task.task_id} (#{task.issue} -> epic #{epic_num})")
+    return missing_refs
+
+
+def _check_epic_parity(
+    backlog: Backlog,
+    gh_issues: Sequence[Dict[str, Any]],
+    states: Mapping[int, str],
+) -> Tuple[List[str], List[str]]:
+    by_num = {int(i["number"]): i for i in gh_issues if i.get("number")}
+    has_bodies = any("body" in i for i in gh_issues)
+    missing_epics: List[str] = []
+    epic_issue_by_id: Dict[str, int] = {}
+    for epic in backlog.epics:
+        if _epic_is_closed(epic):
+            continue
+        if not epic.issue or states.get(epic.issue) != STATE_OPEN:
+            label = f"{epic.epic_id} (#{epic.issue})" if epic.issue else epic.epic_id
+            missing_epics.append(label)
+        else:
+            epic_issue_by_id[epic.epic_id] = epic.issue
+
+    missing_refs = _find_missing_epic_refs(backlog, by_num, states, epic_issue_by_id) if (has_bodies and epic_issue_by_id) else []
+    return missing_epics, missing_refs
+
+
+def _extract_epic_issues(epic_text: str) -> set[int]:
+    """Extrae números de épica de cabeceras ``## Épica: ... (#N)`` y citas ``> Épica #N``."""
+    nums: set[int] = set()
+    for line in epic_text.splitlines():
+        nums.update(int(n) for n in EPIC_REF_RE.findall(line))
+        if not line.lstrip().startswith(">"):
+            nums.update(int(n) for n in EPIC_ISSUE_RE.findall(line))
+    return nums
+
+
+def _collect_epic_text(text: str) -> str:
+    return "\n".join(
+        line for line in text.splitlines()
+        if EPIC_HEADER.match(line) or EPIC_BLOCKQUOTE_RE.match(line)
+    )
+
+
 def parity_diff(backlog: Backlog, gh_issues: Sequence[Dict[str, Any]], epic_text: str = "") -> Dict[str, List[str]]:
     """
     Diferencias issues ↔ TODO.md sin cambiar nada (RF-08/RF-09).
 
-    - ``issue_without_task``: issue abierta sin tarea ``issue=N`` ni épica ``(#N)``.
+    - ``issue_without_task``: issue abierta sin tarea ``issue=N`` ni épica ``(#N)`` / ``Épica #N``.
     - ``task_on_closed_issue``: tarea abierta cuya issue está cerrada o no existe.
     - ``done_task_open_issue``: tarea marcada ``[x]`` con la issue aún abierta.
+    - ``epic_without_open_issue``: épica activa sin issue padre abierta en GitHub.
+    - ``task_missing_epic_ref``: sub-tarea abierta cuya issue no referencia su épica padre.
     """
     states = {int(i["number"]): str(i.get("state", "")).upper() for i in gh_issues if i.get("number")}
-    epic_nums = {int(n) for n in EPIC_ISSUE_RE.findall(epic_text)}
+    epic_nums = _extract_epic_issues(epic_text) | {e.issue for e in backlog.epics if e.issue}
     linked = {t.issue for t in backlog.tasks if t.issue}
     diff: Dict[str, List[str]] = {"issue_without_task": [], "task_on_closed_issue": [], "done_task_open_issue": []}
     for num, state in sorted(states.items()):
-        if state == "OPEN" and num not in linked and num not in epic_nums:
+        if state == STATE_OPEN and num not in linked and num not in epic_nums:
             diff["issue_without_task"].append(f"#{num}")
     for task in backlog.tasks:
         if not task.issue:
             continue
         state = states.get(task.issue)
-        if not task.done_mark and state != "OPEN":
+        if not task.done_mark and state != STATE_OPEN:
             diff["task_on_closed_issue"].append(f"{task.task_id} (#{task.issue})")
-        elif task.done_mark and state == "OPEN":
+        elif task.done_mark and state == STATE_OPEN:
             diff["done_task_open_issue"].append(f"{task.task_id} (#{task.issue})")
+    missing_epics, missing_refs = _check_epic_parity(backlog, gh_issues, states)
+    if missing_epics:
+        diff["epic_without_open_issue"] = missing_epics
+    if missing_refs:
+        diff["task_missing_epic_ref"] = missing_refs
     return diff
 
 
 def op_gh_check(ctx: Context) -> Dict[str, List[str]]:
-    gh_issues = _resolve_hook("_fetch_gh_issues", _fetch_gh_issues)(ctx.cwd)
-    if not gh_issues:
-        raise BacklogError("No pude leer las issues de GitHub (gh no está o no hay sesión).")
+    gh_issues = ctx.gh.fetch_issues(ctx.cwd)
+    if gh_issues is None:
+        raise BacklogDegradedError("No pude leer las issues de GitHub (gh no está, sin sesión o sin red).")
     text = ctx.repo.todo_path.read_text(encoding=ENCODING) if ctx.repo.todo_path.exists() else ""
-    epic_text = "\n".join(line for line in text.splitlines() if EPIC_HEADER.match(line))
+    epic_text = _collect_epic_text(text)
     return parity_diff(parse_backlog(text), gh_issues, epic_text)
 
 
@@ -269,7 +369,7 @@ def _create_gh_issue_for_task(ctx: Context, task: Task, link_ctx: Any = None) ->
         todo_rel=_todo_rel_path(ctx.repo),
         link_ctx=link_ctx,
     )
-    out = _call_run_gh(ctx.cwd, "issue", "create", "--title", task.title, "--body", body, "--label", DEFAULT_ISSUE_LABELS)
+    out = ctx.gh.run(ctx.cwd, "issue", "create", "--title", task.title, "--body", body, "--label", DEFAULT_ISSUE_LABELS)
     if not out:
         return None
     match = re.search(r"/issues/(\d+)", out)
@@ -282,14 +382,14 @@ def _create_gh_issue_for_task(ctx: Context, task: Task, link_ctx: Any = None) ->
 
 def _sync_close_done(ctx: Context, by_num: Dict[int, Dict[str, Any]]) -> List[int]:
     closed: List[int] = []
-    state = load_state(ctx.repo)
+    state = ctx.store.load()
     for task in ctx.backlog().tasks:
         if not task.issue:
             continue
         remote = by_num.get(task.issue)
         status = effective_status(task, state)
         if status == ST_DONE and (not remote or str(remote.get("state", "")).upper() == "OPEN"):
-            _call_run_gh(ctx.cwd, "issue", "close", str(task.issue), "--comment", "Cerrada automáticamente desde TODO.md.")
+            ctx.gh.run(ctx.cwd, "issue", "close", str(task.issue), "--comment", "Cerrada automáticamente desde TODO.md.")
             closed.append(task.issue)
         elif remote and str(remote.get("state", "")).upper() == "CLOSED" and not task.done_mark:
             mark_done_in_todo(ctx.repo.todo_path, task)
@@ -332,7 +432,7 @@ def _sync_update_placeholder_bodies(
         if not bib.has_placeholder_artifacts(str(remote.get("body") or "")):
             continue
         body = issue_body_for(task, ctx.repo.todo_path.name, todo_text=todo_text, todo_rel=todo_rel, link_ctx=link_ctx)
-        if _call_run_gh(ctx.cwd, "issue", "edit", str(task.issue), "--body", body) is not None:
+        if ctx.gh.run(ctx.cwd, "issue", "edit", str(task.issue), "--body", body) is not None:
             updated.append(task.issue)
     return updated
 
@@ -395,7 +495,7 @@ def op_gh_sync(
     """Sincroniza bidireccionalmente tareas de TODO.md con GitHub Issues (#N)."""
     import backlog_issue_body as bib  # noqa: PLC0415
 
-    gh_issues = _resolve_hook("_fetch_gh_issues", _fetch_gh_issues)(ctx.cwd)
+    gh_issues = ctx.gh.fetch_issues(ctx.cwd) or []
     by_num = {int(item["number"]): item for item in gh_issues if item.get("number")}
     active_issues: Sequence[Dict[str, Any]] = gh_issues
     if incremental:
@@ -408,7 +508,10 @@ def op_gh_sync(
     created = _sync_create_missing(ctx, link_ctx=link_ctx) if create_missing else []
     updated = _sync_update_placeholder_bodies(ctx, active_by_num, link_ctx) if sync_bodies else []
     imported = _sync_import_open(ctx, active_issues, epic) if import_open else []
-    linked = [t.issue for t in ctx.backlog().tasks if t.issue]
+    backlog_now = ctx.backlog()
+    linked = [t.issue for t in backlog_now.tasks if t.issue]
+    states = {int(item["number"]): str(item.get("state", "")).upper() for item in gh_issues if item.get("number")}
+    epic_missing, epic_missing_refs = _check_epic_parity(backlog_now, gh_issues, states)
     cursor, seen_ids = _gh_cursor(gh_issues, created)
     bookmarks.advance_bookmark(
         ctx.repo.root,
@@ -417,7 +520,15 @@ def op_gh_sync(
         seen_ids=seen_ids,
         metadata={"linked": len(linked), "created": len(created), "updated": len(updated), "closed": len(closed), "imported": len(imported)},
     )
-    return {"linked": linked, "created": created, "updated": updated, "closed": closed, "imported": imported}
+    return {
+        "linked": linked,
+        "created": created,
+        "updated": updated,
+        "closed": closed,
+        "imported": imported,
+        "epic_without_open_issue": epic_missing,
+        "task_missing_epic_ref": epic_missing_refs,
+    }
 
 
 def op_epic_add(ctx: Context, title: str, objective: Optional[str]) -> str:
@@ -435,7 +546,7 @@ def op_epic_add(ctx: Context, title: str, objective: Optional[str]) -> str:
 
 def op_epic_sync(ctx: Context, epic: Optional[str]) -> List[Dict[str, Any]]:
     backlog = ctx.backlog()
-    state = load_state(ctx.repo)
+    state = ctx.store.load()
     summary: List[Dict[str, Any]] = []
     for item in backlog.epics:
         if epic and item.epic_id != epic:
@@ -455,6 +566,161 @@ def op_epic_sync(ctx: Context, epic: Optional[str]) -> List[Dict[str, Any]]:
             }
         )
     return summary
+
+
+def _resolve_repo_slug(repo_root: Path) -> str:
+    import backlog_issue_body as bib  # noqa: PLC0415
+
+    base_url = bib.resolve_repo_link_context(repo_root).base_url or ""
+    prefix = f"https://{bib.GITHUB_HOST}/"
+    if base_url.startswith(prefix):
+        slug = base_url[len(prefix):].strip("/")
+        if "/" in slug:
+            return slug
+    return "{owner}/{repo}"
+
+
+def _link_epic_issue(todo_path: Path, epic: Epic, issue_number: int) -> None:
+    """Persiste `(#N)` en la cabecera `## Épica:` de TODO.md de forma idempotente."""
+    lines = todo_path.read_text(encoding=ENCODING).splitlines()
+    line = lines[epic.line_no]
+    if EPIC_ISSUE_RE.search(line):
+        return
+    lines[epic.line_no] = f"{line.rstrip()} (#{issue_number})"
+    write_atomic(todo_path, "\n".join(lines) + "\n")
+
+
+def _epic_issue_body(epic: Epic, tasks: Sequence[Task], todo_name: str) -> str:
+    clean_title = EPIC_ISSUE_RE.sub("", epic.title).strip()
+    child_lines = [f"- [ ] #{t.issue} — {t.title}" if t.issue else f"- [ ] {t.title}" for t in tasks]
+    children_block = "\n".join(child_lines) if child_lines else "- (sin sub-tareas registradas aún)"
+    return (
+        f"## 1. Motivación\n\nÉpica `{epic.epic_id}` ({clean_title}) desde `{todo_name}`.\n\n"
+        f"## 2. Sub-tareas\n\n{children_block}\n"
+    )
+
+
+def _create_epic_parent_issue(ctx: Context, epic: Epic, tasks: Sequence[Task], agent: Optional[str]) -> int:
+    clean_title = EPIC_ISSUE_RE.sub("", epic.title).strip()
+    body = _epic_issue_body(epic, tasks, ctx.repo.todo_path.name)
+    labels = [LABEL_EPIC]
+    resolved_agent = (agent or os.environ.get(ENV_AGENT, "")).strip().lower()
+    agent_lbl = agent_label(resolved_agent)
+    if agent_lbl:
+        labels.append(agent_lbl)
+    args: List[str] = [_GH_ISSUE, "create", "--title", clean_title, _GH_BODY, body]
+    for lbl in labels:
+        args.extend([_GH_LABEL, lbl])
+    out = ctx.gh.run(ctx.cwd, *args)
+    if not out:
+        raise BacklogError(f"No se pudo crear la GitHub Issue padre para la épica '{epic.epic_id}'.")
+    match = re.search(r"/issues/(\d+)", out)
+    if not match:
+        raise BacklogError(f"Respuesta inesperada de gh issue create para la épica '{epic.epic_id}': {out}")
+    issue_num = int(match.group(1))
+    _link_epic_issue(ctx.repo.todo_path, epic, issue_num)
+    return issue_num
+
+
+def _attach_sub_issue(ctx: Context, repo_slug: str, epic_num: int, child_num: int) -> Tuple[bool, bool]:
+    """Vincula una sub-issue vía REST API; devuelve (linked, fallback_needed)."""
+    id_code, id_out, _ = ctx.gh.run_result(ctx.cwd, "api", f"repos/{repo_slug}/issues/{child_num}", "--jq", ".id")
+    sub_id = id_out.strip() if id_code == 0 and id_out.strip().isdigit() else str(child_num)
+    code, out, err = ctx.gh.run_result(
+        ctx.cwd,
+        "api",
+        "-X",
+        "POST",
+        f"repos/{repo_slug}/issues/{epic_num}/sub_issues",
+        "-H",
+        "Accept: application/vnd.github+json",
+        "-F",
+        f"sub_issue_id={sub_id}",
+    )
+    if code == 0:
+        return True, False
+    detail = f"{out}\n{err}".strip()
+    if _SUB_ISSUE_FALLBACK_RE.search(detail):
+        logger.warning(
+            "Sub-issues API devolvió 403/404 al vincular #%s bajo #%s; usando lista de tareas Markdown como respaldo.",
+            child_num,
+            epic_num,
+        )
+        return False, True
+    logger.warning("No se pudo vincular #%s como sub-issue de #%s (%s); usando respaldo Markdown.", child_num, epic_num, detail)
+    return False, True
+
+
+def _append_task_list_fallback(ctx: Context, epic_num: int, child_nums: Sequence[int]) -> List[int]:
+    if not child_nums:
+        return []
+    current_body = ctx.gh.run(ctx.cwd, _GH_ISSUE, "view", str(epic_num), "--json", "body", "--jq", ".body") or ""
+    missing = [n for n in child_nums if not re.search(rf"-\s*\[[ xX]\]\s*#{n}\b", current_body)]
+    if not missing:
+        return list(child_nums)
+    addition = "\n".join(f"- [ ] #{n}" for n in missing)
+    header = "" if "## Sub-issues" in current_body else "\n\n## Sub-issues\n\n"
+    sep = "\n" if header == "" and current_body.strip() else ""
+    updated = f"{current_body.rstrip()}{header}{sep}{addition}\n"
+    ctx.gh.run(ctx.cwd, _GH_ISSUE, _GH_EDIT, str(epic_num), _GH_BODY, updated)
+    return list(missing)
+
+
+def _create_missing_epic_children(ctx: Context, epic_id: str, link_ctx: Any) -> List[int]:
+    created_children: List[int] = []
+    while True:
+        unlinked = next((t for t in ctx.backlog().tasks if t.epic == epic_id and not t.done_mark and not t.issue), None)
+        if unlinked is None:
+            return created_children
+        child_num = _create_gh_issue_for_task(ctx, unlinked, link_ctx=link_ctx)
+        if child_num is None:
+            return created_children
+        created_children.append(child_num)
+
+
+def _link_epic_children(ctx: Context, epic_num: int, child_nums: Sequence[int]) -> Tuple[List[int], List[int]]:
+    repo_slug = _resolve_repo_slug(ctx.repo.root)
+    linked: List[int] = []
+    fallback: List[int] = []
+    for child_num in child_nums:
+        ok, need_fallback = _attach_sub_issue(ctx, repo_slug, epic_num, child_num)
+        if ok:
+            linked.append(child_num)
+        elif need_fallback:
+            fallback.append(child_num)
+    if fallback:
+        _append_task_list_fallback(ctx, epic_num, fallback)
+    return linked, fallback
+
+
+def op_epic_gh_create(ctx: Context, epic_id: str, agent: Optional[str] = None) -> Dict[str, Any]:
+    """Crea o reutiliza la issue padre de la épica, crea sub-issues faltantes y las vincula."""
+    import backlog_issue_body as bib  # noqa: PLC0415
+
+    epic_id = validate_id(epic_id)
+    backlog = ctx.backlog()
+    epic = next((e for e in backlog.epics if e.epic_id == epic_id), None)
+    if epic is None:
+        raise BacklogError(f"No existe la épica '{epic_id}'.")
+
+    open_children = [t for t in backlog.tasks if t.epic == epic_id and not t.done_mark]
+    created_epic = epic.issue is None
+    epic_num = epic.issue if epic.issue else _create_epic_parent_issue(ctx, epic, open_children, agent)
+
+    link_ctx = bib.resolve_repo_link_context(ctx.repo.root)
+    created_children = _create_missing_epic_children(ctx, epic_id, link_ctx)
+    child_nums = [t.issue for t in ctx.backlog().tasks if t.epic == epic_id and not t.done_mark and t.issue]
+    linked_sub_issues, fallback_children = _link_epic_children(ctx, epic_num, child_nums)
+
+    return {
+        "epic_id": epic_id,
+        "epic_issue": epic_num,
+        "created_epic": created_epic,
+        "created_children": created_children,
+        "linked_sub_issues": linked_sub_issues,
+        "fallback_used": bool(fallback_children),
+        "fallback_children": fallback_children,
+    }
 
 
 def op_epic_close(ctx: Context, epic_id: str, agent: str) -> List[str]:

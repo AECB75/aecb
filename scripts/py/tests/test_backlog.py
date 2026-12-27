@@ -416,14 +416,16 @@ def test_cli_json_output(repo: Path, capsys: pytest.CaptureFixture[str]):
     assert {r["id"] for r in rows} >= {"logs", "tarea-vieja"}
 
 
-def test_lock_breaks_when_stale(repo: Path):
+def test_lock_breaks_when_stale(repo: Path, monkeypatch: pytest.MonkeyPatch):
     ctx = ctx_for(repo)
     ctx.repo.state_dir.mkdir(parents=True, exist_ok=True)
     lock = ctx.repo.state_dir / backlog.LOCK_FILE_NAME
     lock.write_text("999 viejo", encoding="utf-8")
     import os
     import time
+    import file_lock
 
+    monkeypatch.setattr(file_lock, "pid_alive", lambda _pid: False)
     old = time.time() - 120
     os.utime(lock, (old, old))
     assert op_claim(ctx, "logs", "claude", None, False, False)["owner"] == "claude"
@@ -447,26 +449,36 @@ def test_parse_backlog_extracts_issue_number():
     assert by_id["gh-63"].issue == 63
 
 
-def test_gh_sync_creates_closes_and_imports_issues(repo: Path, monkeypatch: pytest.MonkeyPatch):
-    ctx = ctx_for(repo)
-    gh_calls = []
+class FakeGitHubGateway:
+    """Fake stdlib de GitHubGateway para pruebas sin monkeypatches ni subprocesos."""
 
-    def fake_run_gh(cwd: Path, *args: str):
-        gh_calls.append(args)
-        if args[:2] == ("issue", "list"):
-            return json.dumps(
-                [
-                    {"number": 70, "title": "[feat]-[aecb]: issue remota abierta", "state": "OPEN", "url": "https://github.com/AECB75/aecb/issues/70"},
-                    {"number": 50, "title": "Tarea vieja", "state": "OPEN", "url": "https://github.com/AECB75/aecb/issues/50"},
-                ]
-            )
+    def __init__(self, issues=None, created_url: str = "https://github.com/AECB75/aecb/issues/88") -> None:
+        self.calls = []
+        self._issues = list(issues or [])
+        self._created_url = created_url
+
+    def run(self, cwd: Path, *args: str):
+        self.calls.append(args)
         if args[:2] == ("issue", "create"):
-            return "https://github.com/AECB75/aecb/issues/88"
-        if args[:2] == ("issue", "close"):
+            return self._created_url
+        if args[:2] in (("issue", "close"), ("issue", "edit"), ("issue", "comment")):
             return ""
         return ""
 
-    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
+    def fetch_issues(self, cwd: Path):
+        self.calls.append(("issue", "list"))
+        return list(self._issues)
+
+
+def test_gh_sync_creates_closes_and_imports_issues(repo: Path):
+    fake_gh = FakeGitHubGateway(
+        issues=[
+            {"number": 70, "title": "[feat]-[aecb]: issue remota abierta", "state": "OPEN", "url": "https://github.com/AECB75/aecb/issues/70"},
+            {"number": 50, "title": "Tarea vieja", "state": "OPEN", "url": "https://github.com/AECB75/aecb/issues/50"},
+        ],
+        created_url="https://github.com/AECB75/aecb/issues/88",
+    )
+    ctx = Context(repo=locate_repo(repo), cwd=repo, gh=fake_gh)
 
     # Vincular tarea-vieja ([x]) con issue 50 para verificar close_done
     todo_text = ctx.repo.todo_path.read_text(encoding="utf-8").replace(
@@ -492,22 +504,16 @@ def test_gh_sync_creates_closes_and_imports_issues(repo: Path, monkeypatch: pyte
     assert by_id["logs"].issue == 88
 
 
-def test_cli_claim_and_done_with_gh_flag(repo: Path, monkeypatch: pytest.MonkeyPatch):
-    gh_calls = []
-
-    def fake_run_gh(cwd: Path, *args: str):
-        gh_calls.append(args)
-        return ""
-
-    monkeypatch.setattr(backlog, "run_gh", fake_run_gh)
+def test_cli_claim_and_done_with_gh_flag(repo: Path):
+    fake_gh = FakeGitHubGateway()
     ctx = ctx_for(repo)
     backlog.op_add(ctx, "Tarea GH 63", None, "gh-63", None)
 
-    assert main(["--repo", str(repo), "claim", "gh-63", "--agent", "agy", "--gh"]) == 0
-    assert any(c[:2] == ("issue", "edit") and "63" in c for c in gh_calls)
+    assert main(["--repo", str(repo), "claim", "gh-63", "--agent", "agy", "--gh"], gh=fake_gh) == 0
+    assert any(c[:2] == ("issue", "edit") and "63" in c for c in fake_gh.calls)
 
-    assert main(["--repo", str(repo), "done", "gh-63", "--agent", "agy", "--no-archive", "--gh"]) == 0
-    assert any(c[:2] == ("issue", "close") and "63" in c for c in gh_calls)
+    assert main(["--repo", str(repo), "done", "gh-63", "--agent", "agy", "--no-archive", "--gh"], gh=fake_gh) == 0
+    assert any(c[:2] == ("issue", "close") and "63" in c for c in fake_gh.calls)
 
 
 def test_cli_session_context_returns_task_and_handoff(repo: Path, capsys):
@@ -591,3 +597,239 @@ def test_sqlite_concurrent_claims_have_single_winner(repo: Path, monkeypatch: py
     owner = load_state(locate_repo(repo))["tasks"]["configurar-tls-en-el-proxy"]["owner"]
     assert set(winners) == {owner}
     assert errors
+
+
+# ----------------------------------------------------------------- Protocol ports & Context DI
+
+
+def test_create_store_selects_json_and_sqlite_adapters(repo: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("AECB_BACKLOG_STORE", raising=False)
+    assert isinstance(backlog.create_store(locate_repo(repo)), backlog.JsonStateStore)
+    assert isinstance(backlog.create_store(locate_repo(repo, store="sqlite")), backlog.SqliteStateStore)
+
+
+def test_context_di_with_fake_store_handoffs_and_git_ports(repo: Path):
+    from contextlib import contextmanager
+
+    class MemoryStateStore:
+        def __init__(self) -> None:
+            self.data = {"version": 1, "tasks": {}}
+            self.locks = 0
+
+        def load(self):
+            return json.loads(json.dumps(self.data))
+
+        def save(self, state) -> None:
+            self.data = json.loads(json.dumps(state))
+
+        @contextmanager
+        def lock(self):
+            self.locks += 1
+            yield
+
+    class MemoryHandoffStore:
+        def __init__(self, root: Path) -> None:
+            self.root = root
+            self.files = {}
+
+        def read(self, task_id: str):
+            return self.files.get(task_id)
+
+        def write(self, task_id: str, content: str) -> Path:
+            self.files[task_id] = content
+            return self.root / f"HANDOFF_{task_id}.md"
+
+        def delete(self, task_id: str) -> None:
+            self.files.pop(task_id, None)
+
+    class FakeGitRunner:
+        def __init__(self) -> None:
+            self.calls = []
+
+        def run(self, cwd: Path, *args: str):
+            self.calls.append(args)
+            if args == ("rev-parse", "--abbrev-ref", "HEAD"):
+                return "feat/proyecto/logs"
+            if args[:2] == ("log", "-1"):
+                return "abc1234 feat: fake commit"
+            if args == ("status", "--porcelain"):
+                return " M scripts/py/backlog.py"
+            return ""
+
+    mem_store = MemoryStateStore()
+    mem_handoffs = MemoryHandoffStore(repo / "virtual-quick")
+    fake_git = FakeGitRunner()
+    ctx = Context(repo=locate_repo(repo), cwd=repo, store=mem_store, git=fake_git, handoffs=mem_handoffs)
+
+    claimed = op_claim(ctx, "logs", "claude", None, False, False)
+    assert claimed["owner"] == "claude"
+    assert not (ctx.repo.state_dir / "state.json").exists()
+    assert mem_store.locks == 1
+
+    op_checkpoint(ctx, "claude", "logs", "en curso")
+    assert any(c == ("status", "--porcelain") for c in fake_git.calls)
+
+    results = op_handoff(ctx, "claude", "logs", "pasa a agy", "agy")
+    assert results[0][0] == "logs"
+    assert "logs" in mem_handoffs.files
+    assert not (ctx.repo.quick_dir / "HANDOFF_logs.md").exists()
+
+    sess = backlog.op_session_context(ctx, "logs")
+    assert "pasa a agy" in (sess["handoff_note"] or "")
+
+    op_done(ctx, "logs", "agy", "terminada", archive=False, force=True)
+    assert "logs" not in mem_handoffs.files
+    assert mem_store.data["tasks"]["logs"]["status"] == "done"
+
+
+def test_backlog_domain_is_pure_without_io_imports():
+    domain_src = (Path(__file__).resolve().parent.parent / "backlog_domain.py").read_text(encoding="utf-8")
+    assert "import subprocess" not in domain_src
+    assert "import sqlite3" not in domain_src
+    assert "import json" not in domain_src
+# ----------------------------------------------------------------- GitHub Epics & Stitch
+
+
+class CallableGateway(FakeGitHubGateway):
+    """Gateway cuyo ``run`` y ``run_result`` delegan en funciones del test."""
+
+    def __init__(self, run, run_result) -> None:
+        super().__init__()
+        self._run, self._run_result = run, run_result
+
+    def run(self, cwd: Path, *args: str):
+        return self._run(cwd, *args)
+
+    def run_result(self, cwd: Path, *args: str):
+        return self._run_result(cwd, *args)
+
+
+def test_stitch_agent_supported_and_labeled():
+    assert "stitch" in backlog.AGENTS
+    assert backlog.agent_label("stitch") == "agent:stitch"
+    assert backlog.agent_label("claude") == "agent:claude"
+    assert backlog.agent_label("agy") == "agent:agy"
+    assert backlog.agent_label("human") is None
+
+
+def test_epic_gh_create_creates_parent_links_sub_issues_and_is_idempotent(repo: Path, capsys):
+    created_titles = []
+    api_calls = []
+    next_issue = {"num": 100}
+
+    def fake_run_gh(cwd: Path, *args: str):
+        if args[:2] == ("issue", "create"):
+            title_idx = args.index("--title") + 1
+            created_titles.append((args[title_idx], list(args)))
+            num = next_issue["num"]
+            next_issue["num"] += 1
+            return f"https://github.com/AECB75/aecb/issues/{num}"
+        return ""
+
+    def fake_run_gh_result(cwd: Path, *args: str):
+        api_calls.append(args)
+        if args[0] == "api" and "--jq" in args and ".id" in args:
+            child_num = int(args[1].rsplit("/", 1)[-1])
+            return 0, str(9000 + child_num), ""
+        if args[0] == "api" and "POST" in args and args[3].endswith("/sub_issues"):
+            return 0, "{}", ""
+        return 0, "", ""
+
+    gh = CallableGateway(fake_run_gh, fake_run_gh_result)
+
+    assert main(["--repo", str(repo), "--json", "epic", "gh-create", "observabilidad", "--agent", "stitch"], gh=gh) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["epic_issue"] == 100
+    assert first["created_epic"] is True
+    assert set(first["created_children"]) == {101, 102}
+    assert set(first["linked_sub_issues"]) == {101, 102}
+    assert first["fallback_used"] is False
+
+    parent_args = created_titles[0][1]
+    assert "type:epic" in parent_args
+    assert "agent:stitch" in parent_args
+
+    todo_text = locate_repo(repo).todo_path.read_text(encoding="utf-8")
+    assert "## Épica: Observabilidad (#100)" in todo_text
+    assert [e.epic_id for e in parse_backlog(todo_text).epics] == ["observabilidad"]
+    assert [e.issue for e in parse_backlog(todo_text).epics] == [100]
+
+    post_calls = [c for c in api_calls if "POST" in c and any(a.endswith("/issues/100/sub_issues") for a in c)]
+    assert len(post_calls) == 2
+    assert any("sub_issue_id=9101" in c for c in post_calls)
+    assert any("sub_issue_id=9102" in c for c in post_calls)
+
+    created_titles.clear()
+    assert main(["--repo", str(repo), "--json", "epic", "gh-create", "observabilidad", "--agent", "stitch"], gh=gh) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["epic_issue"] == 100
+    assert second["created_epic"] is False
+    assert second["created_children"] == []
+    assert created_titles == []
+
+
+def test_epic_gh_create_falls_back_to_task_list_on_403_404(repo: Path, caplog):
+    edits = []
+    next_issue = {"num": 200}
+
+    def fake_run_gh(cwd: Path, *args: str):
+        if args[:2] == ("issue", "create"):
+            num = next_issue["num"]
+            next_issue["num"] += 1
+            return f"https://github.com/AECB75/aecb/issues/{num}"
+        if args[:2] == ("issue", "view"):
+            return "## 1. Motivación\n\nÉpica."
+        if args[:2] == ("issue", "edit"):
+            edits.append(args)
+            return ""
+        return ""
+
+    def fake_run_gh_result(cwd: Path, *args: str):
+        if "POST" in args and any(a.endswith("/sub_issues") for a in args):
+            return 1, "", "gh: Resource not accessible by integration (HTTP 403)"
+        return 0, "555", ""
+
+    gh = CallableGateway(fake_run_gh, fake_run_gh_result)
+
+    with caplog.at_level("WARNING", logger="backlog"):
+        res = backlog.op_epic_gh_create(backlog.Context(repo=locate_repo(repo), cwd=repo, gh=gh), "observabilidad", agent="stitch")
+
+    assert res["epic_issue"] == 200
+    assert res["linked_sub_issues"] == []
+    assert res["fallback_used"] is True
+    assert set(res["fallback_children"]) == {201, 202}
+    assert any("403/404" in rec.message for rec in caplog.records)
+    assert edits
+    body_arg = edits[-1][edits[-1].index("--body") + 1]
+    assert "- [ ] #201" in body_arg and "- [ ] #202" in body_arg
+
+
+def test_parity_diff_and_gh_sync_detect_missing_epic_issue_and_child_refs(repo: Path):
+    todo_sample = (
+        "# Backlog\n\n"
+        "## Épica: Sin issue padre\n\n"
+        "- [ ] **Tarea A**\n"
+        "  <!-- aecb-task: id=tarea-a issue=11 -->\n\n"
+        "## Épica: Con issue padre (#20)\n\n"
+        "- [ ] **Tarea B sin ref**\n"
+        "  <!-- aecb-task: id=tarea-b issue=21 -->\n\n"
+        "- [ ] **Tarea C con ref**\n"
+        "  <!-- aecb-task: id=tarea-c issue=22 -->\n"
+    )
+    parsed = parse_backlog(todo_sample)
+    gh_issues = [
+        {"number": 11, "state": "OPEN", "body": "sin padre"},
+        {"number": 20, "state": "OPEN", "body": "## 1. Motivación\nÉpica 20"},
+        {"number": 21, "state": "OPEN", "body": "no menciona la épica"},
+        {"number": 22, "state": "OPEN", "body": "Refs #20"},
+    ]
+    diff = backlog.parity_diff(parsed, gh_issues)
+    assert diff["epic_without_open_issue"] == ["sin-issue-padre"]
+    assert diff["task_missing_epic_ref"] == ["tarea-b (#21 -> epic #20)"]
+
+    ctx = ctx_for(repo)
+    ctx.repo.todo_path.write_text(todo_sample, encoding="utf-8")
+    ctx = backlog.Context(repo=ctx.repo, cwd=ctx.cwd, gh=FakeGitHubGateway(issues=gh_issues))
+    sync_res = backlog.op_gh_sync(ctx, sync_bodies=False)
+    assert sync_res["epic_without_open_issue"] == ["sin-issue-padre"]
+    assert sync_res["task_missing_epic_ref"] == ["tarea-b (#21 -> epic #20)"]
