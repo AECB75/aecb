@@ -25,7 +25,7 @@ from pathlib import Path
 import sys
 import tempfile
 import time
-from typing import Callable, Iterator, Optional, Tuple
+from collections.abc import Callable, Iterator
 import uuid
 
 logger = logging.getLogger("file-lock")
@@ -83,7 +83,7 @@ def _pid_alive_windows(pid: int) -> bool:
         kernel32.CloseHandle(handle)
 
 
-def lock_owner(lock: Path) -> Optional[int]:
+def lock_owner(lock: Path) -> int | None:
     """PID que figura en el lock, o None si no se puede leer."""
     try:
         head = lock.read_text(encoding=ENCODING, errors="replace").split()
@@ -95,7 +95,7 @@ def lock_owner(lock: Path) -> Optional[int]:
         return None
 
 
-def _lock_token(lock: Path) -> Optional[str]:
+def _lock_token(lock: Path) -> str | None:
     """Token único de propietario que figura en el lock, o None si no existe o no se puede leer."""
     try:
         parts = lock.read_text(encoding=ENCODING, errors="replace").split()
@@ -104,7 +104,7 @@ def _lock_token(lock: Path) -> Optional[str]:
     return parts[2] if len(parts) >= 3 else None
 
 
-def _same_file_identity(st: os.stat_result, identity: Optional[Tuple[int, int]]) -> bool:
+def _same_file_identity(st: os.stat_result, identity: tuple[int, int] | None) -> bool:
     """Comprueba si ``st`` corresponde a la misma pareja (st_dev, st_ino) cuando el inodo es no nulo."""
     if identity is None:
         return True
@@ -114,7 +114,7 @@ def _same_file_identity(st: os.stat_result, identity: Optional[Tuple[int, int]])
     return (st.st_dev, st.st_ino) == (expected_dev, expected_ino)
 
 
-def _matches_owner(lock: Path, token: str, identity: Optional[Tuple[int, int]] = None) -> bool:
+def _matches_owner(lock: Path, token: str, identity: tuple[int, int] | None = None) -> bool:
     """True solo si ``lock`` sigue teniendo el mismo token y (cuando aplica) la misma identidad de fichero."""
     try:
         st = lock.stat()
@@ -125,7 +125,7 @@ def _matches_owner(lock: Path, token: str, identity: Optional[Tuple[int, int]] =
     return _lock_token(lock) == token
 
 
-def _release_owned(lock: Path, token: str, identity: Optional[Tuple[int, int]] = None) -> bool:
+def _release_owned(lock: Path, token: str, identity: tuple[int, int] | None = None) -> bool:
     """Borra ``lock`` únicamente si sigue perteneciendo a ``token`` y ``identity``."""
     if not _matches_owner(lock, token, identity):
         logger.warning("No se borra el lock %s: el propietario o la identidad del fichero ha cambiado.", lock)
@@ -134,7 +134,7 @@ def _release_owned(lock: Path, token: str, identity: Optional[Tuple[int, int]] =
     return True
 
 
-def _create_exclusive_stamp(path: Path) -> Tuple[str, Tuple[int, int]]:
+def _create_exclusive_stamp(path: Path) -> tuple[str, tuple[int, int]]:
     """Crea ``path`` en exclusiva (``O_CREAT | O_EXCL``), escribe PID + marca temporal + token y devuelve identidad."""
     token = uuid.uuid4().hex
     stamp = f"{os.getpid()} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {token}"
@@ -157,8 +157,8 @@ def _reclaim_guard_path(lock: Path) -> Path:
 
 
 def _stale_snapshot(
-    lock: Path, stale_seconds: float, is_alive: Optional[Callable[[int], bool]] = None
-) -> Optional[Tuple[Optional[str], Tuple[int, int]]]:
+    lock: Path, stale_seconds: float, is_alive: Callable[[int], bool] | None = None
+) -> tuple[str | None, tuple[int, int]] | None:
     """Devuelve ``(token, (st_dev, st_ino))`` si ``lock`` está obsoleto y su dueño no vive; None en caso contrario."""
     try:
         st = lock.stat()
@@ -172,7 +172,7 @@ def _stale_snapshot(
     return _lock_token(lock), (st.st_dev, st.st_ino)
 
 
-def _matches_snapshot(path: Path, expected_token: Optional[str], expected_identity: Tuple[int, int]) -> bool:
+def _matches_snapshot(path: Path, expected_token: str | None, expected_identity: tuple[int, int]) -> bool:
     """Comprueba que ``path`` sigue coincidiendo con la instantánea capturada antes de borrarlo."""
     try:
         st = path.stat()
@@ -199,7 +199,7 @@ def _clear_abandoned_reclaim_guard(guard: Path) -> bool:
     return True
 
 
-def _acquire_reclaim_guard(guard: Path) -> Optional[Tuple[str, Tuple[int, int]]]:
+def _acquire_reclaim_guard(guard: Path) -> tuple[str, tuple[int, int]] | None:
     """Adquiere en exclusiva el guarda de recuperación, limpiando uno abandonado si procede."""
     for attempt in range(2):
         try:
@@ -217,7 +217,7 @@ def _acquire_reclaim_guard(guard: Path) -> Optional[Tuple[str, Tuple[int, int]]]
 def break_stale_lock(
     lock: Path,
     stale_seconds: float = DEFAULT_STALE_SECONDS,
-    is_alive: Optional[Callable[[int], bool]] = None,
+    is_alive: Callable[[int], bool] | None = None,
 ) -> bool:
     """Borra el lock si es más viejo que ``stale_seconds`` y su dueño no vive, serializado con guarda hermano."""
     if _stale_snapshot(lock, stale_seconds, is_alive) is None:

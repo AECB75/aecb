@@ -21,7 +21,7 @@ import logging
 from pathlib import Path
 import re
 import sys
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger: logging.Logger = logging.getLogger("format-commit")
@@ -50,7 +50,7 @@ FROM_CONFIG = object()
 PROJECT_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
-def allowed_projects(start: Optional[Path] = None) -> Optional[frozenset[str]]:
+def allowed_projects(start: Path | None = None) -> frozenset[str] | None:
     """Proyectos declarados por el repo consumidor, o ``None`` si no declara ninguno."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import aecb_config  # noqa: E402  (mismo directorio; se espeja junto a este script)
@@ -61,7 +61,7 @@ def allowed_projects(start: Optional[Path] = None) -> Optional[frozenset[str]]:
     return frozenset(str(p).strip().lower() for p in declared if str(p).strip())
 
 
-def project_allowed(proj: str, projects: Optional[frozenset[str]]) -> bool:
+def project_allowed(proj: str, projects: frozenset[str] | None) -> bool:
     return proj in projects if projects is not None else bool(PROJECT_SLUG_RE.match(proj))
 
 
@@ -69,13 +69,13 @@ def project_allowed(proj: str, projects: Optional[frozenset[str]]) -> bool:
 class CommitValidationResult:
     is_valid: bool
     commit_type: str
-    projects: Tuple[str, ...]
+    projects: tuple[str, ...]
     title: str
     body_length: int
-    errors: Tuple[str, ...]
+    errors: tuple[str, ...]
 
 
-def parse_commit_header(first_line: str, projects: Optional[frozenset[str]] = None) -> Tuple[Optional[str], List[str], str]:
+def parse_commit_header(first_line: str, projects: frozenset[str] | None = None) -> tuple[str | None, list[str], str]:
     """Parsea el encabezado del commit soportando múltiples sintaxis ergonómicas."""
     line = first_line.strip()
     if not line:
@@ -121,8 +121,8 @@ def parse_commit_header(first_line: str, projects: Optional[frozenset[str]] = No
     return None, [], line
 
 
-def _validate_header(first_line: str, allowed: Optional[frozenset[str]]) -> Tuple[Optional[str], Sequence[str], str, List[str]]:
-    errors: List[str] = []
+def _validate_header(first_line: str, allowed: frozenset[str] | None) -> tuple[str | None, Sequence[str], str, list[str]]:
+    errors: list[str] = []
     commit_type, projects, title = parse_commit_header(first_line, allowed)
 
     if commit_type is None:
@@ -151,8 +151,8 @@ def _validate_header(first_line: str, allowed: Optional[frozenset[str]]) -> Tupl
     return commit_type, tuple(projects), title, errors
 
 
-def _validate_body(lines: Sequence[str], strict: bool) -> Tuple[int, List[str]]:
-    errors: List[str] = []
+def _validate_body(lines: Sequence[str], strict: bool) -> tuple[int, list[str]]:
+    errors: list[str] = []
     body_lines = lines[1:]
     if body_lines and not body_lines[0].strip():
         body_lines = body_lines[1:]
@@ -230,7 +230,7 @@ def _handle_validation_output(result: CommitValidationResult, is_json: bool) -> 
     return 0 if result.is_valid else 1
 
 
-def _extract_msg_to_validate(args: argparse.Namespace) -> Optional[str]:
+def _extract_msg_to_validate(args: argparse.Namespace) -> str | None:
     if args.validate:
         return args.validate
     if args.validate_file:
@@ -241,7 +241,7 @@ def _extract_msg_to_validate(args: argparse.Namespace) -> Optional[str]:
     return None
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validador y Generador de Commits Conventional flexibles (soporta type-project: <title>, [type]-[projects]: <title>)."
     )

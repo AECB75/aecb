@@ -9,7 +9,8 @@ from pathlib import Path
 import socketserver
 import sys
 import threading
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any
+from collections.abc import Iterator
 
 import pytest
 
@@ -24,7 +25,7 @@ TOKEN_ENV = "AECB_LLM_TOKEN"
 
 
 class _Recorder(BaseHTTPRequestHandler):
-    seen: List[Dict[str, Any]] = []
+    seen: list[dict[str, Any]] = []
     redirect_to = ""
 
     def log_message(self, *_args: Any) -> None:
@@ -75,7 +76,7 @@ class _FastHTTPServer(HTTPServer):
         self.server_port = port
 
 
-def _serve(host: str) -> Tuple[HTTPServer, type]:
+def _serve(host: str) -> tuple[HTTPServer, type]:
     handler = type("Handler", (_Recorder,), {"seen": [], "redirect_to": ""})
     server = _FastHTTPServer((host, 0), handler)
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
@@ -83,7 +84,7 @@ def _serve(host: str) -> Tuple[HTTPServer, type]:
 
 
 @pytest.fixture()
-def servers() -> Iterator[Tuple[str, type, str, type]]:
+def servers() -> Iterator[tuple[str, type, str, type]]:
     first, first_handler = _serve("127.0.0.1")
     second, second_handler = _serve("127.0.0.2")
     yield (f"http://127.0.0.1:{first.server_port}", first_handler,
@@ -145,21 +146,21 @@ def test_ssl_context_bad_bundle_is_error(tmp_path: Path) -> None:
         http.ssl_context(str(tmp_path / "missing.pem"))
 
 
-def test_get_json_sends_bearer(servers: Tuple[str, type, str, type]) -> None:
+def test_get_json_sends_bearer(servers: tuple[str, type, str, type]) -> None:
     base, handler, _, _ = servers
     data = http.request_json(f"{base}/models", None, 2.0, token_env=TOKEN_ENV, environ={TOKEN_ENV: TOKEN})
     assert data == {"ok": True}
     assert handler.seen[-1]["auth"] == f"Bearer {TOKEN}"
 
 
-def test_post_json_round_trip(servers: Tuple[str, type, str, type]) -> None:
+def test_post_json_round_trip(servers: tuple[str, type, str, type]) -> None:
     base, handler, _, _ = servers
     data = http.request_json(f"{base}/chat/completions", {"a": 1}, 2.0)
     assert data == {"echo": {"a": 1}}
     assert handler.seen[-1]["auth"] is None
 
 
-def test_redirect_with_authorization_is_not_followed(servers: Tuple[str, type, str, type]) -> None:
+def test_redirect_with_authorization_is_not_followed(servers: tuple[str, type, str, type]) -> None:
     base, handler, other, other_handler = servers
     handler.redirect_to = f"{other}/models"
     with pytest.raises(http.HttpError) as exc:
@@ -169,7 +170,7 @@ def test_redirect_with_authorization_is_not_followed(servers: Tuple[str, type, s
     assert TOKEN not in str(exc.value)
 
 
-def test_redirect_without_authorization_is_also_an_error(servers: Tuple[str, type, str, type]) -> None:
+def test_redirect_without_authorization_is_also_an_error(servers: tuple[str, type, str, type]) -> None:
     base, handler, other, other_handler = servers
     handler.redirect_to = f"{other}/models"
     with pytest.raises(http.HttpError):
@@ -177,7 +178,7 @@ def test_redirect_without_authorization_is_also_an_error(servers: Tuple[str, typ
     assert other_handler.seen == []
 
 
-def test_http_error_message_has_code_but_no_body(servers: Tuple[str, type, str, type]) -> None:
+def test_http_error_message_has_code_but_no_body(servers: tuple[str, type, str, type]) -> None:
     base, _, _, _ = servers
     with pytest.raises(http.HttpError) as exc:
         http.request_json(f"{base}/fail", None, 2.0, token_env=TOKEN_ENV, environ={TOKEN_ENV: TOKEN})
@@ -199,7 +200,7 @@ def test_safe_url_strips_path_query_and_credentials() -> None:
     assert http.safe_url("https://u:p@host.example:8443/v1/models?x=1") == "https://host.example:8443"
 
 
-def test_non_json_reply_is_controlled_error(servers: Tuple[str, type, str, type]) -> None:
+def test_non_json_reply_is_controlled_error(servers: tuple[str, type, str, type]) -> None:
     base, _, _, _ = servers
     with pytest.raises(http.HttpError) as exc:
         http.request_json(f"{base}/text", None, 2.0)
@@ -214,7 +215,7 @@ def test_ssl_context_with_system_bundle() -> None:
     assert http.ssl_context(cafile) is not None
 
 
-def test_request_with_ca_bundle_still_works_over_http(servers: Tuple[str, type, str, type]) -> None:
+def test_request_with_ca_bundle_still_works_over_http(servers: tuple[str, type, str, type]) -> None:
     import ssl
     cafile = ssl.get_default_verify_paths().cafile
     if not cafile:

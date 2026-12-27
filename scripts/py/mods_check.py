@@ -16,13 +16,14 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 UTF8 = "utf-8"
 SEV_HIGH = "HIGH"
 SEV_MEDIUM = "MEDIUM"
 MODS_PACK_REL = Path("aecb-cc") / "packs" / "mods"
-MIN_CLAUDE_VERSION: Tuple[int, int, int] = (2, 1, 287)
+MIN_CLAUDE_VERSION: tuple[int, int, int] = (2, 1, 287)
 SEC_DEFAULT_PLUGIN = "cc-plugin-sec-default"
 KEY_ALLOW_MANAGED_MODS = "allowManagedModsOnly"
 KEY_ALLOW_MANAGED_HOOKS = "allowManagedHooksOnly"
@@ -32,14 +33,14 @@ KEY_PLUGIN_REDIRECTS = "pluginRedirects"
 KEY_PREPEND_PLUGINS = "prependPlugins"
 KEY_ALLOW_MANAGED_PERM_RULES = "allowManagedPermissionRulesOnly"
 KEY_MANAGED_MCP_SERVERS = "managedMcpServers"
-DECLARATIVE_SECURITY_KEYS: Tuple[str, ...] = (
+DECLARATIVE_SECURITY_KEYS: tuple[str, ...] = (
     KEY_ALLOW_MANAGED_PERM_RULES,
     KEY_MANAGED_MCP_SERVERS,
 )
 TYPE_BOOL = "bool"
 TYPE_DICT = "dict"
 TYPE_LIST = "list"
-ADMIN_POLICY_SCHEMA: Tuple[Tuple[str, str], ...] = (
+ADMIN_POLICY_SCHEMA: tuple[tuple[str, str], ...] = (
     (KEY_ALLOW_MANAGED_MODS, TYPE_BOOL),
     (KEY_ALLOW_MANAGED_HOOKS, TYPE_BOOL),
     (KEY_DISABLE_SIDELOAD, TYPE_BOOL),
@@ -47,7 +48,7 @@ ADMIN_POLICY_SCHEMA: Tuple[Tuple[str, str], ...] = (
     (KEY_PLUGIN_REDIRECTS, TYPE_DICT),
     (KEY_PREPEND_PLUGINS, TYPE_LIST),
 )
-ADMIN_POLICY_KEYS: Tuple[str, ...] = tuple(k for k, _ in ADMIN_POLICY_SCHEMA)
+ADMIN_POLICY_KEYS: tuple[str, ...] = tuple(k for k, _ in ADMIN_POLICY_SCHEMA)
 _FILE_SETTINGS = "settings.json"
 _K_FINDINGS = "findings"
 _K_PLUGINS = "plugins"
@@ -87,8 +88,8 @@ def _has_fail_closed_catch(snippet: str) -> bool:
     return ".catch(" in snippet and bool(_DENY_RE.search(snippet))
 
 
-def _check_on_calls(text: str, rel: str) -> List[ModFinding]:
-    findings: List[ModFinding] = []
+def _check_on_calls(text: str, rel: str) -> list[ModFinding]:
+    findings: list[ModFinding] = []
     for match in _ON_CALL_RE.finditer(text):
         raw_arg = match.group(1).strip()
         lit = _STRING_LIT_RE.match(raw_arg)
@@ -112,14 +113,14 @@ def _check_on_calls(text: str, rel: str) -> List[ModFinding]:
     return findings
 
 
-def audit_mod_source(path: Path, rel: str) -> List[ModFinding]:
+def audit_mod_source(path: Path, rel: str) -> list[ModFinding]:
     """Audita estáticamente un módulo TypeScript/JavaScript de mods."""
     try:
         text = path.read_text(encoding=UTF8, errors="replace")
     except OSError as exc:
         return [ModFinding("mod_unreadable", SEV_HIGH, rel, f"No se pudo leer: {exc}")]
 
-    findings: List[ModFinding] = []
+    findings: list[ModFinding] = []
     if _DYNAMIC_IMPORT_RE.search(text):
         findings.append(ModFinding(
             "mod_dynamic_import", SEV_HIGH, rel,
@@ -146,10 +147,10 @@ def audit_mod_source(path: Path, rel: str) -> List[ModFinding]:
     return findings
 
 
-def discover_mod_files(repo_root: Path) -> List[Path]:
+def discover_mod_files(repo_root: Path) -> list[Path]:
     """Localiza todos los hooks/register.{ts,js} dentro del repositorio."""
     root = Path(repo_root).resolve()
-    found: List[Path] = []
+    found: list[Path] = []
     for ext in ("ts", "js"):
         for candidate in sorted(root.rglob(f"register.{ext}")):
             if candidate.parent.name != "hooks":
@@ -160,24 +161,24 @@ def discover_mod_files(repo_root: Path) -> List[Path]:
     return found
 
 
-def audit_mods(repo_root: Path) -> List[ModFinding]:
+def audit_mods(repo_root: Path) -> list[ModFinding]:
     """Audita todos los mods descubiertos en ``repo_root``."""
     root = Path(repo_root).resolve()
-    findings: List[ModFinding] = []
+    findings: list[ModFinding] = []
     for mod_file in discover_mod_files(root):
         rel = mod_file.relative_to(root).as_posix()
         findings.extend(audit_mod_source(mod_file, rel))
     return findings
 
 
-def _parse_version(raw: str) -> Optional[Tuple[int, int, int]]:
+def _parse_version(raw: str) -> tuple[int, int, int] | None:
     match = _VERSION_RE.search(raw or "")
     if not match:
         return None
     return (int(match.group(1)), int(match.group(2)), int(match.group(3)))
 
 
-def _probe_claude_version(claude_bin: str) -> Optional[Tuple[int, int, int]]:
+def _probe_claude_version(claude_bin: str) -> tuple[int, int, int] | None:
     try:
         proc = subprocess.run(  # noqa: S603
             [claude_bin, "--version"],
@@ -188,7 +189,7 @@ def _probe_claude_version(claude_bin: str) -> Optional[Tuple[int, int, int]]:
     return _parse_version(f"{proc.stdout}\n{proc.stderr}")
 
 
-def detect_tools() -> Dict[str, Any]:
+def detect_tools() -> dict[str, Any]:
     """Detecta ``claude`` (>= v2.1.287), ``node`` y ``tsc`` sin fallar."""
     claude_bin = shutil.which("claude")
     claude_ver = _probe_claude_version(claude_bin) if claude_bin else None
@@ -202,7 +203,7 @@ def detect_tools() -> Dict[str, Any]:
     }
 
 
-def _run_tool(argv: Sequence[str], cwd: Path) -> Tuple[bool, str]:
+def _run_tool(argv: Sequence[str], cwd: Path) -> tuple[bool, str]:
     try:
         proc = subprocess.run(  # noqa: S603
             list(argv), cwd=str(cwd), capture_output=True, text=True, timeout=60, check=False,
@@ -213,7 +214,7 @@ def _run_tool(argv: Sequence[str], cwd: Path) -> Tuple[bool, str]:
     return proc.returncode == 0, output
 
 
-def _read_json(path: Path) -> Dict[str, Any]:
+def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     try:
@@ -223,7 +224,7 @@ def _read_json(path: Path) -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _check_admin_value(label: str, key: str, expected_type: str, val: Any) -> Optional[str]:
+def _check_admin_value(label: str, key: str, expected_type: str, val: Any) -> str | None:
     if expected_type == TYPE_BOOL and not isinstance(val, bool):
         return f"{label}: '{key}' debería ser bool."
     if expected_type == TYPE_DICT:
@@ -239,10 +240,10 @@ def _check_admin_value(label: str, key: str, expected_type: str, val: Any) -> Op
     return None
 
 
-def validate_admin_settings(data: Dict[str, Any], label: str = _FILE_SETTINGS) -> Tuple[List[str], List[str]]:
+def validate_admin_settings(data: dict[str, Any], label: str = _FILE_SETTINGS) -> tuple[list[str], list[str]]:
     """Valida tipos de las 6 claves admin de Claude Code; devuelve (warnings, missing_keys)."""
-    warnings: List[str] = []
-    missing: List[str] = []
+    warnings: list[str] = []
+    missing: list[str] = []
     for key, expected_type in ADMIN_POLICY_SCHEMA:
         if key not in data:
             missing.append(key)
@@ -253,7 +254,7 @@ def validate_admin_settings(data: Dict[str, Any], label: str = _FILE_SETTINGS) -
     return warnings, missing
 
 
-def _check_managed_mcp_value(label: str, val: Any) -> Optional[str]:
+def _check_managed_mcp_value(label: str, val: Any) -> str | None:
     if isinstance(val, dict):
         valid_dict = all(isinstance(k, str) and bool(k.strip()) and isinstance(v, dict) for k, v in val.items())
         return None if valid_dict else f"{label}: '{KEY_MANAGED_MCP_SERVERS}' debe mapear nombres no vacíos a dicts."
@@ -264,12 +265,12 @@ def _check_managed_mcp_value(label: str, val: Any) -> Optional[str]:
 
 
 def validate_declarative_security_settings(
-    data: Dict[str, Any],
+    data: dict[str, Any],
     label: str = _FILE_SETTINGS,
-) -> Tuple[List[str], List[str]]:
+) -> tuple[list[str], list[str]]:
     """Valida allowManagedPermissionRulesOnly y managedMcpServers (DOC-18)."""
-    warnings: List[str] = []
-    missing: List[str] = []
+    warnings: list[str] = []
+    missing: list[str] = []
     if KEY_ALLOW_MANAGED_PERM_RULES not in data:
         missing.append(KEY_ALLOW_MANAGED_PERM_RULES)
     elif not isinstance(data[KEY_ALLOW_MANAGED_PERM_RULES], bool):
@@ -284,12 +285,12 @@ def validate_declarative_security_settings(
 
 
 def _audit_settings_file(
-    data: Dict[str, Any],
+    data: dict[str, Any],
     scope_label: str,
     file_label: str,
-) -> Tuple[List[str], List[str]]:
+) -> tuple[list[str], list[str]]:
     warnings, missing = validate_admin_settings(data, file_label)
-    infos: List[str] = []
+    infos: list[str] = []
     if missing:
         infos.append(f"Recomendación admin ({scope_label}): considera definir " + ", ".join(missing) + ".")
     sec_warns, sec_missing = validate_declarative_security_settings(data, file_label)
@@ -300,16 +301,16 @@ def _audit_settings_file(
 
 
 def doctor_mods_notes(
-    claude_home: Optional[Path],
-    project_settings: Optional[Path] = None,
-) -> Tuple[List[str], List[str]]:
+    claude_home: Path | None,
+    project_settings: Path | None = None,
+) -> tuple[list[str], list[str]]:
     """Comprueba gobernanza admin (6 claves) y seguridad declarativa en settings.json (DOC-18)."""
     if claude_home is None and project_settings is None:
         return [], []
-    warnings: List[str] = []
-    infos: List[str] = []
-    plugins: Dict[str, Any] = {}
-    settings: Dict[str, Any] = {}
+    warnings: list[str] = []
+    infos: list[str] = []
+    plugins: dict[str, Any] = {}
+    settings: dict[str, Any] = {}
 
     if claude_home is not None:
         home_path = Path(claude_home)
@@ -341,7 +342,7 @@ def doctor_mods_notes(
     return warnings, infos
 
 
-def run_admin_policy_check(settings_path: Path) -> Dict[str, Any]:
+def run_admin_policy_check(settings_path: Path) -> dict[str, Any]:
     """Audita un fichero settings.json contra las 6 claves admin y controles declarativos."""
     target = Path(settings_path)
     if not target.is_file():
@@ -370,13 +371,13 @@ def run_admin_policy_check(settings_path: Path) -> Dict[str, Any]:
     }
 
 
-def _claude_plugin_steps(claude_bin: str, target: Path, root: Path) -> List[Dict[str, Any]]:
+def _claude_plugin_steps(claude_bin: str, target: Path, root: Path) -> list[dict[str, Any]]:
     here = str(Path(__file__).resolve().parent)
     if here not in sys.path:
         sys.path.insert(0, here)
     import ci_local  # noqa: PLC0415
 
-    steps: List[Dict[str, Any]] = []
+    steps: list[dict[str, Any]] = []
     supported, use_strict = ci_local.probe_claude_plugin_validate(claude_bin, root)
     if supported:
         argv = [claude_bin, "plugin", "validate", str(target)]
@@ -390,7 +391,7 @@ def _claude_plugin_steps(claude_bin: str, target: Path, root: Path) -> List[Dict
     return steps
 
 
-def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[str, Any]:
+def run_mods_checks(repo_root: Path, pack_dir: Path | None = None) -> dict[str, Any]:
     """Ejecuta auditoría estática y, si hay herramientas, validación/tests TS."""
     root = Path(repo_root).resolve()
     target = (pack_dir or root / MODS_PACK_REL).resolve()
@@ -404,7 +405,7 @@ def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[st
         }
 
     tools = detect_tools()
-    steps: List[Dict[str, Any]] = []
+    steps: list[dict[str, Any]] = []
     if not target.is_dir():
         return {"status": "SKIP", "reason": f"Paquete de mods no encontrado ({target}).", _K_FINDINGS: [], "steps": []}
 
@@ -431,7 +432,7 @@ def run_mods_checks(repo_root: Path, pack_dir: Optional[Path] = None) -> Dict[st
     }
 
 
-def _emit_result(result: Dict[str, Any], as_json: bool) -> None:
+def _emit_result(result: dict[str, Any], as_json: bool) -> None:
     if as_json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return
@@ -444,7 +445,7 @@ def _emit_result(result: Dict[str, Any], as_json: bool) -> None:
         print(f"- [INFO] {info}")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Gobernanza admin (6 claves) y auditoría estática de mods.")
     parser.add_argument("--repo", default=".", help="Raíz del repositorio.")
     parser.add_argument("--settings", default="", help="Ruta a settings.json para validar las 6 claves admin.")

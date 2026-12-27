@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Tuple
+from typing import Any
+from collections.abc import Mapping
 
 import pytest
 
@@ -23,12 +24,12 @@ from mcp_audit import AuditEvent, AuditLog  # noqa: E402
 
 class Core:
     def __init__(self) -> None:
-        self.seen: List[Tuple[str, Dict[str, Any], str, Any]] = []
+        self.seen: list[tuple[str, dict[str, Any], str, Any]] = []
 
-    def names(self) -> Tuple[str, ...]:
+    def names(self) -> tuple[str, ...]:
         return ("llm_status",)
 
-    def call(self, name: str, args: Mapping[str, Any], role: str, elicit: Any = None) -> Dict[str, Any]:
+    def call(self, name: str, args: Mapping[str, Any], role: str, elicit: Any = None) -> dict[str, Any]:
         self.seen.append((name, dict(args), role, elicit))
         if args.get("ask") and elicit is not None:
             return {"answer": elicit("¿Seguro?", {"type": "object"})}
@@ -38,7 +39,7 @@ class Core:
 CORE_DEFS = [{"name": "llm_status", "description": "d", "inputSchema": {"type": "object"}}]
 
 
-def _env(tmp_path: Path, registry: Any = None, env_json: Any = None) -> Dict[str, str]:
+def _env(tmp_path: Path, registry: Any = None, env_json: Any = None) -> dict[str, str]:
     folder = tmp_path / "env" / "aecb"
     folder.mkdir(parents=True)
     (folder / "env.json").write_text(json.dumps(env_json or {}), encoding="utf-8")
@@ -48,7 +49,7 @@ def _env(tmp_path: Path, registry: Any = None, env_json: Any = None) -> Dict[str
     return {aecb_llm_env.ENV_DIR_VAR: str(tmp_path / "env"), "AECB_MCP_ROLE": "dev"}
 
 
-def _rpc(server: srv.Server, method: str, params: Any = None, msg_id: Any = 1) -> Dict[str, Any]:
+def _rpc(server: srv.Server, method: str, params: Any = None, msg_id: Any = 1) -> dict[str, Any]:
     return server.handle({"jsonrpc": "2.0", "id": msg_id, "method": method, "params": params or {}})
 
 

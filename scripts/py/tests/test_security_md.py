@@ -7,7 +7,7 @@ import datetime as dt
 import json
 from pathlib import Path
 import sys
-from typing import Any, Dict
+from typing import Any
 
 import pytest
 
@@ -18,11 +18,11 @@ if str(_SCRIPTS_DIR) not in sys.path:
 import security_md as sm  # noqa: E402
 
 TODAY = dt.date(2026, 12, 13)
-NO_ENV: Dict[str, str] = {}
+NO_ENV: dict[str, str] = {}
 
 
-def _manifest(**extra: Any) -> Dict[str, Any]:
-    data: Dict[str, Any] = {
+def _manifest(**extra: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
         "schema_version": 1,
         "project": "demo",
         "repo": "owner/demo",
@@ -40,7 +40,7 @@ def _manifest(**extra: Any) -> Dict[str, Any]:
     return data
 
 
-def _repo(tmp_path: Path, manifest: Dict[str, Any] = None) -> Path:
+def _repo(tmp_path: Path, manifest: dict[str, Any] = None) -> Path:
     root = tmp_path / "repo"
     (root / ".git").mkdir(parents=True)
     if manifest is not None:

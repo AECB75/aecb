@@ -36,7 +36,8 @@ from pathlib import Path
 import re
 import shutil
 import sys
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Iterable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -59,12 +60,12 @@ C_TOOL_ERROR = "SAST-TOOL-ERROR"
 SEMGREP, BANDIT, GOSEC, GITLEAKS, TRIVY = "semgrep", "bandit", "gosec", "gitleaks", "trivy"
 
 # OWASP Top 10:2021 -> 2025 (las herramientas aún etiquetan con 2021).
-OWASP_2021_TO_2025: Dict[str, str] = {
+OWASP_2021_TO_2025: dict[str, str] = {
     "A01": "A01", "A02": "A04", "A03": "A05", "A04": "A06", "A05": "A02",
     "A06": "A03", "A07": "A07", "A08": "A08", "A09": "A09", "A10": "A01",
 }
 # CWE frecuentes -> OWASP 2025, solo cuando la herramienta no trae categoría.
-CWE_TO_OWASP_2025: Dict[str, str] = {
+CWE_TO_OWASP_2025: dict[str, str] = {
     "22": "A01", "284": "A01", "285": "A01", "352": "A01", "639": "A01", "918": "A01",
     "16": "A02", "611": "A02", "614": "A02", "1004": "A02", "942": "A02",
     "1104": "A03", "494": "A08", "502": "A08", "829": "A03",
@@ -96,10 +97,10 @@ class SastFinding:
 @dataclass(frozen=True)
 class Adapter:
     tool: str
-    argv: Callable[[sp.SecurityPolicy], Tuple[str, ...]]
-    parse: Callable[[Any], List[SastFinding]]
-    stacks: Tuple[str, ...] = ("any",)
-    ok_codes: Tuple[int, ...] = (0, 1)
+    argv: Callable[[sp.SecurityPolicy], tuple[str, ...]]
+    parse: Callable[[Any], list[SastFinding]]
+    stacks: tuple[str, ...] = ("any",)
+    ok_codes: tuple[int, ...] = (0, 1)
 
 
 # --------------------------------------------------------------------------- normalización
@@ -130,13 +131,13 @@ def _sev(raw: Any, default: str = MEDIUM) -> str:
     return {"ERROR": HIGH, "WARNING": MEDIUM, "INFO": LOW}.get(text, text if text in (CRITICAL, HIGH, MEDIUM, LOW) else default)
 
 
-def _as_list(value: Any) -> List[Any]:
+def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
     return value if isinstance(value, list) else [value]
 
 
-def parse_semgrep(data: Any) -> List[SastFinding]:
+def parse_semgrep(data: Any) -> list[SastFinding]:
     out = []
     for item in (data or {}).get("results", []):
         extra = item.get("extra", {})
@@ -150,7 +151,7 @@ def parse_semgrep(data: Any) -> List[SastFinding]:
     return out
 
 
-def parse_bandit(data: Any) -> List[SastFinding]:
+def parse_bandit(data: Any) -> list[SastFinding]:
     out = []
     for item in (data or {}).get("results", []):
         cwe = cwe_from([(item.get("issue_cwe") or {}).get("id", "")])
@@ -162,7 +163,7 @@ def parse_bandit(data: Any) -> List[SastFinding]:
     return out
 
 
-def parse_gosec(data: Any) -> List[SastFinding]:
+def parse_gosec(data: Any) -> list[SastFinding]:
     out = []
     for item in (data or {}).get("Issues", []):
         cwe = cwe_from([(item.get("cwe") or {}).get("id", "")])
@@ -175,14 +176,14 @@ def parse_gosec(data: Any) -> List[SastFinding]:
     return out
 
 
-def parse_gitleaks(data: Any) -> List[SastFinding]:
+def parse_gitleaks(data: Any) -> list[SastFinding]:
     return [SastFinding(GITLEAKS, item.get("RuleID", ""), HIGH, KIND_VULN, "A04", "798",
                         item.get("File", ""), int(item.get("StartLine", 0)),
                         f"secreto detectado ({item.get('Description', '')})"[:200])
             for item in (data or []) if isinstance(item, dict)]
 
 
-def parse_trivy(data: Any) -> List[SastFinding]:
+def parse_trivy(data: Any) -> list[SastFinding]:
     out = []
     for result in (data or {}).get("Results", []) or []:
         for item in result.get("Misconfigurations", []) or []:
@@ -192,7 +193,7 @@ def parse_trivy(data: Any) -> List[SastFinding]:
     return out
 
 
-ADAPTERS: Tuple[Adapter, ...] = (
+ADAPTERS: tuple[Adapter, ...] = (
     Adapter(SEMGREP, lambda p: (SEMGREP, "scan", "--config", p.semgrep_config, "--json", "--metrics=off"),
             parse_semgrep),
     Adapter(BANDIT, lambda _p: (BANDIT, "-r", ".", "-f", "json", "-q", "-x", "./.git,./node_modules,./.venv"),
@@ -223,7 +224,7 @@ def _problem(tool: str, control: str, message: str, status: str) -> SastFinding:
 
 
 def run_adapter(adapter: Adapter, root: Path, policy: sp.SecurityPolicy,
-                runner: sca.ToolRunner) -> List[SastFinding]:
+                runner: sca.ToolRunner) -> list[SastFinding]:
     run = runner(adapter.argv(policy), root, policy.tool_timeout_s)
     if run.timed_out:
         return [_problem(adapter.tool, C_TOOL_ERROR, "timeout: resultado degradado", STATUS_DEGRADED)]
@@ -235,7 +236,7 @@ def run_adapter(adapter: Adapter, root: Path, policy: sp.SecurityPolicy,
     return adapter.parse(data)
 
 
-def classify(findings: Iterable[SastFinding], policy: sp.SecurityPolicy, waived: frozenset) -> List[SastFinding]:
+def classify(findings: Iterable[SastFinding], policy: sp.SecurityPolicy, waived: frozenset) -> list[SastFinding]:
     out = []
     for f in findings:
         if f.status in (STATUS_DEGRADED, STATUS_BLOCK):
@@ -254,7 +255,7 @@ def _with_status(f: SastFinding, status: str) -> SastFinding:
 
 
 def audit(root: Path, environ=None, runner: sca.ToolRunner = sca._run_tool,  # noqa: SLF001
-          which: sca.Which = shutil.which) -> Tuple[sp.LoadedPolicy, List[SastFinding], List[str]]:
+          which: sca.Which = shutil.which) -> tuple[sp.LoadedPolicy, list[SastFinding], list[str]]:
     """(política, hallazgos, herramientas ejecutadas)."""
     loaded = sp.load_policy(root, environ)
     policy = loaded.policy
@@ -262,8 +263,8 @@ def audit(root: Path, environ=None, runner: sca.ToolRunner = sca._run_tool,  # n
         return loaded, [], []
     stacks = sca.detect_stacks(root)
     required = [t for t in policy.tools_for(stacks) if t in ADAPTER_BY_TOOL]
-    findings: List[SastFinding] = []
-    ran: List[str] = []
+    findings: list[SastFinding] = []
+    ran: list[str] = []
     for adapter in ADAPTERS:
         applies = "any" in adapter.stacks or any(s in stacks for s in adapter.stacks)
         if not which(adapter.tool):
@@ -286,7 +287,7 @@ def exit_code(findings: Sequence[SastFinding]) -> int:
     return sca.EXIT_DEGRADED if STATUS_DEGRADED in statuses else sca.EXIT_OK
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     parser = argparse.ArgumentParser(description="SAST delegado en herramientas OSS instaladas.")

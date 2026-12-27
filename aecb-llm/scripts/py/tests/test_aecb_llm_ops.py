@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 import sys
 import threading
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any
+from collections.abc import Iterator
 
 import pytest
 
@@ -26,13 +27,13 @@ import aecb_llm_tools as tools  # noqa: E402
 
 
 @pytest.fixture()
-def fake() -> Iterator[Tuple[type, str]]:
+def fake() -> Iterator[tuple[type, str]]:
     server, handler, url = start_fake()
     yield handler, url
     server.shutdown()
 
 
-def _settings(tmp_path: Path, url: str, **llm: Any) -> Tuple[core.Settings, Path, Dict[str, str]]:
+def _settings(tmp_path: Path, url: str, **llm: Any) -> tuple[core.Settings, Path, dict[str, str]]:
     repo, environ = make_repo(tmp_path, None, {"llm": {"url": url, "tool": MODEL, **llm}})
     return core.load_settings(repo, environ), repo, environ
 
@@ -261,7 +262,7 @@ def test_core_tools_workspace_extends_roots(tmp_path: Path, fake) -> None:
 # --------------------------------------------------------------------------- telemetría
 
 class _Sink(BaseHTTPRequestHandler):
-    hits: List[str] = []
+    hits: list[str] = []
     redirect = False
 
     def log_message(self, *_args: Any) -> None:
@@ -281,7 +282,7 @@ class _Sink(BaseHTTPRequestHandler):
         self.wfile.write(b"{}")
 
 
-def _sink(redirect: bool) -> Tuple[HTTPServer, type]:
+def _sink(redirect: bool) -> tuple[HTTPServer, type]:
     handler = type("Sink", (_Sink,), {"hits": [], "redirect": redirect})
     server = HTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
@@ -305,7 +306,7 @@ def test_sink_push_never_follows_redirects(tmp_path: Path, redirect: bool) -> No
 def test_run_claude_launches_with_scoped_env(tmp_path: Path, fake, monkeypatch) -> None:
     _, url = fake
     settings, _, _ = _settings(tmp_path, url, only=MODEL, anthropic_url="http://127.0.0.1:1")
-    calls: List[Any] = []
+    calls: list[Any] = []
     monkeypatch.setattr(only.shutil, "which", lambda _name: "/bin/claude")
     monkeypatch.setattr(only.subprocess, "call", lambda argv, env: calls.append((argv, env)) or 0)
     assert only.run_claude(settings, ["-p"], environ={"OLLAMA_CONTEXT_LENGTH": "1024"}) == 0

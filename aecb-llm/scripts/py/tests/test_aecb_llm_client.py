@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 import sys
 import threading
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any
+from collections.abc import Iterator
 
 import pytest
 
@@ -25,8 +26,8 @@ TOKEN = "tok-123"
 
 
 class _FakeOpenAI(BaseHTTPRequestHandler):
-    requests: List[Dict[str, Any]] = []
-    reply: Dict[str, Any] = {}
+    requests: list[dict[str, Any]] = []
+    reply: dict[str, Any] = {}
 
     def log_message(self, *_args: Any) -> None:
         return
@@ -51,7 +52,7 @@ class _FakeOpenAI(BaseHTTPRequestHandler):
 
 
 @pytest.fixture()
-def fake() -> Iterator[Tuple[str, type]]:
+def fake() -> Iterator[tuple[str, type]]:
     handler = type("Handler", (_FakeOpenAI,), {
         "requests": [],
         "reply": {
@@ -69,13 +70,13 @@ def _client(url: str, **kwargs: Any) -> client.LLMClient:
     return client.LLMClient(client.ClientConfig(url=url, **kwargs))
 
 
-def test_list_models_reads_openai_data(fake: Tuple[str, type]) -> None:
+def test_list_models_reads_openai_data(fake: tuple[str, type]) -> None:
     url, handler = fake
     assert _client(url).list_models(1.0) == [MODEL, "other:7b"]
     assert handler.requests[-1]["path"] == "/v1/models"
 
 
-def test_chat_text_payload_is_plain_openai(fake: Tuple[str, type]) -> None:
+def test_chat_text_payload_is_plain_openai(fake: tuple[str, type]) -> None:
     url, handler = fake
     result = _client(url).chat(MODEL, "sys", "user", json_format=False, timeout=2.0)
     body = handler.requests[-1]["body"]
@@ -89,25 +90,25 @@ def test_chat_text_payload_is_plain_openai(fake: Tuple[str, type]) -> None:
     assert result.content == "hola"
 
 
-def test_chat_json_sends_response_format(fake: Tuple[str, type]) -> None:
+def test_chat_json_sends_response_format(fake: tuple[str, type]) -> None:
     url, handler = fake
     _client(url).chat(MODEL, "sys", "user", json_format=True, timeout=2.0)
     assert handler.requests[-1]["body"]["response_format"] == {"type": "json_object"}
 
 
-def test_reasoning_effort_sent_when_configured(fake: Tuple[str, type]) -> None:
+def test_reasoning_effort_sent_when_configured(fake: tuple[str, type]) -> None:
     url, handler = fake
     _client(url, reasoning_effort="none").chat(MODEL, "s", "u", json_format=False, timeout=2.0)
     assert handler.requests[-1]["body"]["reasoning_effort"] == "none"
 
 
-def test_reasoning_effort_omitted_when_empty(fake: Tuple[str, type]) -> None:
+def test_reasoning_effort_omitted_when_empty(fake: tuple[str, type]) -> None:
     url, handler = fake
     _client(url, reasoning_effort="").chat(MODEL, "s", "u", json_format=False, timeout=2.0)
     assert "reasoning_effort" not in handler.requests[-1]["body"]
 
 
-def test_usage_is_normalized(fake: Tuple[str, type]) -> None:
+def test_usage_is_normalized(fake: tuple[str, type]) -> None:
     url, _ = fake
     result = _client(url).chat(MODEL, "s", "u", json_format=False, timeout=2.0)
     assert result.prompt_tokens == 12
@@ -117,7 +118,7 @@ def test_usage_is_normalized(fake: Tuple[str, type]) -> None:
     assert result.tokens_per_second() >= 0.0
 
 
-def test_missing_usage_gives_none(fake: Tuple[str, type]) -> None:
+def test_missing_usage_gives_none(fake: tuple[str, type]) -> None:
     url, handler = fake
     handler.reply = {"choices": [{"message": {"content": "x"}}]}
     result = _client(url).chat(MODEL, "s", "u", json_format=False, timeout=2.0)
@@ -126,14 +127,14 @@ def test_missing_usage_gives_none(fake: Tuple[str, type]) -> None:
     assert result.tokens_per_second() == 0.0
 
 
-def test_reply_without_choices_is_error(fake: Tuple[str, type]) -> None:
+def test_reply_without_choices_is_error(fake: tuple[str, type]) -> None:
     url, handler = fake
     handler.reply = {"error": "nope"}
     with pytest.raises(http.HttpError):
         _client(url).chat(MODEL, "s", "u", json_format=False, timeout=2.0)
 
 
-def test_bearer_from_token_env(fake: Tuple[str, type]) -> None:
+def test_bearer_from_token_env(fake: tuple[str, type]) -> None:
     url, handler = fake
     cli = _client(url, token_env=TOKEN_ENV, environ={TOKEN_ENV: TOKEN})
     cli.list_models(1.0)
@@ -143,7 +144,7 @@ def test_bearer_from_token_env(fake: Tuple[str, type]) -> None:
     assert TOKEN not in repr(cli.config)
 
 
-def test_declared_but_missing_token_makes_no_request(fake: Tuple[str, type]) -> None:
+def test_declared_but_missing_token_makes_no_request(fake: tuple[str, type]) -> None:
     url, handler = fake
     cli = _client(url, token_env=TOKEN_ENV, environ={})
     assert cli.unavailable_reason()
@@ -152,7 +153,7 @@ def test_declared_but_missing_token_makes_no_request(fake: Tuple[str, type]) -> 
     assert handler.requests == []
 
 
-def test_unavailable_reason_empty_when_ready(fake: Tuple[str, type]) -> None:
+def test_unavailable_reason_empty_when_ready(fake: tuple[str, type]) -> None:
     url, _ = fake
     assert _client(url).unavailable_reason() == ""
 
@@ -161,19 +162,19 @@ def test_bad_url_is_unavailable() -> None:
     assert _client("ftp://x/v1").unavailable_reason()
 
 
-def test_trailing_slash_is_tolerated(fake: Tuple[str, type]) -> None:
+def test_trailing_slash_is_tolerated(fake: tuple[str, type]) -> None:
     url, handler = fake
     _client(url + "/").list_models(1.0)
     assert handler.requests[-1]["path"] == "/v1/models"
 
 
-def test_non_numeric_usage_is_none(fake: Tuple[str, type]) -> None:
+def test_non_numeric_usage_is_none(fake: tuple[str, type]) -> None:
     url, handler = fake
     handler.reply = {"choices": [{"message": {"content": "x"}}], "usage": {"prompt_tokens": "n/a"}}
     assert _client(url).chat(MODEL, "s", "u", json_format=False, timeout=2.0).prompt_tokens is None
 
 
-def test_models_without_data_list_is_empty(fake: Tuple[str, type]) -> None:
+def test_models_without_data_list_is_empty(fake: tuple[str, type]) -> None:
     url, handler = fake
     cli = _client(url)
     handler.do_GET = lambda self: self._send({"models": []})  # type: ignore[assignment]

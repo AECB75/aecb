@@ -18,7 +18,8 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from typing import Any, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -32,12 +33,12 @@ CONFIG_NAME = markdown_lint.CONFIG_NAME
 AGY_PATH_KEYS = ("TargetFile", "AbsolutePath", "Path", "FilePath")
 
 
-def find_config(start: Path) -> Optional[Path]:
+def find_config(start: Path) -> Path | None:
     """Busca .markdownlint.json desde la carpeta del fichero hacia arriba."""
     return markdown_lint.find_config(start)
 
 
-def extract_path(payload: Any, fmt: str) -> Optional[Path]:
+def extract_path(payload: Any, fmt: str) -> Path | None:
     if not isinstance(payload, dict):
         return None
     if fmt == FMT_AGY:
@@ -69,7 +70,7 @@ def lint_markdown(path: Path) -> bool:
     return True
 
 
-def redact_tool_result(payload: Any) -> Optional[str]:
+def redact_tool_result(payload: Any) -> str | None:
     """Devuelve el texto redactado si el campo 'result' contiene secretos, o None."""
     if not isinstance(payload, dict):
         return None
@@ -84,7 +85,7 @@ def redact_tool_result(payload: Any) -> Optional[str]:
     return redacted if count > 0 else None
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Linter Markdown y redacción PostToolUse (Claude Code y Antigravity).")
     parser.add_argument("--format", choices=(FMT_CLAUDE, FMT_AGY), default=FMT_CLAUDE)
     args = parser.parse_args(argv)

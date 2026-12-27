@@ -18,7 +18,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 ENCODING = "utf-8"
 ENV_PR_TITLE = "AECB_PR_TITLE"
@@ -36,7 +36,7 @@ def strip_html_comments(text: str) -> str:
     return HTML_COMMENT_RE.sub("", text or "")
 
 
-def validate_pr_title(title: str) -> List[str]:
+def validate_pr_title(title: str) -> list[str]:
     """Valida que el título cumpla `[type]-[scope]: <resumen>`."""
     cleaned = (title or "").strip()
     if not cleaned:
@@ -48,9 +48,9 @@ def validate_pr_title(title: str) -> List[str]:
     return []
 
 
-def validate_pr_body(body: str) -> List[str]:
+def validate_pr_body(body: str) -> list[str]:
     """Valida que el cuerpo incluya al menos un `Closes #N` real fuera de comentarios HTML."""
-    errors: List[str] = []
+    errors: list[str] = []
     visible = strip_html_comments(body or "")
     if BARE_CLOSING_RE.search(visible):
         errors.append("El cuerpo de la PR contiene un placeholder vacío (`Closes #` sin número de issue).")
@@ -62,12 +62,12 @@ def validate_pr_body(body: str) -> List[str]:
     return errors
 
 
-def validate_pr_metadata(title: str, body: str) -> List[str]:
+def validate_pr_metadata(title: str, body: str) -> list[str]:
     """Devuelve lista de errores de validación (vacía si los metadatos son válidos)."""
     return [*validate_pr_title(title), *validate_pr_body(body)]
 
 
-def _read_github_event(event_path: str) -> Tuple[Optional[str], Optional[str]]:
+def _read_github_event(event_path: str) -> tuple[str | None, str | None]:
     if not event_path:
         return None, None
     path = Path(event_path)
@@ -84,10 +84,10 @@ def _read_github_event(event_path: str) -> Tuple[Optional[str], Optional[str]]:
 
 
 def resolve_pr_context(
-    title: Optional[str],
-    body: Optional[str],
-    env: Optional[dict[str, str]] = None,
-) -> Optional[Tuple[str, str]]:
+    title: str | None,
+    body: str | None,
+    env: dict[str, str] | None = None,
+) -> tuple[str, str] | None:
     """Resuelve (title, body) desde CLI, variables de entorno o GITHUB_EVENT_PATH."""
     if title is not None or body is not None:
         return title or "", body or ""
@@ -103,7 +103,7 @@ def resolve_pr_context(
     return None
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Valida título y referencias Closes #N de una PR.")
     parser.add_argument("--repo", type=Path, default=None, help="Raíz del repositorio (compatibilidad ci_local).")
     parser.add_argument("--title", default=None, help="Título de la PR.")
@@ -112,7 +112,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     body = args.body
     if args.body_file is not None:

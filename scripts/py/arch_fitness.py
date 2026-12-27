@@ -20,7 +20,8 @@ import shlex
 import shutil
 import subprocess
 import sys
-from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -51,11 +52,11 @@ PROFILE_GO = "go"
 class ArchResult:
     status: str
     profile: str
-    command: Tuple[str, ...]
+    command: tuple[str, ...]
     returncode: int
     message: str
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["command"] = list(self.command)
         return data
@@ -68,7 +69,7 @@ def _has_glob_file(root: Path, pattern: str) -> bool:
     return False
 
 
-def _recipe_for_profile(root: Path, prof: str) -> Tuple[str, ...]:
+def _recipe_for_profile(root: Path, prof: str) -> tuple[str, ...]:
     if prof == PROFILE_PYTHON and (root / ".importlinter").is_file() and shutil.which("lint-imports"):
         return ("lint-imports",)
     if prof == PROFILE_ANGULAR and shutil.which("npx"):
@@ -83,7 +84,7 @@ def _recipe_for_profile(root: Path, prof: str) -> Tuple[str, ...]:
 
 
 def resolve_arch_command(root: Path, profile: str = "",
-                         environ: Optional[Mapping[str, str]] = None) -> Tuple[str, Tuple[str, ...]]:
+                         environ: Mapping[str, str] | None = None) -> tuple[str, tuple[str, ...]]:
     repo_root = root.resolve()
     cfg = aecb_config.load(repo_root, environ)
     raw = cfg.get(KEY_ARCH_CMD)
@@ -111,7 +112,7 @@ def _clip(text: str) -> str:
 
 
 def run_arch_fitness(root: Path, profile: str = "",
-                     environ: Optional[Mapping[str, str]] = None) -> ArchResult:
+                     environ: Mapping[str, str] | None = None) -> ArchResult:
     repo_root = root.resolve()
     try:
         cfg = aecb_config.load(repo_root, environ)
@@ -138,7 +139,7 @@ def run_arch_fitness(root: Path, profile: str = "",
     return ArchResult(status, eff_prof, cmd, proc.returncode, _clip(combined or f"exit={proc.returncode}"))
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Compuerta de Architecture Fitness por perfil.")
     parser.add_argument("--repo", type=Path, default=Path("."))
     parser.add_argument("--profile", default="")
@@ -146,7 +147,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     res = run_arch_fitness(args.repo, profile=args.profile)
     if args.json:

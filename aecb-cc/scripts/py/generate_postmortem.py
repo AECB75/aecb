@@ -13,7 +13,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -36,7 +37,7 @@ class PostMortemMetadata:
     branch_name: str
     author: str
     timestamp_utc: str
-    affected_files: List[str]
+    affected_files: list[str]
     diff_summary: str
     environment: str = "LOCAL / DEV"
 
@@ -58,7 +59,7 @@ def format_postmortem_markdown(meta: PostMortemMetadata, template_text: str) -> 
     return content.replace(doc_templates.EXTENSION_MARKER + "\n\n", "").replace(doc_templates.EXTENSION_MARKER, "")
 
 
-def _run_git_command(args: List[str], repo_root: Optional[Path] = None) -> str:
+def _run_git_command(args: list[str], repo_root: Path | None = None) -> str:
     """Ejecuta un comando git seguro y retorna salida limpia."""
     try:
         res = subprocess.run(
@@ -73,7 +74,7 @@ def _run_git_command(args: List[str], repo_root: Optional[Path] = None) -> str:
         return ""
 
 
-def extract_git_metadata(branch_name: Optional[str] = None, repo_root: Optional[Path] = None) -> PostMortemMetadata:
+def extract_git_metadata(branch_name: str | None = None, repo_root: Path | None = None) -> PostMortemMetadata:
     """Extrae información de Git sobre la rama y autor activos."""
     branch = branch_name or _run_git_command(["branch", "--show-current"], repo_root) or "fix/unknown"
     # DOC-17: el post-mortem se versiona; no se publica el nombre de git del usuario, sino su rol.
@@ -87,7 +88,7 @@ def extract_git_metadata(branch_name: Optional[str] = None, repo_root: Optional[
     files_raw = _run_git_command(["diff", "main...HEAD", "--name-only"], repo_root)
     affected_files = [f.strip() for f in files_raw.splitlines() if f.strip()]
 
-    now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_utc = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     return PostMortemMetadata(
         branch_name=branch,
@@ -110,8 +111,8 @@ def generate_postmortem_file(
         output_dir.mkdir(parents=True, exist_ok=True)
 
     template_text = template_path.read_text(encoding="utf-8") if template_path.is_file() else "# Post-Mortem 5W: {{BRANCH}}"
-    now_utc = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    ts_slug = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d_%H%M%S")
+    now_utc = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    ts_slug = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d_%H%M%S")
 
     meta = PostMortemMetadata(
         branch_name=branch_name,
@@ -130,8 +131,8 @@ def generate_postmortem_file(
     return target_path
 
 
-def _parse_pattern_specs(specs: Sequence[str], kind: str) -> List[Dict[str, str]]:
-    out: List[Dict[str, str]] = []
+def _parse_pattern_specs(specs: Sequence[str], kind: str) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
     for spec in specs:
         if "::" not in spec:
             raise ValueError(f"Formato inválido '{spec}': usa 'ruta::patrón'.")
@@ -146,16 +147,16 @@ def register_incident_eval(
     pm_path: Path,
     kind: str = _KIND_INCIDENT,
     summary: str = "",
-    extra_assertions: Sequence[Dict[str, str]] = (),
-    bank_path: Optional[Path] = None,
-) -> Dict[str, Any]:
+    extra_assertions: Sequence[dict[str, str]] = (),
+    bank_path: Path | None = None,
+) -> dict[str, Any]:
     """Registra el incidente o revert de la rama en el banco de evals ($0) de audit_eval.py."""
     root = repo_root.resolve()
     try:
         rel_pm = pm_path.resolve().relative_to(root).as_posix()
     except ValueError:
         rel_pm = pm_path.name
-    assertions: List[Dict[str, str]] = [{"type": "file_exists", "path": rel_pm}]
+    assertions: list[dict[str, str]] = [{"type": "file_exists", "path": rel_pm}]
     assertions.extend(
         {"type": "file_exists", "path": rel}
         for rel in meta.affected_files
@@ -177,7 +178,7 @@ def register_incident_eval(
     )
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parsea argumentos de línea de comandos."""
     parser = argparse.ArgumentParser(description="Generador automatizado de Post-Mortem 5W.")
     parser.add_argument("--repo-root", type=Path, default=Path("."), help="Raíz del repositorio.")
@@ -194,7 +195,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Punto de entrada principal."""
     args = parse_args(argv)
     repo_root = args.repo_root.resolve()

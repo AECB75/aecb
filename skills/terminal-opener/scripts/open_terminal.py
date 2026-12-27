@@ -13,7 +13,8 @@ from pathlib import Path, PureWindowsPath
 import re
 import subprocess
 import sys
-from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 
 DEFAULT_TERMINAL = "wezterm"
 SYNC_TIMEOUT_S = 10
@@ -30,11 +31,11 @@ _MSG_INSTALL_WEZTERM = "Install WezTerm and ensure wezterm is on PATH, then reru
 
 @dataclass(frozen=True)
 class LaunchOptions:
-    argv: Tuple[str, ...]
+    argv: tuple[str, ...]
     cwd: str
     detect: bool
     dry_run: bool
-    executable: Optional[str]
+    executable: str | None
     help: bool
     json_output: bool
     mode: str
@@ -105,7 +106,7 @@ def _read_value(argv: Sequence[str], idx: int, option: str) -> str:
 
 
 def parse_args(
-    argv: Sequence[str], env: Optional[Mapping[str, str]] = None, cwd: Optional[str] = None
+    argv: Sequence[str], env: Mapping[str, str] | None = None, cwd: str | None = None
 ) -> LaunchOptions:
     environ = env if env is not None else os.environ
     terminal = environ.get("AECB_TERMINAL") or DEFAULT_TERMINAL
@@ -117,8 +118,8 @@ def parse_args(
     show_help = False
     json_out = False
     mode = "normal"
-    executable: Optional[str] = None
-    extra_argv: Tuple[str, ...] = ()
+    executable: str | None = None
+    extra_argv: tuple[str, ...] = ()
     idx = 0
     while idx < len(argv):
         arg = argv[idx]
@@ -165,7 +166,7 @@ def parse_args(
     )
 
 
-def build_launch_plan(options: LaunchOptions) -> Dict[str, Any]:
+def build_launch_plan(options: LaunchOptions) -> dict[str, Any]:
     launch_mode = "recover" if options.mode == "recover" else "mux"
     if options.terminal not in SUPPORTED_TERMINALS:
         return {
@@ -192,14 +193,14 @@ def build_launch_plan(options: LaunchOptions) -> Dict[str, Any]:
     }
 
 
-def _unavailable(terminal: str, reason: str, detail: str) -> Dict[str, Any]:
+def _unavailable(terminal: str, reason: str, detail: str) -> dict[str, Any]:
     return {
         "terminal": terminal, "supported": True, "available": False,
         "reason": reason, "detail": detail, "action": _MSG_INSTALL_WEZTERM,
     }
 
 
-def _default_run(argv: Sequence[str], cwd: Optional[str] = None) -> subprocess.CompletedProcess[str]:
+def _default_run(argv: Sequence[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         list(argv), cwd=cwd, capture_output=True, text=True,
         encoding=ENCODING, errors="replace", timeout=SYNC_TIMEOUT_S, check=False,
@@ -207,7 +208,7 @@ def _default_run(argv: Sequence[str], cwd: Optional[str] = None) -> subprocess.C
 
 
 def _default_popen(argv: Sequence[str], cwd: str) -> None:
-    kwargs: Dict[str, Any] = {
+    kwargs: dict[str, Any] = {
         "cwd": cwd, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
     }
@@ -218,11 +219,11 @@ def _default_popen(argv: Sequence[str], cwd: str) -> None:
     subprocess.Popen(list(argv), **kwargs)  # noqa: S603
 
 
-RunFn = Callable[[Sequence[str], Optional[str]], subprocess.CompletedProcess[str]]
+RunFn = Callable[[Sequence[str], str | None], subprocess.CompletedProcess[str]]
 PopenFn = Callable[[Sequence[str], str], None]
 
 
-def detect_terminal_capability(plan: Mapping[str, Any], runner: Optional[RunFn] = None) -> Dict[str, Any]:
+def detect_terminal_capability(plan: Mapping[str, Any], runner: RunFn | None = None) -> dict[str, Any]:
     if not plan["ok"]:
         return {
             "terminal": plan["terminal"], "supported": False, "available": False,
@@ -245,8 +246,8 @@ def detect_terminal_capability(plan: Mapping[str, Any], runner: Optional[RunFn] 
 
 
 def launch(
-    plan: Mapping[str, Any], runner: Optional[RunFn] = None, popen: Optional[PopenFn] = None
-) -> Dict[str, Any]:
+    plan: Mapping[str, Any], runner: RunFn | None = None, popen: PopenFn | None = None
+) -> dict[str, Any]:
     run_fn = runner or _default_run
     spawn_fn = popen or _default_popen
     capability = detect_terminal_capability(plan, run_fn)
@@ -294,7 +295,7 @@ def _emit_capability(cap: Mapping[str, Any], json_output: bool) -> None:
         sys.stdout.write(f"{cap['terminal']} is unavailable. {cap['action']}\n")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     try:
         options = parse_args(list(sys.argv[1:] if argv is None else argv))
         if options.help:

@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
+from collections.abc import Callable, Mapping, Sequence
 
 ENCODING = "utf-8"
 DEFAULT_TIMEOUT_S = 60
@@ -25,11 +25,11 @@ MAX_PROMPT_BYTES = 64 * 1024
 SUPPORTED_CODEX_VERSION = "0.146.0"
 HOST_PROVIDERS = frozenset({"anthropic", "openai", "unknown"})
 PROBE_TIMEOUT_S = 5
-ALLOWED_ENV_KEYS: Tuple[str, ...] = (
+ALLOWED_ENV_KEYS: tuple[str, ...] = (
     "PATH", "HOME", "USERPROFILE", "CODEX_HOME",
     "TMPDIR", "TMP", "TEMP", "SystemRoot", "ComSpec", "PATHEXT",
 )
-REQUIRED_TOOLLESS_FEATURES: Tuple[str, ...] = (
+REQUIRED_TOOLLESS_FEATURES: tuple[str, ...] = (
     "apps", "auth_elicitation", "browser_use", "browser_use_external",
     "browser_use_full_cdp_access", "computer_use", "code_mode_host", "goals",
     "hooks", "image_generation", "in_app_browser", "multi_agent",
@@ -61,7 +61,7 @@ class UsageError(ValueError):
 @dataclass(frozen=True)
 class ReviewOptions:
     consent: bool = False
-    host_provider: Optional[str] = None
+    host_provider: str | None = None
     timeout_s: int = DEFAULT_TIMEOUT_S
     show_help: bool = False
 
@@ -75,7 +75,7 @@ def usage() -> str:
     ))
 
 
-def _parse_timeout(raw: Optional[str]) -> int:
+def _parse_timeout(raw: str | None) -> int:
     if raw is None:
         raise UsageError(f"{_FLAG_TIMEOUT} must be an integer from {MIN_TIMEOUT_S} to {MAX_TIMEOUT_S}")
     try:
@@ -89,7 +89,7 @@ def _parse_timeout(raw: Optional[str]) -> int:
 
 def parse_args(argv: Sequence[str]) -> ReviewOptions:
     consent = False
-    host_provider: Optional[str] = None
+    host_provider: str | None = None
     timeout_s = DEFAULT_TIMEOUT_S
     show_help = False
     idx = 0
@@ -117,7 +117,7 @@ def parse_args(argv: Sequence[str]) -> ReviewOptions:
     return ReviewOptions(consent=consent, host_provider=host_provider, timeout_s=timeout_s)
 
 
-def provider_label(host_provider: Optional[str]) -> str:
+def provider_label(host_provider: str | None) -> str:
     if host_provider == "anthropic":
         return "cross-provider external critique"
     if host_provider == "openai":
@@ -142,15 +142,15 @@ def build_codex_args(temp_dir: str, output_file: str) -> list[str]:
     return args
 
 
-def build_environment(source_env: Optional[Mapping[str, str]] = None) -> Dict[str, str]:
+def build_environment(source_env: Mapping[str, str] | None = None) -> dict[str, str]:
     env = source_env if source_env is not None else os.environ
     return {key: env[key] for key in ALLOWED_ENV_KEYS if env.get(key)}
 
 
 def _default_run(
-    argv: Sequence[str], cwd: str, env: Mapping[str, str], timeout_s: int, stdin_text: Optional[str] = None
+    argv: Sequence[str], cwd: str, env: Mapping[str, str], timeout_s: int, stdin_text: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    kwargs: Dict[str, object] = {
+    kwargs: dict[str, object] = {
         "cwd": cwd, "env": dict(env), "capture_output": True, "text": True,
         "encoding": ENCODING, "errors": "replace", "timeout": timeout_s, "check": False,
     }
@@ -161,7 +161,7 @@ def _default_run(
     return subprocess.run(list(argv), **kwargs)  # type: ignore[arg-type]
 
 
-Runner = Callable[[Sequence[str], str, Mapping[str, str], int, Optional[str]], subprocess.CompletedProcess[str]]
+Runner = Callable[[Sequence[str], str, Mapping[str, str], int, str | None], subprocess.CompletedProcess[str]]
 
 
 def _probe_codex(runner: Runner, args: Sequence[str], env: Mapping[str, str], label: str) -> str:
@@ -180,7 +180,7 @@ def _probe_codex(runner: Runner, args: Sequence[str], env: Mapping[str, str], la
 
 
 def verify_toolless_support(
-    runner: Optional[Runner] = None, env: Optional[Mapping[str, str]] = None
+    runner: Runner | None = None, env: Mapping[str, str] | None = None
 ) -> str:
     run_fn = runner or _default_run
     clean_env = build_environment(env)
@@ -194,7 +194,7 @@ def verify_toolless_support(
             f"unsupported Codex version {version}; tool-less review requires exactly {SUPPORTED_CODEX_VERSION}"
         )
     features_text = _probe_codex(run_fn, ("features", "list"), clean_env, "feature")
-    stages: Dict[str, str] = {}
+    stages: dict[str, str] = {}
     for line in features_text.splitlines():
         feat_match = _FEATURE_RE.match(line.strip())
         if feat_match:
@@ -222,9 +222,9 @@ def _validate_prompt_and_options(prompt: str, options: ReviewOptions) -> None:
 def run_review(
     prompt: str,
     options: ReviewOptions,
-    runner: Optional[Runner] = None,
-    env: Optional[Mapping[str, str]] = None,
-    verifier: Optional[Callable[..., str]] = None,
+    runner: Runner | None = None,
+    env: Mapping[str, str] | None = None,
+    verifier: Callable[..., str] | None = None,
 ) -> str:
     _validate_prompt_and_options(prompt, options)
     run_fn = runner or _default_run
@@ -280,7 +280,7 @@ def _read_bounded_stdin(stream: object) -> str:
     return text
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     try:
         options = parse_args(list(sys.argv[1:] if argv is None else argv))
     except UsageError as exc:

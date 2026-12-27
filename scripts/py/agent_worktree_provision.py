@@ -21,7 +21,8 @@ import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any
+from collections.abc import Callable, Sequence
 
 from agent_worktree_base import (
     DEFAULT_CONFIG,
@@ -46,17 +47,17 @@ _WARN_PREFIX = "AVISO: "
 _DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:")
 _PATH_SEP_RE = re.compile(r"[/\\]")
 _GLOB_CHARS = frozenset("*?[")
-Step = Tuple[Path, List[str]]
+Step = tuple[Path, list[str]]
 
 
 @dataclass(frozen=True)
 class WorktreeInclude:
-    includes: Tuple[str, ...]
-    excludes: Tuple[str, ...]
-    warnings: Tuple[str, ...]
+    includes: tuple[str, ...]
+    excludes: tuple[str, ...]
+    warnings: tuple[str, ...]
 
 # (lockfile, comando) en orden de preferencia para node_modules.
-NODE_INSTALLERS: Tuple[Tuple[Tuple[str, ...], List[str]], ...] = (
+NODE_INSTALLERS: tuple[tuple[tuple[str, ...], list[str]], ...] = (
     (("pnpm-lock.yaml",), ["pnpm", INSTALL, FROZEN]),
     (("yarn.lock",), ["yarn", INSTALL, FROZEN]),
     (("bun.lockb", "bun.lock"), ["bun", INSTALL, FROZEN]),
@@ -65,7 +66,7 @@ NODE_INSTALLERS: Tuple[Tuple[Tuple[str, ...], List[str]], ...] = (
 )
 
 
-def ignored_entries(main: Path) -> List[str]:
+def ignored_entries(main: Path) -> list[str]:
     out = git_out(main, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory") or ""
     return [line.strip() for line in out.splitlines() if line.strip()]
 
@@ -86,7 +87,7 @@ def _normalize_rel(pat: str) -> str:
     return normed
 
 
-def _unsafe_path_reason(raw_pat: str) -> Optional[str]:
+def _unsafe_path_reason(raw_pat: str) -> str | None:
     if not raw_pat or raw_pat in {".", "./"}:
         return "patrón vacío o inválido"
     if "\x00" in raw_pat:
@@ -107,7 +108,7 @@ def _is_safe_rel_path(rel: str) -> bool:
     return _unsafe_path_reason(rel) is None
 
 
-def _parse_include_line(raw: str) -> Tuple[Optional[str], bool, Optional[str]]:
+def _parse_include_line(raw: str) -> tuple[str | None, bool, str | None]:
     stripped = raw.strip()
     if not stripped or stripped.startswith("#"):
         return None, False, None
@@ -119,7 +120,7 @@ def _parse_include_line(raw: str) -> Tuple[Optional[str], bool, Optional[str]]:
     return _normalize_rel(body), negated, None
 
 
-def load_worktreeinclude(main: Path) -> Optional[WorktreeInclude]:
+def load_worktreeinclude(main: Path) -> WorktreeInclude | None:
     """Lee y valida `.worktreeinclude` en `main`. Devuelve None si el fichero no existe."""
     inc_path = main / WORKTREE_INCLUDE_FILE
     if not inc_path.exists() and not inc_path.is_symlink():
@@ -138,9 +139,9 @@ def load_worktreeinclude(main: Path) -> Optional[WorktreeInclude]:
         return WorktreeInclude((), (), (
             f"{_WARN_PREFIX}no se pudo leer {WORKTREE_INCLUDE_FILE}: {exc}.",
         ))
-    includes: List[str] = []
-    excludes: List[str] = []
-    warnings: List[str] = []
+    includes: list[str] = []
+    excludes: list[str] = []
+    warnings: list[str] = []
     for line in content.splitlines():
         pat, negated, warn = _parse_include_line(line)
         if warn is not None:
@@ -160,7 +161,7 @@ def _match_pattern(rel: str, pat: str) -> bool:
     return fnmatch.fnmatch(rel.split("/")[-1], pat) or fnmatch.fnmatch(rel, pat)
 
 
-def _check_safe_ignored_file(main: Path, rel: str, warnings: List[str]) -> bool:
+def _check_safe_ignored_file(main: Path, rel: str, warnings: list[str]) -> bool:
     if not _is_safe_rel_path(rel):
         warnings.append(f"{_WARN_PREFIX}ruta ignorada insegura omitida: '{rel}'.")
         return False
@@ -171,8 +172,8 @@ def _check_safe_ignored_file(main: Path, rel: str, warnings: List[str]) -> bool:
 
 
 def _literal_ignored_file(
-    main: Path, pat: str, copy_excludes: Set[str], wi_excludes: Sequence[str], warnings: List[str]
-) -> Tuple[bool, bool]:
+    main: Path, pat: str, copy_excludes: set[str], wi_excludes: Sequence[str], warnings: list[str]
+) -> tuple[bool, bool]:
     """Evalúa un patrón literal no listado por `--directory`. Devuelve (añadir, atendido)."""
     if any(ch in _GLOB_CHARS for ch in pat):
         return False, False
@@ -195,9 +196,9 @@ def _match_entry_for_include(
     main: Path,
     rel: str,
     wi: WorktreeInclude,
-    copy_excludes: Set[str],
-    matched: Set[str],
-    warnings: List[str],
+    copy_excludes: set[str],
+    matched: set[str],
+    warnings: list[str],
 ) -> bool:
     if rel.endswith("/") or any(part in copy_excludes for part in rel.split("/")):
         return False
@@ -213,11 +214,11 @@ def _match_entry_for_include(
 def _append_unmatched_literals(
     main: Path,
     wi: WorktreeInclude,
-    copy_excludes: Set[str],
-    matched: Set[str],
-    seen: Set[str],
-    found: List[str],
-    warnings: List[str],
+    copy_excludes: set[str],
+    matched: set[str],
+    seen: set[str],
+    found: list[str],
+    warnings: list[str],
 ) -> None:
     for pat in wi.includes:
         if pat in matched:
@@ -230,11 +231,11 @@ def _append_unmatched_literals(
             warnings.append(f"{_WARN_PREFIX}patrón de {WORKTREE_INCLUDE_FILE} sin coincidencias: '{pat}'.")
 
 
-def _collect_from_include(main: Path, wi: WorktreeInclude, copy_excludes: Set[str]) -> Tuple[List[str], List[str]]:
+def _collect_from_include(main: Path, wi: WorktreeInclude, copy_excludes: set[str]) -> tuple[list[str], list[str]]:
     warnings = list(wi.warnings)
-    found: List[str] = []
-    seen: Set[str] = set()
-    matched: Set[str] = set()
+    found: list[str] = []
+    seen: set[str] = set()
+    matched: set[str] = set()
     for rel in ignored_entries(main):
         if _match_entry_for_include(main, rel, wi, copy_excludes, matched, warnings) and rel not in seen:
             seen.add(rel)
@@ -243,10 +244,10 @@ def _collect_from_include(main: Path, wi: WorktreeInclude, copy_excludes: Set[st
     return found, warnings
 
 
-def _collect_from_config(main: Path, config: Dict[str, Any], copy_excludes: Set[str]) -> Tuple[List[str], List[str]]:
+def _collect_from_config(main: Path, config: dict[str, Any], copy_excludes: set[str]) -> tuple[list[str], list[str]]:
     patterns = [str(p) for p in config.get(K_COPY) or []]
-    found: List[str] = []
-    warnings: List[str] = []
+    found: list[str] = []
+    warnings: list[str] = []
     for rel in ignored_entries(main):
         parts = rel.split("/")
         if rel.endswith("/") or any(part in copy_excludes for part in parts):
@@ -257,7 +258,7 @@ def _collect_from_config(main: Path, config: Dict[str, Any], copy_excludes: Set[
     return found, warnings
 
 
-def resolve_config_files(main: Path, config: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+def resolve_config_files(main: Path, config: dict[str, Any]) -> tuple[list[str], list[str]]:
     """Resuelve los ficheros ignorados a copiar (prioriza `.worktreeinclude` si existe) y sus avisos."""
     copy_excludes = {str(p) for p in config.get(K_COPY_EXCLUDE) or []}
     wi = load_worktreeinclude(main)
@@ -266,15 +267,15 @@ def resolve_config_files(main: Path, config: Dict[str, Any]) -> Tuple[List[str],
     return _collect_from_config(main, config, copy_excludes)
 
 
-def config_files_to_copy(main: Path, config: Dict[str, Any]) -> List[str]:
+def config_files_to_copy(main: Path, config: dict[str, Any]) -> list[str]:
     return resolve_config_files(main, config)[0]
 
 
 def copy_config(
-    main: Path, target: Path, config: Dict[str, Any], warnings: Optional[List[str]] = None
-) -> List[str]:
+    main: Path, target: Path, config: dict[str, Any], warnings: list[str] | None = None
+) -> list[str]:
     files, local_warnings = resolve_config_files(main, config)
-    copied: List[str] = []
+    copied: list[str] = []
     for rel in files:
         src, dst = main / rel, target / rel
         if not _is_safe_rel_path(rel) or not _is_safe_repo_path(src, main):
@@ -297,14 +298,14 @@ def _venv_python(venv: Path) -> Path:
     return win if os.name == "nt" or win.exists() else venv / "bin" / "python"
 
 
-def _node_installer(folder: Path) -> Optional[List[List[str]]]:
+def _node_installer(folder: Path) -> list[list[str]] | None:
     for lockfiles, argv in NODE_INSTALLERS:
         if any((folder / name).exists() for name in lockfiles):
             return [list(argv)]
     return None
 
 
-def _venv_installer(folder: Path, venv_name: str) -> Optional[List[List[str]]]:
+def _venv_installer(folder: Path, venv_name: str) -> list[list[str]] | None:
     if (folder / "uv.lock").exists():
         return [["uv", "sync"]]
     if (folder / "poetry.lock").exists():
@@ -315,7 +316,7 @@ def _venv_installer(folder: Path, venv_name: str) -> Optional[List[List[str]]]:
     return None
 
 
-def installer_for(generated: str, folder: Path) -> Optional[List[List[str]]]:
+def installer_for(generated: str, folder: Path) -> list[list[str]] | None:
     """Comandos que regeneran `generated` (node_modules, .venv) en `folder`, según su lockfile."""
     if generated == NODE_MODULES:
         return _node_installer(folder)
@@ -324,8 +325,8 @@ def installer_for(generated: str, folder: Path) -> Optional[List[List[str]]]:
     return None
 
 
-def _explicit_commands(target: Path, items: Sequence[Any]) -> List[Step]:
-    plan: List[Step] = []
+def _explicit_commands(target: Path, items: Sequence[Any]) -> list[Step]:
+    plan: list[Step] = []
     for item in items:
         if isinstance(item, dict) and item.get("argv"):
             argv = item["argv"]
@@ -334,8 +335,8 @@ def _explicit_commands(target: Path, items: Sequence[Any]) -> List[Step]:
     return plan
 
 
-def _auto_plan(main: Path, target: Path) -> List[Step]:
-    plan: List[Step] = []
+def _auto_plan(main: Path, target: Path) -> list[Step]:
+    plan: list[Step] = []
     for rel in ignored_entries(main):
         parts = rel.rstrip("/").split("/")
         if not rel.endswith("/") or parts[-1] not in GENERATED_DIRS:
@@ -347,10 +348,10 @@ def _auto_plan(main: Path, target: Path) -> List[Step]:
     return plan
 
 
-def install_plan(main: Path, target: Path, config: Dict[str, Any]) -> List[Step]:
+def install_plan(main: Path, target: Path, config: dict[str, Any]) -> list[Step]:
     """Regenera solo lo que el principal tiene generado (node_modules, .venv…), más lo declarado."""
     mode = config.get(K_INSTALL, "auto")
-    plan: List[Step] = []
+    plan: list[Step] = []
     if mode == "auto":
         plan = _auto_plan(main, target)
     elif isinstance(mode, list):
@@ -359,9 +360,9 @@ def install_plan(main: Path, target: Path, config: Dict[str, Any]) -> List[Step]
 
 
 def run_installs(
-    main: Path, target: Path, config: Dict[str, Any], which: Callable[[str], Optional[str]] = shutil.which
-) -> List[str]:
-    messages: List[str] = []
+    main: Path, target: Path, config: dict[str, Any], which: Callable[[str], str | None] = shutil.which
+) -> list[str]:
+    messages: list[str] = []
     timeout = int(config.get(K_INSTALL_TIMEOUT) or DEFAULT_CONFIG[K_INSTALL_TIMEOUT])
     for folder, argv in install_plan(main, target, config):
         exe = argv[0] if Path(argv[0]).is_absolute() else which(argv[0])
@@ -378,9 +379,9 @@ def run_installs(
     return messages
 
 
-def provision(main: Path, target: Path, config: Dict[str, Any], install: bool) -> List[str]:
-    messages: List[str] = []
-    copy_warnings: List[str] = []
+def provision(main: Path, target: Path, config: dict[str, Any], install: bool) -> list[str]:
+    messages: list[str] = []
+    copy_warnings: list[str] = []
     copied = copy_config(main, target, config, warnings=copy_warnings)
     messages.extend(copy_warnings)
     if copied:

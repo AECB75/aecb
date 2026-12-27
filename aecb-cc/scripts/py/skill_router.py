@@ -14,7 +14,8 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re, sys, time, unicodedata, urllib.error, urllib.request
-from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any
+from collections.abc import Callable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -38,7 +39,7 @@ STOPWORDS = frozenset({
     "sobre", "sin", "sus", "mas", "pero", "donde", "todo", "toda", "todos", "todas", "file",
     "files", "code", "task", "user", "make", "need", "should", "will", "not", "are", "you",
 })
-DOMAIN_SYNONYMS: Dict[str, Tuple[str, ...]] = {
+DOMAIN_SYNONYMS: dict[str, tuple[str, ...]] = {
     "test": ("testing", "tdd", "pytest", "unit", "coverage", "prueba", "pruebas"),
     "doc": ("docs", "documentation", "documentacion", K_MARKDOWN, "readme", "changelog", "guide"),
     "summary": ("resumen", "summarize", "resumir", "recap", "digest", "draft", "borrador"),
@@ -53,13 +54,13 @@ DOMAIN_SYNONYMS: Dict[str, Tuple[str, ...]] = {
     "docker": ("container", "dockerfile", "compose", K_KUBERNETES, "k8s", "deploy"),
     "scaffold": ("scaffolding", "template", "plantilla", "skeleton", "boilerplate"),
 }
-EXT_HINTS: Dict[str, Tuple[str, ...]] = {
+EXT_HINTS: dict[str, tuple[str, ...]] = {
     ".py": ("python", "pytest", "tdd"), ".go": ("golang", "go", "testing"), ".java": ("java", "springboot"),
     ".ts": (K_TYPESCRIPT, "angular"), ".tsx": (K_TYPESCRIPT, "frontend"), ".md": ("docs", K_MARKDOWN, "documentation"),
     ".sql": ("postgres", "database", "migrations"), ".yml": ("docker", "deployment", K_KUBERNETES), ".yaml": ("docker", "deployment", K_KUBERNETES),
 }
 BLOCKED_SKILLS = frozenset({"security-review", "agent-security-hardening", "springboot-security", "devsecops-verification", "mcp-dependency-review", "secrets-manager"})
-BLOCK_RULES: Tuple[Tuple[str, re.Pattern[str]], ...] = (
+BLOCK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("secretos o credenciales", re.compile(r"\b(?:secret|secreto|secretos|credential|credencial|credenciales|password|passwd|contrasena|api[_-]?key|token|private[_\s-]?key|id_rsa|sk-[a-z0-9_-]{8,}|gh[pousr]_[a-z0-9]{8,}|akia[0-9a-z]{8,})\b|(?<![a-z0-9])\.env(?:\.[a-z0-9_-]+)?(?![a-z0-9])|\.(?:pem|key|pfx|p12)\b")),
     ("rutas privadas (aecb_private)", re.compile(r"\b(?:aecb_private|private_globs|private_policy)\b|secrets/")),
     ("seguridad crítica o auth/RBAC", re.compile(r"\b(?:security|seguridad|vulnerab\w*|rbac|authn|authz|authentication|authorization|autenticacion|autorizacion|oauth\w*|jwt|cryptograph\w*|cifrado|exploit\w*|owasp|injection|inyeccion|sqli|ssrf|xss|csrf|iam|privilege\w*|hardening|pentest\w*|cve-\d+)\b")),
@@ -71,28 +72,28 @@ HOOK_EDIT_RE = re.compile(r"\b(?:edit|editar|write|escribir|implement|implementa
 HOOK_SUPPLY_RE = re.compile(r"\b(?:pip|npm|pnpm|yarn|install|instalar|dependency|dependencia|package|paquete|lock|url|fetch|curl|mcp)\b")
 PATH_TOKEN_RE = re.compile(r"[A-Za-z0-9_.\-/\\]+(?:\.[A-Za-z0-9]{1,8}|/[A-Za-z0-9_.\-/]+)")
 _FM_LIST_INLINE = re.compile(r"^\[(.*)\]$")
-_FILE_CACHE: Dict[Path, Tuple[int, int, "CatalogEntry"]] = {}
-_DIR_CACHE: Dict[Tuple[Path, str], Tuple[Tuple[int, int, str], List["CatalogEntry"]]] = {}
+_FILE_CACHE: dict[Path, tuple[int, int, "CatalogEntry"]] = {}
+_DIR_CACHE: dict[tuple[Path, str], tuple[tuple[int, int, str], list["CatalogEntry"]]] = {}
 
 
 @dataclass(frozen=True)
 class CatalogEntry:
-    kind: str; name: str; description: str; tags: Tuple[str, ...]
+    kind: str; name: str; description: str; tags: tuple[str, ...]
     name_tokens: frozenset[str]; text_tokens: frozenset[str]
 
 
 @dataclass(frozen=True)
 class RoutingEntry:
     name: str; score: float; reason: str
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "score": round(self.score, 2), "reason": self.reason}
 
 
 @dataclass(frozen=True)
 class RoutingDecision:
-    skills: Tuple[RoutingEntry, ...]; agents: Tuple[RoutingEntry, ...]; hooks: Tuple[str, ...]
+    skills: tuple[RoutingEntry, ...]; agents: tuple[RoutingEntry, ...]; hooks: tuple[str, ...]
     delegate_local: bool; delegate_reason: str; phase: str = PHASE_DETERMINISTIC; elapsed_ms: float = 0.0
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {"skills": [s.to_dict() for s in self.skills], "agents": [a.to_dict() for a in self.agents], "hooks": list(self.hooks), "delegate_local": self.delegate_local, "delegate_reason": self.delegate_reason, "phase": self.phase, "elapsed_ms": round(self.elapsed_ms, 2)}
     def format_context(self) -> str:
         sk, ag = ",".join(s.name for s in self.skills) or "none", ",".join(a.name for a in self.agents) or "none"
@@ -103,11 +104,11 @@ def normalize_text(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c)).lower()
 
 
-def tokenize(text: str) -> List[str]:
+def tokenize(text: str) -> list[str]:
     return [t for t in re.split(r"[^a-z0-9]+", normalize_text(text)) if len(t) >= 2 and t not in STOPWORDS]
 
 
-def _expand_tokens(tokens: Sequence[str]) -> Set[str]:
+def _expand_tokens(tokens: Sequence[str]) -> set[str]:
     expanded = set(tokens)
     for canon, syns in DOMAIN_SYNONYMS.items():
         group = {canon, *syns}
@@ -116,17 +117,17 @@ def _expand_tokens(tokens: Sequence[str]) -> Set[str]:
     return expanded
 
 
-def _parse_list_value(raw: str) -> List[str]:
+def _parse_list_value(raw: str) -> list[str]:
     match = _FM_LIST_INLINE.match(raw.strip())
     body = match.group(1) if match else raw.strip()
     return [item.strip().strip("\"'") for item in body.split(",") if item.strip().strip("\"'")]
 
 
-def parse_frontmatter(raw_text: str) -> Dict[str, Any]:
+def parse_frontmatter(raw_text: str) -> dict[str, Any]:
     lines = raw_text.splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
-    meta: Dict[str, Any] = {}
+    meta: dict[str, Any] = {}
     key = ""
     for line in lines[1:]:
         s = line.strip()
@@ -141,7 +142,7 @@ def parse_frontmatter(raw_text: str) -> Dict[str, Any]:
     return meta
 
 
-def _read_entry(path: Path, kind: str, default_name: str) -> Optional[CatalogEntry]:
+def _read_entry(path: Path, kind: str, default_name: str) -> CatalogEntry | None:
     try:
         st = path.stat()
     except OSError:
@@ -163,7 +164,7 @@ def _read_entry(path: Path, kind: str, default_name: str) -> Optional[CatalogEnt
     return entry
 
 
-def _active_allowlist(repo_root: Path) -> Tuple[str, Optional[Set[str]], Optional[Set[str]]]:
+def _active_allowlist(repo_root: Path) -> tuple[str, set[str] | None, set[str] | None]:
     cfg_path = repo_root / PROFILES_REL
     if not cfg_path.is_file():
         return "all", None, None
@@ -183,14 +184,14 @@ def _active_allowlist(repo_root: Path) -> Tuple[str, Optional[Set[str]], Optiona
     return ",".join(sorted(set(profiles))), allowed_s, allowed_a
 
 
-def _collect_skills(skills_dir: Path, allow: Optional[Set[str]]) -> List[CatalogEntry]:
+def _collect_skills(skills_dir: Path, allow: set[str] | None) -> list[CatalogEntry]:
     if not skills_dir.is_dir():
         return []
     items = (_read_entry(c / "SKILL.md", KIND_SKILL, c.name) for c in sorted(skills_dir.iterdir()) if c.is_dir() and (allow is None or c.name in allow))
     return [i for i in items if i is not None]
 
 
-def _collect_agents(agents_dir: Path, allow: Optional[Set[str]]) -> List[CatalogEntry]:
+def _collect_agents(agents_dir: Path, allow: set[str] | None) -> list[CatalogEntry]:
     if not agents_dir.is_dir():
         return []
     items = (_read_entry(md, KIND_AGENT, md.stem) for md in sorted(agents_dir.glob("*.md")) if allow is None or md.name in allow)
@@ -204,7 +205,7 @@ def _dir_mtime(folder: Path) -> int:
         return 0
 
 
-def index_catalog(repo_root: Path) -> List[CatalogEntry]:
+def index_catalog(repo_root: Path) -> list[CatalogEntry]:
     root = repo_root.resolve()
     prof_sig, allow_s, allow_a = _active_allowlist(root)
     skills_dir, agents_dir = root / DIR_SKILLS, root / DIR_AGENTS
@@ -217,8 +218,8 @@ def index_catalog(repo_root: Path) -> List[CatalogEntry]:
     return entries
 
 
-def _file_tokens(files: Sequence[str]) -> Set[str]:
-    found: Set[str] = set()
+def _file_tokens(files: Sequence[str]) -> set[str]:
+    found: set[str] = set()
     for raw in files:
         norm = str(raw).replace("\\", "/")
         found.update(tokenize(norm))
@@ -226,9 +227,9 @@ def _file_tokens(files: Sequence[str]) -> Set[str]:
     return found
 
 
-def _rank_kind(entries: Sequence[CatalogEntry], kind: str, tokens: Tuple[Set[str], Set[str], Set[str]], top_n: int) -> Tuple[RoutingEntry, ...]:
+def _rank_kind(entries: Sequence[CatalogEntry], kind: str, tokens: tuple[set[str], set[str], set[str]], top_n: int) -> tuple[RoutingEntry, ...]:
     raw_toks, expanded, file_toks = tokens
-    scored: List[RoutingEntry] = []
+    scored: list[RoutingEntry] = []
     for e in entries:
         if e.kind != kind:
             continue
@@ -242,9 +243,9 @@ def _rank_kind(entries: Sequence[CatalogEntry], kind: str, tokens: Tuple[Set[str
     return tuple(scored[: max(1, top_n)])
 
 
-def _required_hooks(task: str, files: Sequence[str]) -> Tuple[str, ...]:
+def _required_hooks(task: str, files: Sequence[str]) -> tuple[str, ...]:
     norm = normalize_text(task)
-    hooks: List[str] = ["safety", "private"]
+    hooks: list[str] = ["safety", "private"]
     if HOOK_SUPPLY_RE.search(norm) or any(Path(f).name in ("package.json", "requirements.txt", "go.mod", "pom.xml") for f in files):
         hooks.append("supply")
     if files or HOOK_EDIT_RE.search(norm):
@@ -254,7 +255,7 @@ def _required_hooks(task: str, files: Sequence[str]) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(hooks))
 
 
-def _check_private_paths(task: str, files: Sequence[str], repo_root: Optional[Path]) -> Optional[str]:
+def _check_private_paths(task: str, files: Sequence[str], repo_root: Path | None) -> str | None:
     if repo_root is None:
         return None
     try:
@@ -268,7 +269,7 @@ def _check_private_paths(task: str, files: Sequence[str], repo_root: Optional[Pa
     return None
 
 
-def is_local_delegation_allowed(task: str, files: Sequence[str] = (), skill_name: str = "", repo_root: Optional[Path] = None) -> Tuple[bool, str]:
+def is_local_delegation_allowed(task: str, files: Sequence[str] = (), skill_name: str = "", repo_root: Path | None = None) -> tuple[bool, str]:
     clean_skill = (skill_name or "").strip().lower()
     if clean_skill in BLOCKED_SKILLS:
         return False, f"skill sensible bloqueada ({clean_skill})"
@@ -282,7 +283,7 @@ def is_local_delegation_allowed(task: str, files: Sequence[str] = (), skill_name
     return True, ("tarea acotada/read-only/docs elegible para gemma4:12b" if SAFE_LOCAL_RE.search(haystack) else "sin bloqueos sensibles; elegible local")
 
 
-def _default_llm_caller(prompt: str, candidates: List[str], timeout_s: float) -> Optional[List[str]]:
+def _default_llm_caller(prompt: str, candidates: list[str], timeout_s: float) -> list[str] | None:
     payload = json.dumps({"model": DEFAULT_MODEL, "temperature": 0.0, "messages": [
         {"role": "system", K_CONTENT: "Return a JSON array of candidate names ordered by relevance."},
         {"role": "user", K_CONTENT: f"Task: {prompt[:400]}\nCandidates: {candidates}"},
@@ -294,7 +295,7 @@ def _default_llm_caller(prompt: str, candidates: List[str], timeout_s: float) ->
     return [str(x) for x in parsed if str(x) in candidates] if isinstance(parsed, list) else None
 
 
-def _apply_llm_tiebreak(task: str, skills: Tuple[RoutingEntry, ...], caller: Callable[[str, List[str]], Optional[List[str]]]) -> Tuple[Tuple[RoutingEntry, ...], str]:
+def _apply_llm_tiebreak(task: str, skills: tuple[RoutingEntry, ...], caller: Callable[[str, list[str]], list[str] | None]) -> tuple[tuple[RoutingEntry, ...], str]:
     if len(skills) < 2:
         return skills, PHASE_DETERMINISTIC
     try:
@@ -311,8 +312,8 @@ def _apply_llm_tiebreak(task: str, skills: Tuple[RoutingEntry, ...], caller: Cal
 
 
 def route_task(
-    task: str, files: Sequence[str] = (), *, repo_root: Optional[Path] = None, top_n: int = DEFAULT_TOP_N,
-    use_local_llm: bool = False, llm_caller: Optional[Callable[[str, List[str]], Optional[List[str]]]] = None,
+    task: str, files: Sequence[str] = (), *, repo_root: Path | None = None, top_n: int = DEFAULT_TOP_N,
+    use_local_llm: bool = False, llm_caller: Callable[[str, list[str]], list[str] | None] | None = None,
     llm_timeout_s: float = DEFAULT_LLM_TIMEOUT_S,
 ) -> RoutingDecision:
     started = time.perf_counter()
@@ -328,7 +329,7 @@ def route_task(
     return RoutingDecision(skills, agents, _required_hooks(task, files), allowed, reason, phase, (time.perf_counter() - started) * 1000.0)
 
 
-def handle_hook(fmt: str, stdin_text: str, repo_root: Optional[Path] = None, use_local_llm: bool = False) -> Dict[str, Any]:
+def handle_hook(fmt: str, stdin_text: str, repo_root: Path | None = None, use_local_llm: bool = False) -> dict[str, Any]:
     try:
         data = json.loads(stdin_text) if stdin_text.strip() else {}
     except ValueError:
@@ -344,7 +345,7 @@ def handle_hook(fmt: str, stdin_text: str, repo_root: Optional[Path] = None, use
     return {"hookSpecificOutput": {"hookEventName": HOOK_EVENT, KEY_ADDITIONAL_CONTEXT: ctx}} if fmt == FMT_CLAUDE else {KEY_ADDITIONAL_CONTEXT: ctx}
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Auto-router de skills/agentes/hooks y delegación local.")
     for opt in ("--task", "--repo"):
         p.add_argument(opt, default="")

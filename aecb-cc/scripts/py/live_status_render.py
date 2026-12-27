@@ -14,7 +14,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import re
-from typing import Any, Dict, Iterable, Sequence, Tuple
+from typing import Any
+from collections.abc import Iterable, Sequence
 
 ORIGIN_DATE = "2026-10-24"
 ORIGIN_LINEAGE = "`affaan-m/ecc` → `ecc-agy` → `aecb`"
@@ -46,9 +47,9 @@ class CatalogStats:
     ecc_skills: int
     ecc_agents: int
     ecc_commands: int
-    ecc_packs: Tuple[str, ...]
-    agy_hook_events: Tuple[str, ...]
-    ecc_hook_events: Tuple[str, ...]
+    ecc_packs: tuple[str, ...]
+    agy_hook_events: tuple[str, ...]
+    ecc_hook_events: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ class AgyTelemetry:
     total_estimated_tokens: int
     over_threshold: int
     threshold: int
-    recent: Tuple[AgySessionRow, ...]
+    recent: tuple[AgySessionRow, ...]
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,7 @@ class ClaudeTelemetry:
     total_sessions: int
     total_context_tokens: int
     total_output_tokens: int
-    recent: Tuple[ClaudeSessionRow, ...]
+    recent: tuple[ClaudeSessionRow, ...]
 
 
 @dataclass(frozen=True)
@@ -108,7 +109,7 @@ class LiveSnapshot:
     antigravity: AgyTelemetry
     claude: ClaudeTelemetry
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -193,7 +194,7 @@ def _session_label(session_id: str, index: int, redact_ids: bool) -> str:
     return f"#{index}" if redact_ids else f"`{session_id}`"
 
 
-def _format_agy_rows(rows: Sequence[AgySessionRow], redact_ids: bool = False) -> Tuple[str, ...]:
+def _format_agy_rows(rows: Sequence[AgySessionRow], redact_ids: bool = False) -> tuple[str, ...]:
     if not rows:
         return ("| _(sin sesiones)_ | - | 0 | 0 | - |",)
     out = []
@@ -203,7 +204,7 @@ def _format_agy_rows(rows: Sequence[AgySessionRow], redact_ids: bool = False) ->
     return tuple(out)
 
 
-def _format_claude_rows(rows: Sequence[ClaudeSessionRow], redact_ids: bool = False) -> Tuple[str, ...]:
+def _format_claude_rows(rows: Sequence[ClaudeSessionRow], redact_ids: bool = False) -> tuple[str, ...]:
     if not rows:
         return ("| _(sin sesiones)_ | - | - | - | 0 | 0 |",)
     out = []

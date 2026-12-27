@@ -34,7 +34,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Dict, Iterable, List, Optional, Sequence
+from collections.abc import Iterable, Sequence
 
 _HERE = Path(__file__).resolve().parent
 ENCODING = "utf-8"
@@ -65,7 +65,7 @@ PLUGIN_TEMPLATE_DIRS = (
 )
 
 
-def section_titles(text: str) -> List[str]:
+def section_titles(text: str) -> list[str]:
     """Títulos de las secciones ``##`` sin su número."""
     return [m.group("title") for m in _HEADING.finditer(text)]
 
@@ -74,7 +74,7 @@ def _index_of(titles: Sequence[str], wanted: str) -> int:
     return next((i for i, t in enumerate(titles) if t.startswith(wanted)), -1)
 
 
-def check_template(text: str) -> List[str]:
+def check_template(text: str) -> list[str]:
     """Problemas de esqueleto de una plantilla (lista vacía si cumple la base)."""
     problems = [f"falta {field} en la cabecera" for field in HEADER_FIELDS if field not in text]
     titles = section_titles(text)
@@ -96,9 +96,9 @@ def check_template(text: str) -> List[str]:
     return problems
 
 
-def check_dir(folder: Path) -> Dict[str, List[str]]:
+def check_dir(folder: Path) -> dict[str, list[str]]:
     """Problemas por plantilla ``*.md`` de una carpeta (sin README)."""
-    report: Dict[str, List[str]] = {}
+    report: dict[str, list[str]] = {}
     for path in sorted(folder.glob("*.md")):
         if path.name.upper() == "README.MD":
             continue
@@ -108,7 +108,7 @@ def check_dir(folder: Path) -> Dict[str, List[str]]:
     return report
 
 
-def check_work_item(text: str) -> List[str]:
+def check_work_item(text: str) -> list[str]:
     """Problemas de una issue, PR o nota de tarea frente a WORK_ITEM_SECTIONS."""
     titles = section_titles(text)
     positions = [_index_of(titles, wanted) for wanted in WORK_ITEM_SECTIONS]
@@ -119,13 +119,13 @@ def check_work_item(text: str) -> List[str]:
     return problems
 
 
-def check_github(repo_root: Path) -> Dict[str, List[str]]:
+def check_github(repo_root: Path) -> dict[str, list[str]]:
     """Problemas de las plantillas de issues y PR del repo (vacío si no tiene)."""
-    paths: List[Path] = []
+    paths: list[Path] = []
     for rel in GITHUB_TEMPLATES:
         target = repo_root / rel
         paths.extend(sorted(target.glob("*.md")) if target.is_dir() else [target] if target.is_file() else [])
-    report: Dict[str, List[str]] = {}
+    report: dict[str, list[str]] = {}
     for path in paths:
         problems = check_work_item(path.read_text(encoding=ENCODING))
         if problems:
@@ -133,12 +133,12 @@ def check_github(repo_root: Path) -> Dict[str, List[str]]:
     return report
 
 
-def check_review_md(text: str) -> List[str]:
+def check_review_md(text: str) -> list[str]:
     """Valida secciones clave (Bloqueantes, Nits ignorables, Evidencia exigida) en un REVIEW.md."""
     if not text.strip():
         return ["el archivo REVIEW.md está vacío"]
     matches = list(_HEADING.finditer(text))
-    problems: List[str] = []
+    problems: list[str] = []
     for wanted in REVIEW_MD_SECTIONS:
         lowered = wanted.lower()
         idx = next((i for i, m in enumerate(matches) if m.group("title").strip().lower().startswith(lowered)), -1)
@@ -152,9 +152,9 @@ def check_review_md(text: str) -> List[str]:
     return problems
 
 
-def find_review_files(repo_root: Path) -> List[Path]:
+def find_review_files(repo_root: Path) -> list[Path]:
     """Localiza todos los REVIEW.md del repositorio ignorando cachés y dependencias."""
-    found: List[Path] = []
+    found: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(repo_root):
         dirnames[:] = sorted(d for d in dirnames if d not in _REVIEW_IGNORED_DIRS)
         if REVIEW_MD_NAME in filenames:
@@ -162,9 +162,9 @@ def find_review_files(repo_root: Path) -> List[Path]:
     return sorted(found)
 
 
-def check_reviews(repo_root: Path) -> Dict[str, List[str]]:
+def check_reviews(repo_root: Path) -> dict[str, list[str]]:
     """Valida los contratos REVIEW.md por módulo y la plantilla de aecb-cc/project-template/."""
-    report: Dict[str, List[str]] = {}
+    report: dict[str, list[str]] = {}
     tpl_dir = repo_root / "aecb-cc" / "project-template"
     tpl_file = repo_root / REVIEW_TEMPLATE_REL
     if tpl_dir.is_dir() and not tpl_file.is_file():
@@ -181,7 +181,7 @@ def check_reviews(repo_root: Path) -> Dict[str, List[str]]:
     return report
 
 
-def find_template(name: str, preferred: Path, extra: Iterable[Path] = PLUGIN_TEMPLATE_DIRS) -> Optional[Path]:
+def find_template(name: str, preferred: Path, extra: Iterable[Path] = PLUGIN_TEMPLATE_DIRS) -> Path | None:
     """La plantilla del repo si existe; si no, la que trae el plugin."""
     for folder in (preferred, *extra):
         candidate = folder / name
@@ -190,7 +190,7 @@ def find_template(name: str, preferred: Path, extra: Iterable[Path] = PLUGIN_TEM
     return None
 
 
-def declared_extensions(repo_root: Path) -> Dict[str, List[str]]:
+def declared_extensions(repo_root: Path) -> dict[str, list[str]]:
     """``template_extensions`` de docs-map.json (vacío si no hay o es inválido)."""
     path = repo_root / DOCS_MAP_REL
     try:
@@ -203,7 +203,7 @@ def declared_extensions(repo_root: Path) -> Dict[str, List[str]]:
     return {str(k).upper(): [str(p) for p in v] for k, v in raw.items() if isinstance(v, list)}
 
 
-def _inside(root: Path, rel: str) -> Optional[Path]:
+def _inside(root: Path, rel: str) -> Path | None:
     candidate = (root / rel).resolve()
     try:
         candidate.relative_to(root.resolve())
@@ -212,7 +212,7 @@ def _inside(root: Path, rel: str) -> Optional[Path]:
     return candidate if candidate.is_file() else None
 
 
-def extension_blocks(kind: str, repo_root: Path) -> List[str]:
+def extension_blocks(kind: str, repo_root: Path) -> list[str]:
     """Contenido de las extensiones de ``kind`` (y de ``*``); ignora rutas fuera del repo."""
     declared = declared_extensions(repo_root)
     rels = [*declared.get(ALL_KINDS, []), *declared.get(kind.upper(), [])]
@@ -236,7 +236,7 @@ def apply_extensions(text: str, kind: str, repo_root: Path) -> str:
     return re.sub(r"\n{3,}", "\n\n", rendered)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Esqueleto común de plantillas de documentos.")
     sub = parser.add_subparsers(dest="command", required=True)
     p_check = sub.add_parser("check", help="Comprueba el esqueleto de las plantillas de una carpeta.")

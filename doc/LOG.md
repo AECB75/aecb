@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-26: Política de seguridad estricta, CI activa y tipado moderno (#327)
+
+1. **Política `enforce`**: [`aecb-security.json`](../.governance/aecb-security.json) exige `pytest`, `bandit` y `semgrep`, fijados en [`requirements-ci.txt`](../requirements-ci.txt); sin ellos `ci_local.py run` falla. `gitleaks` corre si está instalado, con los falsos positivos revisados en [`.gitleaks.toml`](../.gitleaks.toml). Los registros de paquetes se validan por URL canónica.
+2. **CI**: activo [`ci-quality-gate.yml`](../.github/workflows/ci-quality-gate.yml), que solo llama a `ci_local.py`; se añaden los pasos `harness_audit` y `map_docs`, y markdownlint cubre todo el repo.
+3. **Rendimiento y limpieza**: el cliente MCP de `aecb-llm` multiplexa respuestas por `id` sin retener el cerrojo durante la E/S; reglas `UP` de ruff aplicadas a todo el repo. Unifica #303, #304, #306, #312, #313, #318, #319 y #323. Rollback (`< 2 min`): `git revert` del squash y `python scripts/py/sync_harness.py`.
+
+---
+
 ## 2026-12-26: Backlog con puertos, bloqueos con dueño y `pr-steward` fail-closed (#326)
 
 1. **Dominio y puertos**: [`backlog_domain.py`](../scripts/py/backlog_domain.py) y [`backlog_ports.py`](../scripts/py/backlog_ports.py) separan reglas y E/S; `backlog.py epic` enlaza épicas con issues de GitHub y sincroniza labels.

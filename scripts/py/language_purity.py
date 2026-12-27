@@ -15,10 +15,10 @@ from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 ENCODING = "utf-8"
-FORBIDDEN_EXTENSIONS: Tuple[str, ...] = (
+FORBIDDEN_EXTENSIONS: tuple[str, ...] = (
     ".ps1",
     ".sh",
     ".bat",
@@ -49,7 +49,7 @@ class PurityFinding:
     message: str
 
 
-def _is_excluded(rel_parts: Tuple[str, ...]) -> bool:
+def _is_excluded(rel_parts: tuple[str, ...]) -> bool:
     return any(part in EXCLUDED_DIRS for part in rel_parts)
 
 
@@ -62,11 +62,11 @@ def _has_python_shebang(path: Path) -> bool:
     return first_line.startswith("#!") and "python" in first_line.lower()
 
 
-def _check_hooks(root: Path) -> List[PurityFinding]:
+def _check_hooks(root: Path) -> list[PurityFinding]:
     hooks_dir = root / HOOKS_REL
     if not hooks_dir.is_dir():
         return []
-    findings: List[PurityFinding] = []
+    findings: list[PurityFinding] = []
     for entry in sorted(hooks_dir.iterdir()):
         if not entry.is_file() or entry.name.startswith("."):
             continue
@@ -80,10 +80,10 @@ def _check_hooks(root: Path) -> List[PurityFinding]:
     return findings
 
 
-def check_language_purity(repo_root: Path) -> List[PurityFinding]:
+def check_language_purity(repo_root: Path) -> list[PurityFinding]:
     """Devuelve todas las violaciones de pureza 100 % Python bajo ``repo_root``."""
     root = Path(repo_root).resolve()
-    findings: List[PurityFinding] = []
+    findings: list[PurityFinding] = []
     if not root.is_dir():
         return findings
     for candidate in sorted(root.rglob("*")):
@@ -103,7 +103,7 @@ def check_language_purity(repo_root: Path) -> List[PurityFinding]:
     return findings
 
 
-def format_report(findings: Sequence[PurityFinding]) -> Dict[str, object]:
+def format_report(findings: Sequence[PurityFinding]) -> dict[str, object]:
     """Serializa el resultado de pureza en formato estable para CLI/JSON."""
     return {
         "status": "FAIL" if findings else "PASS",
@@ -112,7 +112,7 @@ def format_report(findings: Sequence[PurityFinding]) -> Dict[str, object]:
     }
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Verifica que el repositorio sea 100 % Python (sin .ps1/.sh/.bat/.cmd/.js/.mjs/.cjs/.ts)."
     )

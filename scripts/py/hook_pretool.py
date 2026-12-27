@@ -38,7 +38,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -52,7 +53,7 @@ GUARD_PRIVATE = "private"
 GUARD_SUPPLY = "supply"
 GUARD_MANIFEST = "manifest"
 GUARD_MODE = "mode"
-ALL_GUARDS: Tuple[str, ...] = (GUARD_SAFETY, GUARD_SUPPLY, GUARD_WORKTREE, GUARD_PRIVATE, GUARD_MANIFEST, GUARD_MODE)
+ALL_GUARDS: tuple[str, ...] = (GUARD_SAFETY, GUARD_SUPPLY, GUARD_WORKTREE, GUARD_PRIVATE, GUARD_MANIFEST, GUARD_MODE)
 ENV_FAIL_CLOSED_GUARDS = "AECB_FAIL_CLOSED_GUARDS"
 FAIL_CLOSED_ALL = "all"
 FAIL_CLOSED_NONE = "none"
@@ -63,10 +64,10 @@ ASK_AGY = "force_ask"
 K_DECISION = "decision"
 
 # Una decisión: (decisión, motivo). Vacía si la guarda no tiene nada que decir.
-Decision = Tuple[str, str]
+Decision = tuple[str, str]
 
 
-def _safety(payload: Dict[str, Any], raw: str, fmt: str, _agent: str) -> Optional[Decision]:
+def _safety(payload: dict[str, Any], raw: str, fmt: str, _agent: str) -> Decision | None:
     import hook_safety  # noqa: PLC0415 - carga perezosa por guarda
 
     command = hook_safety.extract_command(payload, fmt) if payload else hook_safety.command_from_raw(raw, fmt)
@@ -74,7 +75,7 @@ def _safety(payload: Dict[str, Any], raw: str, fmt: str, _agent: str) -> Optiona
     return (DENY, reason) if reason else None
 
 
-def _supply(payload: Dict[str, Any], raw: str, fmt: str, agent: str) -> Optional[Decision]:
+def _supply(payload: dict[str, Any], raw: str, fmt: str, agent: str) -> Decision | None:
     import hook_safety  # noqa: PLC0415
     import hook_supply_guard  # noqa: PLC0415
 
@@ -82,20 +83,20 @@ def _supply(payload: Dict[str, Any], raw: str, fmt: str, agent: str) -> Optional
     return hook_supply_guard.guard(payload, command, agent) if command else None
 
 
-def _manifest(payload: Dict[str, Any], _raw: str, fmt: str, agent: str) -> Optional[Decision]:
+def _manifest(payload: dict[str, Any], _raw: str, fmt: str, agent: str) -> Decision | None:
     import hook_manifest_guard  # noqa: PLC0415
 
     return hook_manifest_guard.guard(payload, fmt, agent) if payload else None
 
 
-def _worktree(payload: Dict[str, Any], _raw: str, fmt: str, agent: str) -> Optional[Decision]:
+def _worktree(payload: dict[str, Any], _raw: str, fmt: str, agent: str) -> Decision | None:
     import agent_worktree_guard as guard  # noqa: PLC0415
 
     reason = guard.guard_payload(agent, payload, fmt)
     return (DENY, reason) if reason else None
 
 
-def _private(payload: Dict[str, Any], _raw: str, fmt: str, _agent: str) -> Optional[Decision]:
+def _private(payload: dict[str, Any], _raw: str, fmt: str, _agent: str) -> Decision | None:
     import aecb_llm_private_guard as private  # noqa: PLC0415
 
     out = private.handle(payload, fmt)
@@ -108,7 +109,7 @@ def _private(payload: Dict[str, Any], _raw: str, fmt: str, _agent: str) -> Optio
     return str(spec.get("permissionDecision") or ""), str(spec.get("permissionDecisionReason") or "")
 
 
-def _mode(payload: Dict[str, Any], raw: str, fmt: str, _agent: str) -> Optional[Decision]:
+def _mode(payload: dict[str, Any], raw: str, fmt: str, _agent: str) -> Decision | None:
     import hook_mode_guard  # noqa: PLC0415
     import hook_safety  # noqa: PLC0415
 
@@ -120,7 +121,7 @@ def _mode(payload: Dict[str, Any], raw: str, fmt: str, _agent: str) -> Optional[
     return (ASK_AGY if fmt == FMT_AGY else decision[0]), decision[1]
 
 
-GUARDS: Dict[str, Callable[[Dict[str, Any], str, str, str], Optional[Decision]]] = {
+GUARDS: dict[str, Callable[[dict[str, Any], str, str, str], Decision | None]] = {
     GUARD_SAFETY: _safety,
     GUARD_WORKTREE: _worktree,
     GUARD_PRIVATE: _private,
@@ -135,15 +136,15 @@ def _normalize(decision: Decision, fmt: str) -> Decision:
 
 
 def decide(
-    payload: Dict[str, Any],
+    payload: dict[str, Any],
     raw: str,
     fmt: str,
     agent: str,
     guards: Sequence[str] = ALL_GUARDS,
     fail_closed_guards: Sequence[str] = (),
-) -> Optional[Decision]:
+) -> Decision | None:
     """La decisión combinada: la primera denegación, o la primera pregunta, o None."""
-    pending: Optional[Decision] = None
+    pending: Decision | None = None
     fail_closed = frozenset(fail_closed_guards)
     for name in guards:
         try:
@@ -163,7 +164,7 @@ def decide(
     return _normalize(pending, fmt) if pending else None
 
 
-def render(decision: Optional[Decision], fmt: str) -> Dict[str, Any]:
+def render(decision: Decision | None, fmt: str) -> dict[str, Any]:
     if fmt == FMT_AGY:
         if not decision:
             return {K_DECISION: ALLOW}
@@ -175,7 +176,7 @@ def render(decision: Optional[Decision], fmt: str) -> Dict[str, Any]:
                                    "permissionDecisionReason": decision[1]}}
 
 
-def parse_guards(raw: str) -> List[str]:
+def parse_guards(raw: str) -> list[str]:
     names = [n.strip() for n in raw.split(",") if n.strip()]
     unknown = [n for n in names if n not in GUARDS]
     if unknown:
@@ -183,7 +184,7 @@ def parse_guards(raw: str) -> List[str]:
     return names or list(ALL_GUARDS)
 
 
-def parse_fail_closed_guards(raw: str) -> Tuple[str, ...]:
+def parse_fail_closed_guards(raw: str) -> tuple[str, ...]:
     cleaned = (raw or "").strip()
     lowered = cleaned.lower()
     if not cleaned or lowered == FAIL_CLOSED_NONE:
@@ -198,9 +199,9 @@ def parse_fail_closed_guards(raw: str) -> Tuple[str, ...]:
 
 
 def resolve_fail_closed_guards(
-    cli_value: Optional[Sequence[str]],
-    environ: Optional[Mapping[str, str]] = None,
-) -> Tuple[str, ...]:
+    cli_value: Sequence[str] | None,
+    environ: Mapping[str, str] | None = None,
+) -> tuple[str, ...]:
     if cli_value is not None:
         return tuple(cli_value)
     env = os.environ if environ is None else environ
@@ -214,7 +215,7 @@ def resolve_fail_closed_guards(
         return ALL_GUARDS
 
 
-def _peek_option_value(args: Sequence[str], flag: str) -> Optional[str]:
+def _peek_option_value(args: Sequence[str], flag: str) -> str | None:
     prefix = f"{flag}="
     for idx, token in enumerate(args):
         if token == flag and idx + 1 < len(args):
@@ -229,7 +230,7 @@ def _peek_format(args: Sequence[str]) -> str:
     return FMT_AGY if val == FMT_AGY else FMT_CLAUDE
 
 
-def _peek_fail_closed(args: Sequence[str], environ: Optional[Mapping[str, str]] = None) -> bool:
+def _peek_fail_closed(args: Sequence[str], environ: Mapping[str, str] | None = None) -> bool:
     cli_raw = _peek_option_value(args, "--fail-closed-guards")
     if cli_raw is not None:
         cleaned = cli_raw.strip().lower()
@@ -248,7 +249,7 @@ def _handle_top_level_error(exc: BaseException, fmt: str, fail_closed_active: bo
     return 0 if fmt == FMT_AGY else 2
 
 
-def _run_main(argv: Optional[Sequence[str]] = None) -> int:
+def _run_main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Despachador único PreToolUse (Claude Code y Antigravity).")
     parser.add_argument("--format", choices=(FMT_CLAUDE, FMT_AGY), default=FMT_CLAUDE)
     parser.add_argument("--agent", choices=(FMT_CLAUDE, FMT_AGY), default=None, help="Por defecto, el de --format.")
@@ -278,7 +279,7 @@ def _run_main(argv: Optional[Sequence[str]] = None) -> int:
     return 0
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     raw_args: Sequence[str] = tuple(sys.argv[1:] if argv is None else argv)
     fmt = _peek_format(raw_args)
     fail_closed_active = _peek_fail_closed(raw_args)

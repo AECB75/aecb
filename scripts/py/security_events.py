@@ -33,7 +33,8 @@ from pathlib import Path
 import re
 import sys
 import uuid
-from typing import Any, Dict, Optional, Sequence
+from typing import Any
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -65,7 +66,7 @@ def sanitize(value: Any, limit: int = FIELD_MAX) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
-def git_dir(start: Path) -> Optional[Path]:
+def git_dir(start: Path) -> Path | None:
     """El directorio git real (también en worktrees, donde ``.git`` es un fichero)."""
     current = start.resolve()
     for folder in (current, *current.parents):
@@ -80,19 +81,19 @@ def git_dir(start: Path) -> Optional[Path]:
     return None
 
 
-def log_path(start: Optional[Path] = None) -> Optional[Path]:
+def log_path(start: Path | None = None) -> Path | None:
     base = git_dir(start or Path.cwd())
     return base / LOG_DIR / LOG_NAME if base else None
 
 
-def build_event(event_type: str, source: str, action: str, result: str, **fields: str) -> Dict[str, str]:
+def build_event(event_type: str, source: str, action: str, result: str, **fields: str) -> dict[str, str]:
     """``fields``: ``resource_type`` (por defecto ``command``), ``resource_id``, ``actor_id`` y ``correlation``."""
     resource_type = fields.get("resource_type", "command")
     resource_id = fields.get("resource_id", "")
     actor_id = fields.get("actor_id", "")
     correlation = fields.get("correlation", "")
     return {
-        "timestamp": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "event_id": uuid.uuid4().hex[:16],
         "event_type": sanitize(event_type, 40),
         "source": sanitize(source, 40),
@@ -122,7 +123,7 @@ def _append(path: Path, line: str) -> None:
         handle.write(line + "\n")
 
 
-def write_event(event: Dict[str, str], path: Optional[Path]) -> bool:
+def write_event(event: dict[str, str], path: Path | None) -> bool:
     """Añade el evento. Nunca lanza: devuelve False si no pudo escribirlo."""
     if path is None:
         return False
@@ -142,12 +143,12 @@ def write_event(event: Dict[str, str], path: Optional[Path]) -> bool:
         return False
 
 
-def emit(event_type: str, source: str, action: str, result: str, start: Optional[Path] = None,
+def emit(event_type: str, source: str, action: str, result: str, start: Path | None = None,
          **fields: str) -> bool:
     return write_event(build_event(event_type, source, action, result, **fields), log_path(start))
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Registra un security-event.")
     parser.add_argument("kind", choices=("bypass",))
     parser.add_argument("--source", default="git-hook")

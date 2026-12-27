@@ -46,7 +46,8 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 ENCODING = "utf-8"
 ENV_DIR_VAR = "AECB_ENV_DIR"
@@ -86,7 +87,7 @@ ENV_KEYS = frozenset({"hosts", "domains", "paths", "llm", "mcp_proxy", "secrets_
 # consumidor puede no ser de confianza: no puede redirigir datos (URL del endpoint
 # LLM, sink de sesiones) ni rebajar la redacción. Se quitan al cargar la capa
 # de proyecto y el doctor avisa (REQ_aecb_security_stability_patch RF-01).
-ENV_ONLY_KEYS: Tuple[str, ...] = (
+ENV_ONLY_KEYS: tuple[str, ...] = (
     "llm.url",
     "llm.token_env",
     "llm.ca_bundle",
@@ -115,10 +116,10 @@ class ConfigError(ValueError):
 class Layer:
     """Una capa cargada: de dónde viene y qué contiene."""
     name: str
-    path: Optional[Path]
+    path: Path | None
     data: Mapping[str, Any]
     error: str = ""
-    ignored: Tuple[str, ...] = ()
+    ignored: tuple[str, ...] = ()
 
 
 @dataclass
@@ -127,9 +128,9 @@ class Config:
     environ: Mapping[str, str]
     project: Layer
     env: Layer
-    warnings: List[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
-    def lookup(self, key: str) -> Tuple[Any, str]:
+    def lookup(self, key: str) -> tuple[Any, str]:
         """Devuelve (valor, capa) o (None, "") si ninguna capa tiene la clave."""
         if not _KEY_RE.match(key):
             raise ConfigError(f"Clave inválida '{key}': usa minúsculas, dígitos, '_' y '.'.")
@@ -146,11 +147,11 @@ class Config:
         value, layer = self.lookup(key)
         return default if not layer else value
 
-    def values(self, key: str) -> List[Tuple[Any, str]]:
+    def values(self, key: str) -> list[tuple[Any, str]]:
         """Todos los valores de ``key`` (variable, proyecto, entorno), para fusiones que solo endurecen."""
         if not _KEY_RE.match(key):
             raise ConfigError(f"Clave inválida '{key}': usa minúsculas, dígitos, '_' y '.'.")
-        found: List[Tuple[Any, str]] = []
+        found: list[tuple[Any, str]] = []
         raw = self.environ.get(env_var_name(key))
         if raw is not None and raw.strip():
             found.append((_parse_scalar(raw.strip()), LAYER_VAR))
@@ -174,7 +175,7 @@ def _parse_scalar(raw: str) -> Any:
         return raw
 
 
-def _dig(data: Mapping[str, Any], key: str) -> Tuple[bool, Any]:
+def _dig(data: Mapping[str, Any], key: str) -> tuple[bool, Any]:
     node: Any = data
     for part in key.split("."):
         if not isinstance(node, Mapping) or part not in node:
@@ -183,7 +184,7 @@ def _dig(data: Mapping[str, Any], key: str) -> Tuple[bool, Any]:
     return True, node
 
 
-def _read_json(path: Path) -> Dict[str, Any]:
+def _read_json(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding=ENCODING))
     except (OSError, UnicodeDecodeError) as exc:
@@ -195,10 +196,10 @@ def _read_json(path: Path) -> Dict[str, Any]:
     return data
 
 
-def strip_env_only(data: Mapping[str, Any]) -> Tuple[Dict[str, Any], Tuple[str, ...]]:
+def strip_env_only(data: Mapping[str, Any]) -> tuple[dict[str, Any], tuple[str, ...]]:
     """Copia de ``data`` sin las claves de ``ENV_ONLY_KEYS``, y la lista de las que se han quitado."""
-    clean: Dict[str, Any] = json.loads(json.dumps(data))
-    removed: List[str] = []
+    clean: dict[str, Any] = json.loads(json.dumps(data))
+    removed: list[str] = []
     for key in ENV_ONLY_KEYS:
         *parents, leaf = key.split(".")
         node: Any = clean
@@ -210,7 +211,7 @@ def strip_env_only(data: Mapping[str, Any]) -> Tuple[Dict[str, Any], Tuple[str, 
     return clean, tuple(removed)
 
 
-def _load_layer(name: str, path: Optional[Path]) -> Layer:
+def _load_layer(name: str, path: Path | None) -> Layer:
     if path is None or not path.is_file():
         return Layer(name, path, {})
     try:
@@ -223,7 +224,7 @@ def _load_layer(name: str, path: Optional[Path]) -> Layer:
     return Layer(name, path, clean, ignored=removed)
 
 
-def find_project_file(start: Optional[Path] = None) -> Optional[Path]:
+def find_project_file(start: Path | None = None) -> Path | None:
     """Busca .governance/aecb.json desde ``start`` hacia arriba; se para en la raíz del repo git."""
     current = (start or Path.cwd()).resolve()
     for folder in (current, *current.parents):
@@ -249,7 +250,7 @@ def _user_env_dir() -> str:
         return ""
 
 
-def _first_env_path(env: Mapping[str, str], keys: Sequence[str], suffix: str = "") -> Optional[Path]:
+def _first_env_path(env: Mapping[str, str], keys: Sequence[str], suffix: str = "") -> Path | None:
     for key in keys:
         raw = (env.get(key) or "").strip()
         if raw:
@@ -259,10 +260,10 @@ def _first_env_path(env: Mapping[str, str], keys: Sequence[str], suffix: str = "
 
 
 def default_env_dir(
-    environ: Optional[Mapping[str, str]] = None,
+    environ: Mapping[str, str] | None = None,
     *,
-    platform: Optional[str] = None,
-) -> Optional[Path]:
+    platform: str | None = None,
+) -> Path | None:
     """Directorio base estándar del SO (``XDG_CONFIG_HOME``/``~/.config`` o ``%APPDATA%``)."""
     env = os.environ if environ is None else environ
     plat = sys.platform if platform is None else platform
@@ -278,28 +279,28 @@ def default_env_dir(
 
 
 def default_env_file(
-    environ: Optional[Mapping[str, str]] = None,
+    environ: Mapping[str, str] | None = None,
     *,
-    platform: Optional[str] = None,
-) -> Optional[Path]:
+    platform: str | None = None,
+) -> Path | None:
     """Ruta estándar de ``aecb/env.json`` en el SO, o ``None`` si no se puede determinar."""
     base = default_env_dir(environ, platform=platform)
     return base / ENV_FILE if base is not None else None
 
 
-def _default_env_hint(platform: Optional[str] = None) -> str:
+def _default_env_hint(platform: str | None = None) -> str:
     plat = sys.platform if platform is None else platform
     return r"%APPDATA%\aecb\env.json" if plat == "win32" else "~/.config/aecb/env.json"
 
 
-def _default_existing_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
+def _default_existing_env_dir(environ: Mapping[str, str] | None = None) -> str:
     if environ is None and "PYTEST_CURRENT_TEST" in os.environ:
         return ""
     base = default_env_dir(environ)
     return str(base) if base is not None and (base / ENV_FILE).is_file() else ""
 
 
-def _resolve_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
+def _resolve_env_dir(environ: Mapping[str, str] | None = None) -> str:
     """Resuelve capa de entorno: AECB_ENV_DIR, HKCU (Windows) o directorio estándar si existe env.json."""
     env = os.environ if environ is None else environ
     raw = (env.get(ENV_DIR_VAR) or "").strip()
@@ -312,7 +313,7 @@ def _resolve_env_dir(environ: Optional[Mapping[str, str]] = None) -> str:
     return raw or _default_existing_env_dir(environ)
 
 
-def env_file(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
+def env_file(environ: Mapping[str, str] | None = None) -> Path | None:
     """Ruta de env.json (AECB_ENV_DIR, HKCU o directorio estándar del SO si existe), o None."""
     raw = _resolve_env_dir(environ)
     if not raw:
@@ -320,7 +321,7 @@ def env_file(environ: Optional[Mapping[str, str]] = None) -> Optional[Path]:
     return Path(raw).expanduser() / ENV_FILE
 
 
-def load(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> Config:
+def load(start: Path | None = None, environ: Mapping[str, str] | None = None) -> Config:
     """Carga las tres capas. Nunca lanza por un fichero roto: lo deja en ``Layer.error``."""
     env = dict(os.environ if environ is None else environ)
     if environ is None:
@@ -332,12 +333,12 @@ def load(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = No
     return Config(env, project, environment)
 
 
-def get(key: str, default: Any = None, start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> Any:
+def get(key: str, default: Any = None, start: Path | None = None, environ: Mapping[str, str] | None = None) -> Any:
     """Atajo: valor de ``key`` en la primera capa que lo tenga, o ``default``."""
     return load(start, environ).get(key, default)
 
 
-def paid_allowed(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> bool:
+def paid_allowed(start: Path | None = None, environ: Mapping[str, str] | None = None) -> bool:
     """Presupuesto 0 $ por defecto: solo con ``budget`` (``AECB_BUDGET``) mayor que 0 se activa algo de pago."""
     raw = get("budget", 0, start, environ)
     try:
@@ -360,17 +361,17 @@ def skill_cost(skill_md: Path) -> str:
     return match.group(1) if match else ""
 
 
-def paid_skills(skills_dir: Path) -> List[str]:
+def paid_skills(skills_dir: Path) -> list[str]:
     return sorted(p.parent.name for p in skills_dir.glob("*/SKILL.md") if skill_cost(p) == "paid")
 
 
-def _unknown_keys(layer: Layer, known: frozenset) -> List[str]:
+def _unknown_keys(layer: Layer, known: frozenset) -> list[str]:
     return sorted(k for k in layer.data if k not in known)
 
 
-def secret_like_values(data: Mapping[str, Any], prefix: str = "") -> List[str]:
+def secret_like_values(data: Mapping[str, Any], prefix: str = "") -> list[str]:
     """Claves con nombre de secreto y un valor no vacío (``secrets_env`` guarda nombres de variable, se permite)."""
-    found: List[str] = []
+    found: list[str] = []
     for key, value in data.items():
         path = f"{prefix}{key}"
         if path == "secrets_env":
@@ -382,10 +383,10 @@ def secret_like_values(data: Mapping[str, Any], prefix: str = "") -> List[str]:
     return found
 
 
-def _layer_problems(layer: Layer, known: frozenset) -> List[str]:
+def _layer_problems(layer: Layer, known: frozenset) -> list[str]:
     if layer.error:
         return [layer.error]
-    problems: List[str] = []
+    problems: list[str] = []
     if layer.ignored:
         problems.append(
             f"{layer.path} declara claves que solo se aceptan del entorno y se ignoran: {', '.join(layer.ignored)}. "
@@ -397,7 +398,7 @@ def _layer_problems(layer: Layer, known: frozenset) -> List[str]:
     return problems
 
 
-def _env_root_problem(cfg: Config, explicit_dir: str) -> Tuple[Optional[Path], Optional[str]]:
+def _env_root_problem(cfg: Config, explicit_dir: str) -> tuple[Path | None, str | None]:
     if explicit_dir:
         root = Path(explicit_dir).expanduser()
         if not root.is_dir():
@@ -410,7 +411,7 @@ def _env_root_problem(cfg: Config, explicit_dir: str) -> Tuple[Optional[Path], O
     return cfg.env.path.parent.parent, None
 
 
-def _env_problems(cfg: Config) -> List[str]:
+def _env_problems(cfg: Config) -> list[str]:
     root, problem = _env_root_problem(cfg, cfg.environ.get(ENV_DIR_VAR, "").strip())
     if problem:
         return [problem]
@@ -426,7 +427,7 @@ def _env_problems(cfg: Config) -> List[str]:
     return problems
 
 
-def _actions_problems(cfg: Config) -> List[str]:
+def _actions_problems(cfg: Config) -> list[str]:
     """Workflows de Actions activos en un repo que declara ``ci.private``: gastan minutos de pago."""
     if cfg.project.path is None or not cfg.get("ci.private", False):
         return []
@@ -436,7 +437,7 @@ def _actions_problems(cfg: Config) -> List[str]:
     return []
 
 
-def _mode_problems(cfg: Config) -> List[str]:
+def _mode_problems(cfg: Config) -> list[str]:
     """``workflow.mode=auto`` en el proyecto no vale: un repo no puede activar el auto-merge (#175)."""
     found, value = _dig(cfg.project.data, "workflow.mode")
     if found and str(value).strip().lower() == "auto":
@@ -445,7 +446,7 @@ def _mode_problems(cfg: Config) -> List[str]:
     return []
 
 
-def doctor_findings(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> Tuple[str, str, List[str]]:
+def doctor_findings(start: Path | None = None, environ: Mapping[str, str] | None = None) -> tuple[str, str, list[str]]:
     """Resultado del check de configuración externa para los dos doctors: (estado, mensaje, evidencias)."""
     cfg = load(start, environ)
     problems = (_layer_problems(cfg.project, PROJECT_KEYS) + _mode_problems(cfg) + _env_problems(cfg)
@@ -513,7 +514,7 @@ def _cmd_paid_skills(args: argparse.Namespace, _cfg: Config) -> int:
     return EXIT_OK
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Configuración externa de aecb (proyecto, entorno, variables AECB_*).")
     parser.add_argument("--start", type=Path, default=None, help="Directorio desde el que buscar .governance/aecb.json.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -528,7 +529,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)

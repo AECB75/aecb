@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import List
 
 import pytest
 
@@ -169,7 +168,7 @@ def test_chaos_max_minutes_blocks_dangerous_rollback_cmd(tmp_path: Path) -> None
 
     fl_path, env = _setup_repo(tmp_path)
     fl.add_feature(fl_path, "F-TIME", "Timeout", ["no"], [sys.executable, "-c", "print('ok')"])
-    ticks: List[float] = [0.0, 120.0]
+    ticks: list[float] = [0.0, 120.0]
 
     cfg = al.LoopConfig(
         max_iters=3,

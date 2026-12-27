@@ -27,7 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 ENCODING = "utf-8"
 EXE = "ccusage"
@@ -40,7 +40,7 @@ def cache_path() -> Path:
     return Path(tempfile.gettempdir()) / f"aecb-ccusage-{date.today():%Y%m%d}.json"
 
 
-def read_cache(path: Path, now: float) -> Tuple[Optional[float], bool]:
+def read_cache(path: Path, now: float) -> tuple[float | None, bool]:
     """(coste de hoy, caducada)."""
     try:
         data = json.loads(path.read_text(encoding=ENCODING))
@@ -81,7 +81,7 @@ def spawn_refresh(path: Path, now: float) -> None:
         return
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Caché de ccusage para la status line de aecb.")
     parser.add_argument("--refresh", action="store_true", help="Refresca la caché y sale.")
     args = parser.parse_args(argv)

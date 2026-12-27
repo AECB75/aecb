@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -46,7 +46,7 @@ def worktree_path(repo: Repo, task_id: str) -> Path:
     return root.parent / f"{root.name}{WORKTREE_SUFFIX}" / task_id
 
 
-def entry_cwd(entry: Dict[str, Any], fallback: Path) -> Path:
+def entry_cwd(entry: dict[str, Any], fallback: Path) -> Path:
     """Carpeta en la que trabaja la tarea: su worktree (por tarea o de agente) o la actual."""
     for key in (K_WORKTREE, K_AGENT_WORKTREE):
         if entry.get(key) and Path(entry[key]).is_dir():
@@ -54,7 +54,7 @@ def entry_cwd(entry: Dict[str, Any], fallback: Path) -> Path:
     return fallback
 
 
-def agent_worktree_of(ctx: Context, agent: str) -> Optional[Path]:
+def agent_worktree_of(ctx: Context, agent: str) -> Path | None:
     """Worktree fijo del agente si la carpeta actual es ese worktree (agent_worktree.py), o None."""
     if not ctx.repo.is_git or agent not in ("claude", "agy"):
         return None
@@ -69,7 +69,7 @@ def agent_worktree_of(ctx: Context, agent: str) -> Optional[Path]:
     return layout.worktrees[agent]
 
 
-def _recycle_if_merged(ctx: Context, agent: str) -> List[str]:
+def _recycle_if_merged(ctx: Context, agent: str) -> list[str]:
     try:
         import agent_worktree  # noqa: PLC0415
 
@@ -84,12 +84,12 @@ def _recycle_if_merged(ctx: Context, agent: str) -> List[str]:
             os.chdir(str(ctx.cwd))  # op_recycle cambia al principal para poder borrar en Windows
 
 
-def _ref_exists(path: Path, ref: str, git: Optional[GitRunner] = None) -> bool:
+def _ref_exists(path: Path, ref: str, git: GitRunner | None = None) -> bool:
     runner = git or _DEFAULT_GIT
     return runner.run(path, GIT_REV_PARSE, "--verify", OPT_QUIET, ref) is not None
 
 
-def _switch_agent_worktree(path: Path, branch: str, git: Optional[GitRunner] = None) -> None:
+def _switch_agent_worktree(path: Path, branch: str, git: GitRunner | None = None) -> None:
     runner = git or _DEFAULT_GIT
     current = runner.run(path, "symbolic-ref", OPT_QUIET, "--short", "HEAD")
     if current == branch:
@@ -109,7 +109,7 @@ def _switch_agent_worktree(path: Path, branch: str, git: Optional[GitRunner] = N
         raise BacklogError(f"No se pudo poner {path} en la rama {branch} (¿está abierta en otro worktree?).")
 
 
-def _detach_agent_worktree(entry: Dict[str, Any], git: Optional[GitRunner] = None) -> Optional[str]:
+def _detach_agent_worktree(entry: dict[str, Any], git: GitRunner | None = None) -> str | None:
     runner = git or _DEFAULT_GIT
     path = entry.get(K_AGENT_WORKTREE)
     if not path or not Path(path).is_dir():
@@ -121,7 +121,7 @@ def _detach_agent_worktree(entry: Dict[str, Any], git: Optional[GitRunner] = Non
     return f"Rama {entry.get('branch')} liberada: el otro agente puede abrirla en su worktree."
 
 
-def _ensure_worktree(repo: Repo, task_id: str, branch: str, git: Optional[GitRunner] = None) -> Path:
+def _ensure_worktree(repo: Repo, task_id: str, branch: str, git: GitRunner | None = None) -> Path:
     runner = git or _DEFAULT_GIT
     if not repo.is_git:
         raise BacklogError("--worktree necesita un repositorio git.")
@@ -136,7 +136,7 @@ def _ensure_worktree(repo: Repo, task_id: str, branch: str, git: Optional[GitRun
     return path
 
 
-def _cleanup_worktree(ctx: Context, task_id: str) -> List[str]:
+def _cleanup_worktree(ctx: Context, task_id: str) -> list[str]:
     entry = ctx.store.load()["tasks"].get(task_id) or {}
     path = entry.get(K_WORKTREE)
     if not path or not Path(path).is_dir():

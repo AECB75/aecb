@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -60,7 +60,7 @@ def test_owasp_mapping_covers_all_2025_categories() -> None:
         "A01", "A02", "A03", "A04", "A05", "A07", "A08", "A09", "A10"}
 
 
-def _repo(tmp_path: Path, policy: Optional[Dict] = None, files: Optional[Dict[str, str]] = None) -> Path:
+def _repo(tmp_path: Path, policy: dict | None = None, files: dict[str, str] | None = None) -> Path:
     root = tmp_path / "repo"
     (root / ".git").mkdir(parents=True)
     for rel, text in (files or {"requirements.txt": "a==1\n"}).items():
@@ -73,7 +73,7 @@ def _repo(tmp_path: Path, policy: Optional[Dict] = None, files: Optional[Dict[st
     return root
 
 
-def _fake(outputs: Dict[str, sca.ToolRun], calls: List[str]):
+def _fake(outputs: dict[str, sca.ToolRun], calls: list[str]):
     def runner(argv: Sequence[str], _cwd: Path, _timeout: int) -> sca.ToolRun:
         calls.append(argv[0])
         return outputs[argv[0]]
@@ -81,7 +81,7 @@ def _fake(outputs: Dict[str, sca.ToolRun], calls: List[str]):
 
 
 def test_runs_installed_tools_for_present_stacks_only(tmp_path: Path) -> None:
-    calls: List[str] = []
+    calls: list[str] = []
     outputs = {"semgrep": sca.ToolRun(0, json.dumps(SEMGREP) + "\nfinished"), "bandit": sca.ToolRun(1, json.dumps(BANDIT))}
     _loaded, findings, ran = sa.audit(_repo(tmp_path), environ={}, runner=_fake(outputs, calls),
                                       which=lambda name: name if name in outputs or name == "gosec" else None)
@@ -136,7 +136,7 @@ def test_no_tools_is_skip(tmp_path: Path, capsys) -> None:
 
 def test_semgrep_rules_come_only_from_the_machine(tmp_path: Path) -> None:
     root = _repo(tmp_path, {"semgrep_config": "empty.yml"})
-    calls: List[Sequence[str]] = []
+    calls: list[Sequence[str]] = []
 
     def runner(argv: Sequence[str], _cwd: Path, _timeout: int) -> sca.ToolRun:
         calls.append(argv)

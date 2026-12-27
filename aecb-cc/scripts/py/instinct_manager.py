@@ -16,7 +16,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _SCRIPT_DIR: str = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -31,7 +31,7 @@ DEFAULT_DOMAIN: str = "general"
 SCOPE_PROJECT: str = "project"
 SCOPE_GLOBAL: str = "global"
 SCOPE_ALL: str = "all"
-VALID_SCOPES: Tuple[str, ...] = (SCOPE_PROJECT, SCOPE_GLOBAL, SCOPE_ALL)
+VALID_SCOPES: tuple[str, ...] = (SCOPE_PROJECT, SCOPE_GLOBAL, SCOPE_ALL)
 
 ENV_AGY_PLUGIN_DATA: str = "AGY_PLUGIN_DATA"
 ENV_CLAUDE_PLUGIN_DATA: str = "CLAUDE_PLUGIN_DATA"
@@ -45,7 +45,7 @@ FRONTMATTER_REGEX: re.Pattern[str] = re.compile(
     re.DOTALL,
 )
 
-SECRET_REDACTION_PATTERNS: Tuple[Tuple[re.Pattern[str], str], ...] = (
+SECRET_REDACTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(r"\b(Bearer)\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
         f"\\1 {REDACTED_TOKEN}",
@@ -92,7 +92,7 @@ class Instinct:
     occurrences: int = 1
 
 
-def resolve_plugin_data_dir(plugin_data_dir: Optional[Path] = None) -> Path:
+def resolve_plugin_data_dir(plugin_data_dir: Path | None = None) -> Path:
     """Resuelve el directorio global PLUGIN_DATA para instintos transversales de aecb/aecb."""
     if plugin_data_dir is not None:
         return plugin_data_dir.resolve()
@@ -110,7 +110,7 @@ def resolve_plugin_data_dir(plugin_data_dir: Optional[Path] = None) -> Path:
     return preferred
 
 
-def redact_secrets(text: str) -> Tuple[str, int]:
+def redact_secrets(text: str) -> tuple[str, int]:
     """Filtra credenciales, tokens Bearer, API keys y passwords antes de persistir."""
     sanitized = text
     redactions = 0
@@ -120,9 +120,9 @@ def redact_secrets(text: str) -> Tuple[str, int]:
     return sanitized, redactions
 
 
-def check_prompt_injection(text: str) -> List[str]:
+def check_prompt_injection(text: str) -> list[str]:
     """Valida que un texto no contenga vectores de prompt injection o comandos destructivos."""
-    findings: List[str] = []
+    findings: list[str] = []
     for match in PROMPT_INJECTION_PATTERN.finditer(text):
         findings.append(f"AgentShield prompt-injection pattern detected: '{match.group(0)}'")
     for match in EXTRA_INJECTION_REGEX.finditer(text):
@@ -142,7 +142,7 @@ def _resolve_storage_dir(repo_root: Path, scope: str) -> Path:
     return repo_root / ".agents" / "instincts"
 
 
-def _parse_frontmatter_field(fm: str, key: str) -> Optional[str]:
+def _parse_frontmatter_field(fm: str, key: str) -> str | None:
     match = re.search(rf"^{re.escape(key)}:\s*(.+)$", fm, re.MULTILINE)
     if not match:
         return None
@@ -225,11 +225,11 @@ created_at: "{today}"
     )
 
 
-def _load_instincts_from_dir(instincts_dir: Path, default_scope: str) -> List[Instinct]:
+def _load_instincts_from_dir(instincts_dir: Path, default_scope: str) -> list[Instinct]:
     if not instincts_dir.is_dir():
         return []
 
-    loaded: List[Instinct] = []
+    loaded: list[Instinct] = []
     for file_path in sorted(instincts_dir.glob("*.md")):
         if file_path.name == "README.md":
             continue
@@ -239,7 +239,7 @@ def _load_instincts_from_dir(instincts_dir: Path, default_scope: str) -> List[In
     return loaded
 
 
-def _parse_instinct_file(file_path: Path, default_scope: str) -> Optional[Instinct]:
+def _parse_instinct_file(file_path: Path, default_scope: str) -> Instinct | None:
     try:
         raw = file_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -278,10 +278,10 @@ def _parse_instinct_file(file_path: Path, default_scope: str) -> Optional[Instin
     )
 
 
-def list_instincts(repo_root: Path, scope: str = SCOPE_PROJECT) -> List[Instinct]:
+def list_instincts(repo_root: Path, scope: str = SCOPE_PROJECT) -> list[Instinct]:
     """Lista los instintos registrados según el ámbito ('project', 'global' o 'all')."""
     normalized_scope = scope if scope in VALID_SCOPES else SCOPE_PROJECT
-    results: List[Instinct] = []
+    results: list[Instinct] = []
 
     if normalized_scope in (SCOPE_PROJECT, SCOPE_ALL):
         results.extend(_load_instincts_from_dir(_resolve_storage_dir(repo_root, SCOPE_PROJECT), SCOPE_PROJECT))
@@ -322,7 +322,7 @@ def export_instincts(repo_root: Path, scope: str = SCOPE_PROJECT) -> str:
     return "\n".join(lines)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Gestor de Instintos a Doble Nivel (.agents/instincts/ + PLUGIN_DATA).")
     subparsers = parser.add_subparsers(dest="subcommand", help="Comandos disponibles")
 
@@ -346,7 +346,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout, force=True)
 

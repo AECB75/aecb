@@ -16,7 +16,8 @@ from __future__ import annotations
 import ast, asyncio, inspect, json, shutil, subprocess, sys, time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
+from typing import Any, Protocol
+from collections.abc import Callable, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -28,10 +29,10 @@ import bookmarks  # noqa: E402
 
 ENCODING = "utf-8"
 MODE_CLI, MODE_AGY_SDK, MODE_AUTO = "cli", "agy-sdk", "auto"
-VALID_MODES: Tuple[str, ...] = (MODE_CLI, MODE_AGY_SDK, MODE_AUTO)
+VALID_MODES: tuple[str, ...] = (MODE_CLI, MODE_AGY_SDK, MODE_AUTO)
 BACKEND_AGY_SDK, BACKEND_AGY_CLI, BACKEND_CLAUDE_CLI = "agy-sdk", "agy-cli", "claude-cli"
 FMT_TEXT, FMT_JSON, FMT_STREAM_JSON = "text", "json", "stream-json"
-VALID_EFFORTS: Tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+VALID_EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
 SESSIONS_REL = Path(".agents") / "sessions"
 DEFAULT_TIMEOUT_S, DEFAULT_MODEL, DEFAULT_BASE_URL = 120.0, "gemma4:12b", "http://127.0.0.1:11434/v1"
 TRIGGER_PREFIX = "trigger:"
@@ -45,16 +46,16 @@ class RunnerResult:
     """Resultado normalizado de un turno en cualquier backend AgentRunner."""
     backend: str
     output: str = ""
-    usage: Dict[str, Any] = field(default_factory=dict)
+    usage: dict[str, Any] = field(default_factory=dict)
     session_id: str = ""
-    sandbox_status: Dict[str, Any] = field(default_factory=dict)
-    earlier_results: Tuple[Dict[str, Any], ...] = ()
+    sandbox_status: dict[str, Any] = field(default_factory=dict)
+    earlier_results: tuple[dict[str, Any], ...] = ()
     stop_reason: str = ""
     returncode: int = 0
     structured_output: Any = None
     error: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data[K_EARLIER] = list(self.earlier_results)
         return data
@@ -75,15 +76,15 @@ class RunnerOptions:
     json_schema: str = ""
     effort: str = ""
     sandbox: bool = True
-    print_timeout_s: Optional[float] = None
+    print_timeout_s: float | None = None
     timeout_s: float = DEFAULT_TIMEOUT_S
-    save_dir: Optional[Path] = None
+    save_dir: Path | None = None
     persist_session: bool = False
-    conversation_id: Optional[str] = None
+    conversation_id: str | None = None
     executable: str = ""
     sdk: Any = None
-    hooks: Tuple[Any, ...] = ()
-    environ: Optional[Mapping[str, str]] = None
+    hooks: tuple[Any, ...] = ()
+    environ: Mapping[str, str] | None = None
 
 
 class AgentRunner(Protocol):
@@ -99,7 +100,7 @@ def validate_effort(effort: str) -> str:
         raise ValueError(f"Nivel effort inválido '{effort}'; válidos: {', '.join(VALID_EFFORTS)}.")
     return cleaned
 
-def _merge_usage(acc: Dict[str, int], raw: Any) -> None:
+def _merge_usage(acc: dict[str, int], raw: Any) -> None:
     if not isinstance(raw, Mapping):
         return
     for key in ("input_tokens", "output_tokens", "prompt_tokens", "completion_tokens", "total_tokens"):
@@ -107,14 +108,14 @@ def _merge_usage(acc: Dict[str, int], raw: Any) -> None:
         if isinstance(val, int) and not isinstance(val, bool):
             acc[key] = acc.get(key, 0) + val
 
-def _safe_json_loads(raw: str) -> Optional[Dict[str, Any]]:
+def _safe_json_loads(raw: str) -> dict[str, Any] | None:
     try:
         parsed = json.loads(raw)
     except ValueError:
         return None
     return parsed if isinstance(parsed, dict) else None
 
-def _run_subprocess(cmd: Sequence[str], cwd: Path, timeout_s: float, stdin_text: Optional[str] = None) -> Tuple[int, str, str]:
+def _run_subprocess(cmd: Sequence[str], cwd: Path, timeout_s: float, stdin_text: str | None = None) -> tuple[int, str, str]:
     try:
         proc = subprocess.run(list(cmd), cwd=str(cwd), input=stdin_text, capture_output=True, text=True, encoding=ENCODING, errors="replace", timeout=timeout_s, check=False)
         return proc.returncode, proc.stdout or "", proc.stderr or ""
@@ -136,7 +137,7 @@ def parse_agy_json(raw: str, returncode: int = 0, stderr: str = "") -> RunnerRes
         sandbox_status=sandbox, stop_reason=str(data.get(K_STOP_REASON) or ""), returncode=returncode, structured_output=data.get(K_STRUCTURED), error=stderr.strip(),
     )
 
-def _apply_stream_event(state: Dict[str, Any], evt: Mapping[str, Any], chunks: List[str]) -> None:
+def _apply_stream_event(state: dict[str, Any], evt: Mapping[str, Any], chunks: list[str]) -> None:
     etype = str(evt.get("type") or evt.get("event") or "")
     _merge_usage(state["usage"], evt.get("usage"))
     if etype == "init":
@@ -154,8 +155,8 @@ def _apply_stream_event(state: Dict[str, Any], evt: Mapping[str, Any], chunks: L
 
 def parse_agy_stream_json(raw: str, returncode: int = 0, stderr: str = "") -> RunnerResult:
     """Parsea eventos NDJSON (``init``, ``step_update``, ``result``) de ``agy -p``."""
-    state: Dict[str, Any] = {K_SESSION_ID: "", K_STOP_REASON: "", "output": "", K_STRUCTURED: None, "usage": {}}
-    chunks: List[str] = []
+    state: dict[str, Any] = {K_SESSION_ID: "", K_STOP_REASON: "", "output": "", K_STRUCTURED: None, "usage": {}}
+    chunks: list[str] = []
     for line in raw.splitlines():
         evt = _safe_json_loads(line.strip())
         if evt is not None:
@@ -199,10 +200,10 @@ class AgySdkRunner:
 
     backend = BACKEND_AGY_SDK
 
-    def __init__(self, options: Optional[RunnerOptions] = None) -> None:
+    def __init__(self, options: RunnerOptions | None = None) -> None:
         self.options = options or RunnerOptions()
 
-    def _build_config(self, sdk: Any) -> Tuple[Any, sdk_hooks.HookBundle]:
+    def _build_config(self, sdk: Any) -> tuple[Any, sdk_hooks.HookBundle]:
         opts = self.options
         root = Path(opts.repo_root).resolve()
         bundle = sdk_hooks.build_hooks(sdk, root, sdk_hooks.HookOptions(deadline_s=opts.timeout_s))
@@ -244,10 +245,10 @@ class AgyCliRunner:
 
     backend = BACKEND_AGY_CLI
 
-    def __init__(self, options: Optional[RunnerOptions] = None) -> None:
+    def __init__(self, options: RunnerOptions | None = None) -> None:
         self.options = options or RunnerOptions()
 
-    def build_command(self, prompt: str) -> List[str]:
+    def build_command(self, prompt: str) -> list[str]:
         opts = self.options
         exe = opts.executable or shutil.which("agy") or "agy"
         fmt = FMT_STREAM_JSON if opts.input_format == FMT_STREAM_JSON else opts.output_format
@@ -280,10 +281,10 @@ class ClaudeCliRunner:
 
     backend = BACKEND_CLAUDE_CLI
 
-    def __init__(self, options: Optional[RunnerOptions] = None) -> None:
+    def __init__(self, options: RunnerOptions | None = None) -> None:
         self.options = options or RunnerOptions()
 
-    def build_command(self, prompt: str) -> List[str]:
+    def build_command(self, prompt: str) -> list[str]:
         opts = self.options
         exe = opts.executable or shutil.which("claude") or "claude"
         cmd = [exe, "-p", prompt, K_OUTPUT_FMT, FMT_JSON]
@@ -298,7 +299,7 @@ class ClaudeCliRunner:
         return parse_claude_json(out, returncode=rc, stderr=err)
 
 
-def select_runner(mode: str = MODE_CLI, options: Optional[RunnerOptions] = None) -> AgentRunner:
+def select_runner(mode: str = MODE_CLI, options: RunnerOptions | None = None) -> AgentRunner:
     """Selecciona runner; en ``auto`` exige SDK disponible y backend permitido por AECB_BUDGET."""
     opts = options or RunnerOptions()
     chosen = (mode or MODE_CLI).strip().lower()
@@ -320,7 +321,7 @@ def _is_workflow_decorator(dec: ast.expr) -> bool:
     )
 
 
-def _scan_workflow_body(node: ast.AST, issues: List[str], in_func: bool, in_workflow: bool) -> None:
+def _scan_workflow_body(node: ast.AST, issues: list[str], in_func: bool, in_workflow: bool) -> None:
     for child in ast.iter_child_nodes(node):
         if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
             wf = in_workflow or any(_is_workflow_decorator(d) for d in child.decorator_list)
@@ -338,21 +339,21 @@ def _scan_workflow_body(node: ast.AST, issues: List[str], in_func: bool, in_work
         _scan_workflow_body(child, issues, in_func=in_func, in_workflow=in_workflow)
 
 
-def validate_workflow_source(source: str) -> List[str]:
+def validate_workflow_source(source: str) -> list[str]:
     """Valida por AST reglas de Dynamic Workflows (``beta.workflows``)."""
     try:
         tree = ast.parse(source)
     except SyntaxError as exc:
         return [f"SyntaxError: {exc.msg} (línea {exc.lineno})."]
-    issues: List[str] = []
+    issues: list[str] = []
     _scan_workflow_body(tree, issues, in_func=False, in_workflow=False)
     return issues
 
 
 def run_periodic_trigger(
     name: str, interval_s: float, repo_root: Path, callback: Callable[[], Any],
-    *, now: Optional[float] = None, metadata: Optional[Mapping[str, Any]] = None,
-) -> Dict[str, Any]:
+    *, now: float | None = None, metadata: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     """Ejecuta ``callback`` solo si transcurrió ``interval_s`` usando cursores idempotentes de bookmarks.py."""
     if interval_s <= 0:
         raise ValueError("interval_s debe ser > 0.")

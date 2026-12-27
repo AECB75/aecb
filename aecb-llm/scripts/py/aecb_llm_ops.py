@@ -26,7 +26,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -59,19 +60,19 @@ def _write_json(path: Path, data: Mapping[str, Any]) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding=core.ENCODING)
 
 
-def _read_json(path: Path) -> Dict[str, Any]:
+def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     data = json.loads(path.read_text(encoding=core.ENCODING) or "{}")
     return data if isinstance(data, dict) else {}
 
 
-def repo_root(start: Optional[Path] = None) -> Path:
+def repo_root(start: Path | None = None) -> Path:
     current = (start or Path.cwd()).resolve()
     return next((f for f in (current, *current.parents) if (f / ".git").exists()), current)
 
 
-def set_mode(mode: str, settings: core.Settings, start: Optional[Path] = None) -> Path:
+def set_mode(mode: str, settings: core.Settings, start: Path | None = None) -> Path:
     """Guarda ``llm.mode`` en ``.governance/aecb.json`` (idempotente)."""
     if mode not in core.MODES:
         raise core.LLMError(f"Modo inválido '{mode}'. Usa: {', '.join(core.MODES)}")
@@ -84,7 +85,7 @@ def set_mode(mode: str, settings: core.Settings, start: Optional[Path] = None) -
     return path
 
 
-def server_entry(python: str) -> Dict[str, Any]:
+def server_entry(python: str) -> dict[str, Any]:
     return {"command": python, "args": [str(_HERE / SERVER_SCRIPT)]}
 
 
@@ -116,7 +117,7 @@ def write_env_settings(env_path: Path, values: Mapping[str, Any]) -> bool:
     return True
 
 
-def missing_models(settings: core.Settings, models: Sequence[str]) -> List[str]:
+def missing_models(settings: core.Settings, models: Sequence[str]) -> list[str]:
     wanted = [m for m in (settings.tool_model, settings.code_model, settings.only_model, settings.fim_model) if m]
     return [m for m in dict.fromkeys(wanted) if not core.model_present(m, models)]
 
@@ -130,8 +131,8 @@ def pull_hint(settings: core.Settings, model: str) -> str:
 
 # --------------------------------------------------------------------------- bench
 
-def _bench_files(root: Path) -> List[Tuple[Path, str]]:
-    found: List[Tuple[Path, str]] = []
+def _bench_files(root: Path) -> list[tuple[Path, str]]:
+    found: list[tuple[Path, str]] = []
     for path in sorted(root.rglob("*")):
         label = BENCH_LABELS.get(path.suffix)
         skip = set(path.relative_to(root).parts) & {".git", "node_modules", "__pycache__"}
@@ -142,14 +143,14 @@ def _bench_files(root: Path) -> List[Tuple[Path, str]]:
     return found
 
 
-def bench_model(settings: core.Settings, model: str, root: Path) -> Dict[str, Any]:
+def bench_model(settings: core.Settings, model: str, root: Path) -> dict[str, Any]:
     """Clasifica ficheros del repo por lenguaje sin ver la extensión: precisión y tokens/s."""
     files = _bench_files(root)
     labels = sorted(set(BENCH_LABELS.values()))
     instruction = tasks.build_instruction(tasks.DEFAULT_TASKS["classify"], {"labels": labels})
     llm = settings.client()
     hits = 0
-    speeds: List[float] = []
+    speeds: list[float] = []
     for path, label in files:
         text = path.read_text(encoding=core.ENCODING, errors="replace")[:2000]
         result = llm.chat(model, instruction, text, False, settings.timeout_s)
@@ -159,7 +160,7 @@ def bench_model(settings: core.Settings, model: str, root: Path) -> Dict[str, An
             "tokens_per_s": round(sum(speeds) / len(speeds), 1) if speeds else 0.0}
 
 
-def bench_path(settings: core.Settings, root: Optional[Path] = None) -> Path:
+def bench_path(settings: core.Settings, root: Path | None = None) -> Path:
     return (settings.project_file.parent.parent if settings.project_file else repo_root(root)) / BENCH_FILE
 
 
@@ -169,7 +170,7 @@ def save_bench(results: Sequence[Mapping[str, Any]], path: Path) -> None:
     _write_json(path, data)
 
 
-def measured_models(settings: core.Settings, root: Optional[Path] = None) -> List[str]:
+def measured_models(settings: core.Settings, root: Path | None = None) -> list[str]:
     try:
         return sorted(_read_json(bench_path(settings, root)).get("models", {}))
     except ValueError:
@@ -196,8 +197,8 @@ def probe_remote(url: str) -> str:
     return ""
 
 
-def _config_problems(settings: core.Settings, registered: Optional[bool]) -> List[str]:
-    problems: List[str] = []
+def _config_problems(settings: core.Settings, registered: bool | None) -> list[str]:
+    problems: list[str] = []
     if http.url_problem(settings.url):
         problems.append(http.url_problem(settings.url))
     if settings.allow_private_remote and settings.destination == policy.DEST_LOCAL:
@@ -209,8 +210,8 @@ def _config_problems(settings: core.Settings, registered: Optional[bool]) -> Lis
     return problems
 
 
-def doctor_findings(start: Optional[Path] = None, registered: Optional[bool] = None,
-                    environ: Optional[Mapping[str, str]] = None) -> Tuple[str, str, List[str], List[str]]:
+def doctor_findings(start: Path | None = None, registered: bool | None = None,
+                    environ: Mapping[str, str] | None = None) -> tuple[str, str, list[str], list[str]]:
     """(estado, mensaje, evidencias, modelos que faltan) para DOC-16 en los dos doctores."""
     settings = core.load_settings(start, environ)
     status = core.get_status(settings)
@@ -262,7 +263,7 @@ def _cmd_set(args: argparse.Namespace, settings: core.Settings) -> int:
 
 
 def _cmd_run(args: argparse.Namespace, settings: core.Settings) -> int:
-    payload: Dict[str, Any] = {"task": args.task, "params": dict(p.split("=", 1) for p in args.param or [] if "=" in p)}
+    payload: dict[str, Any] = {"task": args.task, "params": dict(p.split("=", 1) for p in args.param or [] if "=" in p)}
     if args.model_role:
         payload["model_role"] = args.model_role
     if args.path:
@@ -354,7 +355,7 @@ def _cmd_setup(args: argparse.Namespace, _settings: core.Settings) -> int:
     return _cmd_status(argparse.Namespace(json=False), settings)
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Conector LLM compatible con OpenAI (llm).")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("status").add_argument("--json", action="store_true")
@@ -390,13 +391,13 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return args
 
 
-HANDLERS: Dict[str, Callable[[argparse.Namespace, core.Settings], int]] = {
+HANDLERS: dict[str, Callable[[argparse.Namespace, core.Settings], int]] = {
     "status": _cmd_status, "run": _cmd_run, "bench": _cmd_bench, "only": _cmd_only,
     "usage": _cmd_usage, "doctor": _cmd_doctor, "register-agy": _cmd_register, "setup": _cmd_setup,
 }
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=core.ENCODING)
     args = parse_args(argv)

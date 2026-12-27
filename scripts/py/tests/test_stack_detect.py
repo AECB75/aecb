@@ -7,7 +7,6 @@ import io
 import json
 from pathlib import Path
 import sys
-from typing import Dict
 
 import pytest
 
@@ -18,7 +17,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 import stack_detect as sd  # noqa: E402
 
 
-def _tree(root: Path, files: Dict[str, str]) -> Path:
+def _tree(root: Path, files: dict[str, str]) -> Path:
     for rel, text in files.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -38,7 +37,7 @@ def _tree(root: Path, files: Dict[str, str]) -> Path:
     ({"infra/main.tf": ""}, ("network-infra",)),
     ({"README.md": "# x"}, ()),
 ])
-def test_markers_map_to_profiles(tmp_path: Path, files: Dict[str, str], expected: tuple) -> None:
+def test_markers_map_to_profiles(tmp_path: Path, files: dict[str, str], expected: tuple) -> None:
     assert sd.detect(_tree(tmp_path, files)) == expected
 
 

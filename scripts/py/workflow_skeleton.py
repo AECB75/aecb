@@ -25,23 +25,23 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, Iterator, List, Optional, Sequence, Tuple
+from collections.abc import Iterator, Sequence
 
 ENCODING = "utf-8"
 SECTION_WHEN = "Cuándo usarlo"
-SECTIONS: Tuple[str, ...] = (SECTION_WHEN, "Uso", "Qué hacer", "Reglas", "Paridad")
+SECTIONS: tuple[str, ...] = (SECTION_WHEN, "Uso", "Qué hacer", "Reglas", "Paridad")
 SECTION_PARITY = SECTIONS[-1]
 LEVEL_FAIL = "FAIL"
 LEVEL_WARN = "WARN"
 SECTION_GOTCHAS = "Gotchas"
-OPTIONAL_SECTIONS: Tuple[str, ...] = (SECTION_GOTCHAS,)
-OPTIONAL_ALIASES: Dict[str, Tuple[str, ...]] = {
+OPTIONAL_SECTIONS: tuple[str, ...] = (SECTION_GOTCHAS,)
+OPTIONAL_ALIASES: dict[str, tuple[str, ...]] = {
     SECTION_GOTCHAS: ("Common Pitfalls", "Known Issues", "Trampas conocidas"),
 }
 GOTCHAS_RECOMMENDATION = f"sección opcional recomendada ausente: '## {SECTION_GOTCHAS}'"
 
 # Nombres equivalentes: "Cuándo usarla" en las propias y los de ECC en las heredadas.
-ALIASES: Dict[str, Tuple[str, ...]] = {
+ALIASES: dict[str, tuple[str, ...]] = {
     SECTION_WHEN: ("Cuándo usarla", "When to Use", "When to Activate", "When Activated", "Trigger"),
     "Uso": ("Usage", "How to Use", "Examples", "Example", "Quick Reference", "Commands", "Arguments"),
     "Qué hacer": ("What to Do", "Process", "Workflow", "How It Works", "Steps", "Core Responsibilities",
@@ -52,7 +52,7 @@ ALIASES: Dict[str, Tuple[str, ...]] = {
     "Paridad": ("Parity",),
 }
 
-OWN_ALIASES: Dict[str, Tuple[str, ...]] = {SECTION_WHEN: ("Cuándo usarla",)}
+OWN_ALIASES: dict[str, tuple[str, ...]] = {SECTION_WHEN: ("Cuándo usarla",)}
 
 SKILL_GLOB = "*/SKILL.md"
 
@@ -78,12 +78,12 @@ OWN_WORKFLOWS = frozenset({
 class Finding:
     key: str
     level: str
-    problems: Tuple[str, ...]
+    problems: tuple[str, ...]
 
 
-def headings(text: str) -> List[str]:
+def headings(text: str) -> list[str]:
     """Títulos ``##`` fuera de bloques de código."""
-    titles: List[str] = []
+    titles: list[str] = []
     fenced = False
     for line in text.splitlines():
         if line.startswith("```"):
@@ -93,7 +93,7 @@ def headings(text: str) -> List[str]:
     return titles
 
 
-def _canonical(title: str, own: bool) -> Optional[str]:
+def _canonical(title: str, own: bool) -> str | None:
     for section in SECTIONS:
         names = (section, *OWN_ALIASES.get(section, ())) if own else (section, *ALIASES[section])
         if any(title.lower().startswith(n.lower()) for n in names):
@@ -106,7 +106,7 @@ def _parity_body(text: str) -> str:
     return match.group("body").strip() if match else ""
 
 
-def check_text(text: str, own: bool) -> List[str]:
+def check_text(text: str, own: bool) -> list[str]:
     """Problemas de esqueleto de un workflow."""
     mapped = [_canonical(t, own) for t in headings(text)]
     present = [m for m in mapped if m]
@@ -121,7 +121,7 @@ def check_text(text: str, own: bool) -> List[str]:
     return problems
 
 
-def _addon_dirs(repo_root: Path) -> Tuple[str, ...]:
+def _addon_dirs(repo_root: Path) -> tuple[str, ...]:
     if not (repo_root / "harnesses.json").is_file():
         return ("aecb-llm", "aecb-secdev")
     try:
@@ -134,7 +134,7 @@ def _addon_dirs(repo_root: Path) -> Tuple[str, ...]:
         return ("aecb-llm", "aecb-secdev")
 
 
-def workflow_files(repo_root: Path) -> Iterator[Tuple[str, Path]]:
+def workflow_files(repo_root: Path) -> Iterator[tuple[str, Path]]:
     """(clave, ruta) de las skills, agentes y comandos fuente (incluidos addons, sin espejos)."""
     for path in sorted((repo_root / "skills").glob(SKILL_GLOB)):
         yield f"skills/{path.parent.name}", path
@@ -168,9 +168,9 @@ def _is_skill_key(key: str) -> bool:
     return key.startswith("skills/") or "/skills/" in key
 
 
-def recommended_findings(repo_root: Path) -> List[Finding]:
+def recommended_findings(repo_root: Path) -> list[Finding]:
     """Avisos opcionales no bloqueantes (WARN) para skills sin sección ``## Gotchas``."""
-    findings: List[Finding] = []
+    findings: list[Finding] = []
     for key, path in workflow_files(repo_root):
         if not _is_skill_key(key):
             continue
@@ -180,8 +180,8 @@ def recommended_findings(repo_root: Path) -> List[Finding]:
     return findings
 
 
-def audit(repo_root: Path) -> List[Finding]:
-    findings: List[Finding] = []
+def audit(repo_root: Path) -> list[Finding]:
+    findings: list[Finding] = []
     for key, path in workflow_files(repo_root):
         own = key in OWN_WORKFLOWS
         problems = check_text(path.read_text(encoding=ENCODING, errors="replace"), own)
@@ -200,7 +200,7 @@ def _print_findings(items: Sequence[Finding]) -> None:
         print(f"[{item.level}] {item.key}: {'; '.join(item.problems)}")
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Esqueleto común de skills, comandos y agentes.")
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--json", action="store_true")

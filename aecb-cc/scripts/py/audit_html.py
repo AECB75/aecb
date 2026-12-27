@@ -15,7 +15,8 @@ from dataclasses import dataclass
 import html
 from pathlib import Path
 import sys
-from typing import Any, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -93,9 +94,9 @@ def render_report(
     title: str,
     *,
     summary: str = "",
-    metrics: Sequence[Tuple[str, Any]] = (),
+    metrics: Sequence[tuple[str, Any]] = (),
     sections: Sequence[HtmlSection] = (),
-    ok: Optional[bool] = None,
+    ok: bool | None = None,
 ) -> str:
     """Genera un documento HTML5 autocontenido y seguro frente a XSS."""
     status = ""
@@ -118,7 +119,7 @@ def render_report(
     )
 
 
-def emit_html(html_text: str, output: Optional[str]) -> Optional[Path]:
+def emit_html(html_text: str, output: str | None) -> Path | None:
     """Escribe HTML a stdout (``-`` o vacío) o de forma atómica en ``output``."""
     if not output or output == "-":
         sys.stdout.write(html_text + "\n")
@@ -150,15 +151,15 @@ def render_harness_report(report: Mapping[str, Any]) -> str:
 
 
 def render_workspace_report(
-    root: Path, hygiene: Any, budgets: Sequence[Tuple[str, Any]], checks: Mapping[str, Any], dead: Any, ok: bool,
+    root: Path, hygiene: Any, budgets: Sequence[tuple[str, Any]], checks: Mapping[str, Any], dead: Any, ok: bool,
 ) -> str:
     """Convierte el resultado de ``workspace_audit`` a HTML estático."""
-    hygiene_rows: List[Tuple[str, str]] = (
+    hygiene_rows: list[tuple[str, str]] = (
         [("backup", str(p)) for p in hygiene.backups]
         + [("cache", str(p)) for p in hygiene.caches]
         + [("empty_dir", str(p)) for p in hygiene.empty_dirs]
     )
-    dead_rows: List[Tuple[str, str]] = (
+    dead_rows: list[tuple[str, str]] = (
         [("orphan_skill", str(p)) for p in dead.orphan_skill_dirs]
         + [("invalid_agent", f"{p}: {reason}") for p, reason in dead.invalid_agents]
         + [("empty_rule", str(p)) for p in dead.empty_rules]
@@ -184,11 +185,11 @@ def render_eval_report(report: Mapping[str, Any], *, title: str = "Evaluación $
     """Convierte un informe de ``audit_eval`` (completo o regresiones) a HTML estático."""
     reg = report.get("regression_bank") if "regression_bank" in report else report
     cases = reg.get("cases") or ()
-    metrics: List[Tuple[str, Any]] = []
+    metrics: list[tuple[str, Any]] = []
     if "tokens" in report:
         metrics.append(("Tokens", report["tokens"].get("total", 0)))
     metrics.extend([("Regresiones OK", reg.get("passed", 0)), ("Regresiones total", reg.get("total", 0))])
-    sections: List[HtmlSection] = []
+    sections: list[HtmlSection] = []
     if "contracts" in report:
         sections.append(HtmlSection(
             "Contratos deterministas",

@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 RULES_REL = Path("rules") / "AGENTS.md"
 FULL_TEXT_BUDGET = 2500
@@ -47,7 +47,7 @@ ONLY_NOTICE = (
 )
 
 
-def only_mode(environ: Optional[Dict[str, str]] = None) -> bool:
+def only_mode(environ: dict[str, str] | None = None) -> bool:
     env = os.environ if environ is None else environ
     return env.get(ONLY_MODE_VAR, "").strip().lower() == ONLY_MODE
 
@@ -58,7 +58,7 @@ def plugin_root() -> Path:
 
 def condense(text: str, rules_file: Path) -> str:
     """Índice de las reglas: encabezados y etiquetas de cada invariante, con la ruta del original."""
-    lines: List[str] = []
+    lines: list[str] = []
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("#"):
@@ -78,7 +78,7 @@ def condense(text: str, rules_file: Path) -> str:
     return "\n".join(lines)
 
 
-def backlog_brief(cwd: Optional[str]) -> str:
+def backlog_brief(cwd: str | None) -> str:
     """Resumen del backlog compartido con Antigravity (scripts/py/backlog.py), o "" si no hay."""
     py_dir = str(plugin_root() / "scripts" / "py")
     try:
@@ -93,7 +93,7 @@ def backlog_brief(cwd: Optional[str]) -> str:
         return ""
 
 
-def worktree_notice(cwd: Optional[str]) -> str:
+def worktree_notice(cwd: str | None) -> str:
     """Aviso del worktree fijo de Claude (scripts/py/agent_worktree.py), o "" si el repo no lo usa."""
     py_dir = str(plugin_root() / "scripts" / "py")
     try:
@@ -116,14 +116,14 @@ def wrap_system_reminder(text: str) -> str:
     return f"<system-reminder>\n{cleaned}\n</system-reminder>"
 
 
-def build_response(rules_file: Optional[Path] = None, extra: str = "") -> Dict[str, Any]:
+def build_response(rules_file: Path | None = None, extra: str = "") -> dict[str, Any]:
     """Devuelve el JSON de SessionStart con las reglas (o su índice) y el backlog, o {} si no hay nada."""
     target = rules_file or (plugin_root() / RULES_REL)
     try:
         text = target.read_text(encoding="utf-8").strip()
     except OSError:
         text = ""
-    parts: List[str] = []
+    parts: list[str] = []
     if text:
         body = text if len(text) <= FULL_TEXT_BUDGET else condense(text, target)
         parts.append(f"{HEADER}:\n\n{body}")
@@ -139,7 +139,7 @@ def build_response(rules_file: Optional[Path] = None, extra: str = "") -> Dict[s
     }
 
 
-def read_hook_input() -> Dict[str, Any]:
+def read_hook_input() -> dict[str, Any]:
     if sys.stdin.isatty():
         return {}
     try:

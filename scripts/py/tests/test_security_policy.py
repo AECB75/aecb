@@ -7,7 +7,6 @@ import datetime as dt
 import json
 from pathlib import Path
 import sys
-from typing import Dict
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -21,7 +20,7 @@ HEADER = ("| id | control_or_cve | justification | risk | compensating_control |
           "| review_date | expiry_date | remediation_plan |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 
 
-def _repo(tmp_path: Path, policy: Dict = None) -> Path:
+def _repo(tmp_path: Path, policy: dict = None) -> Path:
     root = tmp_path / "repo"
     (root / ".git").mkdir(parents=True)
     if policy is not None:
@@ -30,7 +29,7 @@ def _repo(tmp_path: Path, policy: Dict = None) -> Path:
     return root
 
 
-def _env(tmp_path: Path, security: Dict = None, **variables: str) -> Dict[str, str]:
+def _env(tmp_path: Path, security: dict = None, **variables: str) -> dict[str, str]:
     env = {k: v for k, v in variables.items()}
     if security is not None:
         env_dir = tmp_path / "envrepo"
@@ -180,3 +179,90 @@ def test_vex_or_reachability_required_for_cve_waiver_when_enabled(tmp_path: Path
     _entries, problems, waived = sg.exceptions_report(root, policy, TODAY)
     assert len(problems) == 1 and "EX-1" in problems[0] and "VEX" in problems[0]
     assert waived == frozenset({"CVE-2026-5678", "SC-IMAGE-TAG"})
+
+
+def test_is_allowed_registry_enforces_scheme_host_port_userinfo_and_path_boundaries() -> None:
+    allowed = sp.DEFAULT_REGISTRIES
+    # Valid URLs (including default port 443, case normalization, and valid subpaths)
+    for valid in (
+        "https://pypi.org/simple",
+        "https://pypi.org/simple/",
+        "https://pypi.org:443/simple/pkg/",
+        "https://PYPI.ORG:443/simple/requests/",
+        "https://registry.npmjs.org",
+        "https://registry.npmjs.org/",
+        "https://registry.npmjs.org/@scope/pkg",
+        "https://files.pythonhosted.org/packages/source/p/pkg/pkg-1.0.tar.gz",
+    ):
+        assert sp.is_allowed_registry(valid, allowed), valid
+
+    # Bypass attempts and malformed URLs
+    for invalid in (
+        "http://pypi.org/simple",
+        "https://pypi.org/simple.evil.example/",
+        "https://pypi.org/simple2/",
+        "https://pypi.org/",
+        "https://files.pythonhosted.org.evil.example/simple",
+        "https://registry.npmjs.org.evil.example/",
+        "https://registry.npmjs.org@evil.example/",
+        "https://user:pass@pypi.org/simple",
+        "https://@pypi.org/simple",
+        "https://pypi.org:8443/simple",
+        "https://pypi.org:0/simple",
+        "https://pypi.org:99999/simple",
+        "https://pypi.org:abc/simple",
+        "https://pypi.org:/simple",
+        "https:///simple",
+        "https://pypi.org/simple/../admin",
+        "https://pypi.org/simple/%2e%2e/admin",
+        "https://pypi.org/simple/./pkg",
+        "https://pypi.org\\@evil.example/simple",
+        "https://pypi.org/simple\n",
+        "https://pypi.org/simple\x00",
+        "https://pypi.org/simple/%0a",
+    ):
+        assert not sp.is_allowed_registry(invalid, allowed), invalid
+
+    # Custom non-default port in allowed_registries
+    custom = ("https://artifactory.internal:8443/pypi/simple",)
+    assert sp.is_allowed_registry("https://artifactory.internal:8443/pypi/simple/pkg/", custom)
+    assert not sp.is_allowed_registry("https://artifactory.internal/pypi/simple/pkg/", custom)
+    assert not sp.is_allowed_registry("https://artifactory.internal:8444/pypi/simple/pkg/", custom)
+
+
+def test_allowed_registries_tightening_normalizes_origins_and_paths(tmp_path: Path) -> None:
+    root = _repo(
+        tmp_path,
+        {
+            "schema_version": 1,
+            "allowed_registries": [
+                "https://PYPI.ORG:443/simple/",
+                "https://registry.npmjs.org:443/",
+            ],
+        },
+    )
+    loaded = sp.load_policy(root, {})
+    assert loaded.policy.allowed_registries == ("https://pypi.org/simple", "https://registry.npmjs.org")
+    assert loaded.ignored == []
+
+    hostile_root = tmp_path / "hostile"
+    hostile_root.mkdir()
+    hostile = sp.load_policy(
+        _repo(
+            hostile_root,
+            {
+                "schema_version": 1,
+                "allowed_registries": [
+                    "https://pypi.org/simple",
+                    "https://registry.npmjs.org@evil.example/",
+                    "https://pypi.org/simple.evil.example/",
+                ],
+            },
+        ),
+        {},
+    )
+    assert hostile.policy.allowed_registries == ("https://pypi.org/simple",)
+    assert len(hostile.ignored) == 1
+    assert "registry.npmjs.org@evil.example" in hostile.ignored[0]
+    assert "simple.evil.example" in hostile.ignored[0]
+

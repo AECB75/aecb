@@ -3,9 +3,10 @@
 import json
 from pathlib import Path
 import shutil
+import os
 import subprocess
 import sys
-from typing import List, Sequence, Tuple
+from collections.abc import Sequence
 
 import pytest
 
@@ -22,11 +23,11 @@ class FakeRunner:
     """Simula git y gh: responde por prefijo de comando y guarda las llamadas."""
 
     def __init__(self, branch: str = "feat/aecb/gh-42-algo", dirty: str = "", pr: str = "", fail: Sequence[str] = ()):
-        self.calls: List[List[str]] = []
+        self.calls: list[list[str]] = []
         self.branch, self.dirty, self.pr, self.fail = branch, dirty, pr, tuple(fail)
         self.created = False
 
-    def __call__(self, argv: Sequence[str], cwd: Path) -> Tuple[int, str]:
+    def __call__(self, argv: Sequence[str], cwd: Path) -> tuple[int, str]:
         argv = list(argv)
         self.calls.append(argv)
         joined = " ".join(argv)
@@ -71,7 +72,9 @@ def test_with_closes_injects_once():
     assert "Closes #3" in ctp.with_closes("texto", 3)
 
 
-def test_rejects_invalid_branch_and_detached_head(tmp_path):
+def test_rejects_invalid_branch_and_detached_head(tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_HEAD_REF", raising=False)
+    monkeypatch.delenv("GITHUB_REF_NAME", raising=False)
     with pytest.raises(ctp.PhaseError, match="Gobernanza"):
         ctp.build_plan(tmp_path, FakeRunner(branch="main"), TITLE)
     with pytest.raises(ctp.PhaseError, match="desacoplado"):
@@ -308,8 +311,10 @@ def test_complete_task_pr_steward_never_merges_when_checks_fail(tmp_path, monkey
 def test_py_launcher_review_only_runs_engine():
     branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip()
     py_launcher = REPO_ROOT / "scripts/py/aecb.py"
+    # En GitHub Actions el checkout es desacoplado y la rama sale de estas variables: aquí decide solo git.
+    env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_HEAD_REF", "GITHUB_REF_NAME")}
     res = subprocess.run([sys.executable, str(py_launcher), "complete-task-pr", "--review-only", "--title", TITLE],
-                         capture_output=True, text=True, cwd=REPO_ROOT, check=False)
+                         capture_output=True, text=True, cwd=REPO_ROOT, check=False, env=env)
     assert res.returncode != 127, f"python falló con 127: {res.stderr}"
     if ctp.validate_branch_name(branch)[0]:
         assert res.returncode == 0 and "AVISO DE" in res.stdout

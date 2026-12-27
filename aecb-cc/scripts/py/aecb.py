@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 import subprocess
 import sys
-from typing import List, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
 
 PY_DIR = Path(__file__).resolve().parent
 if str(PY_DIR) not in sys.path:
@@ -31,18 +31,18 @@ EXIT_USAGE, EXIT_ERROR, EXIT_OK = 2, 1, 0
 
 
 def list_commands(
-    py_dir: Path = PY_DIR, harness_dirs: registry.DirArg = None, addon_dirs: Optional[Sequence[Path]] = None,
-    *, repo_root: Optional[Path] = None, include_hidden: bool = True,
-) -> List[str]:
+    py_dir: Path = PY_DIR, harness_dirs: registry.DirArg = None, addon_dirs: Sequence[Path] | None = None,
+    *, repo_root: Path | None = None, include_hidden: bool = True,
+) -> list[str]:
     """Lista en kebab-case los scripts ejecutables del núcleo, los harnesses y los addons."""
     entries = registry.discover_commands(py_dir, harness_dirs, addon_dirs, repo_root=repo_root)
     return [entry.name for entry in entries if include_hidden or not entry.internal]
 
 
 def resolve_command(
-    command: str, py_dir: Path = PY_DIR, harness_dirs: registry.DirArg = None, addon_dirs: Optional[Sequence[Path]] = None,
-    *, repo_root: Optional[Path] = None,
-) -> Optional[Path]:
+    command: str, py_dir: Path = PY_DIR, harness_dirs: registry.DirArg = None, addon_dirs: Sequence[Path] | None = None,
+    *, repo_root: Path | None = None,
+) -> Path | None:
     """Resuelve ``<comando>`` en las carpetas registradas bloqueando path traversal."""
     if not command or "/" in command or "\\" in command or ".." in command:
         return None
@@ -54,12 +54,12 @@ def resolve_command(
     return None
 
 
-def suggest_commands(command: str, py_dir: Path = PY_DIR, limit: int = registry.MAX_SUGGESTIONS) -> List[str]:
+def suggest_commands(command: str, py_dir: Path = PY_DIR, limit: int = registry.MAX_SUGGESTIONS) -> list[str]:
     return registry.suggest_commands(command, list_commands(py_dir), limit=limit)
 
 
 def print_help(
-    py_dir: Path = PY_DIR, harness_dirs: registry.DirArg = None, addon_dirs: Optional[Sequence[Path]] = None,
+    py_dir: Path = PY_DIR, harness_dirs: registry.DirArg = None, addon_dirs: Sequence[Path] | None = None,
     *, show_all: bool = False,
 ) -> int:
     entries = registry.discover_commands(py_dir, harness_dirs, addon_dirs)
@@ -68,7 +68,7 @@ def print_help(
     return EXIT_OK
 
 
-def forward_llm(subargs: Sequence[str], environ: Optional[Mapping[str, str]] = None, here: Optional[Path] = None) -> int:
+def forward_llm(subargs: Sequence[str], environ: Mapping[str, str] | None = None, here: Path | None = None) -> int:
     """Reenvía ``aecb llm <subcomando>`` al script ``aecb_llm.py`` localizado."""
     root = aecb_llm_locate.find(environ=environ, here=here or PY_DIR)
     cli = (root / aecb_llm_locate.CLI_SCRIPT) if root is not None else None
@@ -78,7 +78,7 @@ def forward_llm(subargs: Sequence[str], environ: Optional[Mapping[str, str]] = N
     return int(subprocess.run([sys.executable, str(cli), *subargs], check=False).returncode)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     cmd = args[0] if args else "help"
     if cmd in HELP_TOKENS:
