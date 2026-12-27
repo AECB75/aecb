@@ -8,7 +8,8 @@
 ## 2026-12-27: Las PR de Dependabot omiten el control de título (#334)
 
 1. **Control**: [`pr_metadata_check.py`](../scripts/py/pr_metadata_check.py) omite las PR cuyo autor en el evento de GitHub es `dependabot[bot]`, que no puede poner el título ni enlazar una issue. El resto de controles sigue igual para ellas.
-2. **Dependencias**: `pytest` 9.0.3 en [`requirements-ci.txt`](../requirements-ci.txt); sustituye a #331. Rollback (`< 2 min`): `git revert` del squash.
+2. **CI**: [`ci-quality-gate.yml`](../.github/workflows/ci-quality-gate.yml) y su plantilla corren también con `edited`, para que corregir el título o el cuerpo de una PR repita el control.
+3. **Dependencias**: `pytest` 9.0.3 en [`requirements-ci.txt`](../requirements-ci.txt); sustituye a #331. Rollback (`< 2 min`): `git revert` del squash.
 
 ---
 

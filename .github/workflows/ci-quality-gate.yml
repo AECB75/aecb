@@ -7,6 +7,8 @@ name: CI Quality Gate (aecb ci_local)
 
 on:
   pull_request:
+    # `edited`: corregir el título o el cuerpo de la PR repite el control pr_metadata.
+    types: [opened, synchronize, reopened, edited]
     branches:
       - main
   push:
