@@ -181,13 +181,13 @@ sequenceDiagram
 python3 install.py aecb-llm
 
 # Configurar endpoint /v1 y modelos de rol en <AECB_ENV_DIR>/aecb/env.json
-python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py setup --url http://127.0.0.1:11434/v1 --tool <modelo>
+python3 scripts/py/aecb.py llm setup --url http://127.0.0.1:11434/v1 --tool <modelo>
 
 # Comprobar estado, diagnóstico DOC-16 y ejecutar una tarea o benchmark
-python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py status
-python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py doctor
-python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py run summarize --path README.md
-python3 ~/.gemini/config/plugins/aecb-llm/scripts/py/aecb_llm.py bench
+python3 scripts/py/aecb.py llm status
+python3 scripts/py/aecb.py llm doctor
+python3 scripts/py/aecb.py llm run summarize --path README.md
+python3 scripts/py/aecb.py llm bench
 ```
 
 ---
@@ -215,17 +215,22 @@ flowchart LR
 El motor es **100 % Python 3.12+ stdlib pura** y funciona igual en Windows, Linux/WSL y macOS:
 
 ```bash
-# 1. Instalar / actualizar el plugin global aecb-agy en Google Antigravity (Tier 1 recomendado)
-python3 install.py aecb-agy --profile minimal
+# 1. Instalar todo el ecosistema en una sola invocación (harnesses + addons) o varios targets a la vez
+python3 install.py --all
+python3 install.py aecb-agy aecb-llm aecb-secdev
 
-# 2. Instalar el catálogo completo de skills en Antigravity
+# 2. Comprobar qué harnesses y addons están instalados sin modificar nada
+python3 install.py --status
+
+# 3. Instalar / actualizar el plugin global aecb-agy en Google Antigravity (Tier 1 recomendado o catálogo completo)
+python3 install.py aecb-agy --profile minimal
 python3 install.py aecb-agy --profile full
 
-# 3. Sincronizar e instalar la distribución hermana aecb-cc como plugin de Claude Code
+# 4. Sincronizar e instalar la distribución hermana aecb-cc como plugin de Claude Code
 #    (--destination opcional: copia además la plantilla CLAUDE.md + .claude/ al proyecto)
 python3 install.py aecb-cc --destination /ruta/a/mi-proyecto
 
-# 4. Instalar en un repo consumidor los perfiles de stack que declara en .governance/aecb-profiles.json
+# 5. Instalar en un repo consumidor los perfiles de stack que declara en .governance/aecb-profiles.json
 #    (network-infra, java-spring, angular, go, python; ADR-0004)
 python3 scripts/py/aecb_sync.py --repo /ruta/a/mi-repo
 #    Sin declaración: --auto instala los perfiles que detecta por sus ficheros (stack_detect.py)

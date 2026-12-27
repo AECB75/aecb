@@ -264,6 +264,7 @@ def test_sync_fix_uses_python_aecb_sync(tmp_path: Path, repo: Path, plugin: Path
     assert fix.argv[1].endswith("aecb_sync.py")
     assert "--phase" in fix.argv and "generic" in fix.argv
     assert "--dest" in fix.argv and str(plugin) in fix.argv
+    assert "--clean" not in fix.argv
     monkeypatch.setattr(core, "which", lambda name: None)
     fix_fallback = doc.sync_fix(_ctx(tmp_path, plugin, repo))
     assert fix_fallback.argv[0] == sys.executable
@@ -374,3 +375,144 @@ def test_doc16_respects_home_flag(tmp_path: Path, repo: Path, plugin: Path, monk
     assert "--registered" in captured["args"] and captured["args"][captured["args"].index("--registered") + 1] == "yes"
     assert captured["environ"].get("HOME") == str(fake_home)
     assert captured["environ"].get("USERPROFILE") == str(fake_home)
+
+
+def test_agy_doctor_implements_harness_doctor_and_sibling_registry_check(tmp_path: Path, repo: Path, plugin: Path):
+    import doctor_checks as checks  # noqa: PLC0415
+
+    assert isinstance(doc.DOCTOR, checks.HarnessDoctor)
+    reg = json.loads((repo / "harnesses.json").read_text(encoding="utf-8"))
+    reg["harnesses"]["codex"] = {
+        "name": "Codex",
+        "dir": "aecb-codex",
+        "plugin_id": "aecb-codex",
+        "manifest": "plugin.json",
+        "hooks": "hooks.json",
+        "plugin_root_var": "CODEX_PLUGIN_ROOT",
+    }
+    _write(repo / "harnesses.json", json.dumps(reg))
+    _write(repo / "aecb-codex" / "plugin.json", '{"name": "aecb-codex", "version": "9.9.9"}')
+    res = _run(_ctx(tmp_path, plugin, repo), "DOC-04")
+    assert res.status == core.STATUS_WARN
+    assert "9.9.9" in " ".join((res.message, *res.evidence))
+
+
+def test_aecb_doctor_in_process_all_json_and_plugin_root_var(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    import aecb_doctor  # noqa: PLC0415
+
+    fake_repo = tmp_path / "syn-repo"
+    _write(fake_repo / "harnesses.json", json.dumps({
+        "version": 1,
+        "harnesses": {
+            "codex": {
+                "name": "Codex",
+                "dir": "aecb-codex",
+                "plugin_id": "aecb-codex",
+                "manifest": "plugin.json",
+                "hooks": "hooks.json",
+                "plugin_root_var": "CODEX_PLUGIN_ROOT",
+            },
+            "zed": {
+                "name": "Zed",
+                "dir": "aecb-zed",
+                "plugin_id": "aecb-zed",
+                "manifest": "plugin.json",
+                "hooks": "hooks.json",
+                "plugin_root_var": "ZED_PLUGIN_ROOT",
+            },
+        },
+    }))
+    _write(
+        fake_repo / "aecb-codex" / "scripts" / "py" / "doctor_codex.py",
+        "import doctor_checks as checks\n"
+        "import doctor_core as core\n"
+        "class CodexDoctor(checks.HarnessDoctor):\n"
+        "    harness_id = 'codex'\n"
+        "    target_name = 'aecb-codex'\n"
+        "    def build_context(self, args): return type('C', (), {'project_dir': args.project or '.'})()\n"
+        "    def report_meta(self, ctx): return ('/codex', '1.2.3')\n"
+        "    def registry(self): return {cid: (lambda ctx, c=cid: core.result(c, core.STATUS_PASS, 'ok')) for cid in core.CATALOG_IDS}\n"
+        "DOCTOR = CodexDoctor()\n",
+    )
+    assert aecb_doctor.current_harness({"ZED_PLUGIN_ROOT": "/zed"}, repo_root=fake_repo) == "zed"
+    assert aecb_doctor.current_harness({"CODEX_PLUGIN_ROOT": "/codex"}, repo_root=fake_repo) == "codex"
+    assert not hasattr(aecb_doctor, "subprocess")
+
+    rc = aecb_doctor.main(["--harness", "all", "--json", "--repo-root", str(fake_repo), "--only", "DOC-01"])
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["codex"]["target"] == "aecb-codex"
+    assert payload["codex"]["version"] == "1.2.3"
+    assert payload["codex"]["summary"]["PASS"] == 1
+    assert payload["zed"]["status"] == "SKIP"
+def test_python3_only_host_passes_doc07_doc09_doc10_doc11(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Instalación limpia en un host solo con python3 (sin `python` en PATH) pasa DOC-07, DOC-09, DOC-10 y DOC-11."""
+    import aecb_python  # noqa: PLC0415
+    import aecb_sync  # noqa: PLC0415
+
+    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb-agy"
+    resolved_py = aecb_python.normalize_python_path(sys.executable)
+    assert aecb_sync.main(["--phase", "generic", "--dest", str(dest), "--aecb-root", str(_REPO_ROOT), "--python", resolved_py]) == 0
+
+    def python3_only_which(name: str):
+        if name == "python":
+            return None
+        if name in ("python3", resolved_py, sys.executable):
+            return sys.executable
+        return None
+
+    monkeypatch.setattr(core, "which", python3_only_which)
+    ctx = _ctx(tmp_path, dest)
+    for cid in ("DOC-07", "DOC-09", "DOC-10", "DOC-11"):
+        res = _run(ctx, cid)
+        assert res.status == core.STATUS_PASS, (cid, res.message, res.evidence)
+
+
+@pytest.mark.parametrize(
+    "raw_python,expected_interp",
+    [
+        ("/opt/my env/bin/python3", "/opt/my env/bin/python3"),
+        (r"C:\Program Files\Python312\python.exe", "C:/Program Files/Python312/python.exe"),
+    ],
+)
+def test_hooks_with_spaced_python_path_split_and_doc07_doc09_pass(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    raw_python: str,
+    expected_interp: str,
+):
+    """Rutas de Python con espacios (POSIX y Windows) generan JSON válido, parseable y pasan DOC-07 y DOC-09."""
+    import aecb_sync  # noqa: PLC0415
+
+    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb-agy"
+    assert aecb_sync.main(["--phase", "generic", "--dest", str(dest), "--aecb-root", str(_REPO_ROOT), "--python", raw_python]) == 0
+
+    data = json.loads((dest / "hooks.json").read_text(encoding="utf-8"))
+    commands = doc.iter_hook_commands(data)
+    assert len(commands) == 29
+    for cmd in commands:
+        interp, scripts = doc.split_command(cmd)
+        assert interp == expected_interp
+        assert len(scripts) == 1 and Path(scripts[0]).is_file()
+
+    monkeypatch.setattr(core, "which", lambda name: expected_interp if name == expected_interp else None)
+    ctx = _ctx(tmp_path, dest)
+    assert _run(ctx, "DOC-07").status == core.STATUS_PASS
+    assert _run(ctx, "DOC-09").status == core.STATUS_PASS
+
+
+def test_doc09_missing_interpreter_warns_with_sync_fix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Si el binario Python desaparece tras instalar, DOC-09 avisa y propone sync_fix."""
+    import aecb_sync  # noqa: PLC0415
+
+    dest = tmp_path / "home" / ".gemini" / "config" / "plugins" / "aecb-agy"
+    gone_py = "/opt/deleted-venv/bin/python3"
+    assert aecb_sync.main(["--phase", "generic", "--dest", str(dest), "--aecb-root", str(_REPO_ROOT), "--python", gone_py]) == 0
+
+    monkeypatch.setattr(core, "which", lambda name: "/usr/bin/python3" if name == "python3" else None)
+    ctx = _ctx(tmp_path, dest)
+    res = _run(ctx, "DOC-09")
+    assert res.status == core.STATUS_WARN
+    assert any(gone_py in item for item in res.evidence)
+    assert res.fix is not None and any("aecb_sync.py" in arg for arg in res.fix.argv)
+

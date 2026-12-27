@@ -175,4 +175,4 @@ For advanced features (10k+ commits, team sharing, auto-PRs), use the [Skill Cre
 
 ---
 
-*Part of [AECB](https://github.com/ACB75/aecb)*
+*Part of [AECB](https://github.com/AECB75/aecb)*
