@@ -221,7 +221,7 @@ flowchart LR
 ## 9. Referencias
 
 - Requisitos: `doc/06-backlog/plans/REQ_aecb_devsecops_supply_chain_guardrails.md`.
-- Issue de seguimiento: `#139` (`https://github.com/ACB75/aecb/issues/139`).
+- Issue de seguimiento: `#139` (`https://github.com/AECB75/aecb/issues/139`).
 - Especialidad IFCT122 — *Desarrollo seguro de aplicaciones* (Módulos 1 a 5).
 - OWASP Top 10:2025 (`A01`–`A10`), OWASP API Security Top 10:2023, OWASP ASVS 5.0, NIST SP 800-218 (SSDF), NIST SP 800-161, NIST SP 800-92.
 - Guía interna de seguridad agentic: `doc/00-governance/references/the-security-guide.md`.

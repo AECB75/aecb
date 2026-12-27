@@ -40,28 +40,30 @@ El ciclo de vida no impone burocracia lineal rígida cuando el alcance ya está 
 
 ### Ejemplos de Inicio por Punto de Entrada
 
-```powershell
-# Entrada 1: Registrar idea en doc/06-backlog/IDEAS.md
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 new-lifecycle-task --task-id "feat/aecb/mi-idea" --phase IDEAS
-
-# Transformar ideas Approved -> TODO.md (metodología 7 fases)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 sync-ideas-todo
-
-# Entrada 2: Ciclo completo 4 fases (REQ + PLAN + DOCS + REVIEW)
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 new-lifecycle-task --task-id "feat/app/export-csv" --phase REQ
-
-# Entrada 3: Saltar REQ e iniciar directo en PLAN
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 new-lifecycle-task --task-id "refactor/scripts/cache" --phase PLAN
-
-# Entrada 4: Tarea rápida directa a TODO.md + quick/
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 new-lifecycle-task --task-id "fix/doc/broken-anchor" --phase TODO
-```
-
-En Linux / WSL / macOS (`bash`):
+Con el paquete `aecb` instalado (`pip install -e .` o desde wheel):
 
 ```bash
-bash scripts/sh/aecb.sh new-lifecycle-task --task-id "refactor/scripts/cache" --phase PLAN
-bash scripts/sh/aecb.sh sync-ideas-todo
+# Entrada 1: Registrar idea en doc/06-backlog/IDEAS.md
+aecb new-lifecycle-task --task-id "feat/aecb/mi-idea" --phase IDEAS
+
+# Transformar ideas Approved -> TODO.md (metodología 7 fases)
+aecb sync-ideas-todo
+
+# Entrada 2: Ciclo completo 4 fases (REQ + PLAN + DOCS + REVIEW)
+aecb new-lifecycle-task --task-id "feat/app/export-csv" --phase REQ
+
+# Entrada 3: Saltar REQ e iniciar directo en PLAN
+aecb new-lifecycle-task --task-id "refactor/scripts/cache" --phase PLAN
+
+# Entrada 4: Tarea rápida directa a TODO.md + quick/
+aecb new-lifecycle-task --task-id "fix/doc/broken-anchor" --phase TODO
+```
+
+Desde un checkout del repositorio sin instalar el paquete (`python3`):
+
+```bash
+python3 scripts/py/aecb.py new-lifecycle-task --task-id "refactor/scripts/cache" --phase PLAN
+python3 scripts/py/aecb.py sync-ideas-todo
 ```
 
 ---

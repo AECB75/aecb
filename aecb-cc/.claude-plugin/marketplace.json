@@ -1,8 +1,8 @@
 {
   "name": "aecb",
   "owner": {
-    "name": "ACB75",
-    "url": "https://github.com/ACB75"
+    "name": "AECB75",
+    "url": "https://github.com/AECB75"
   },
   "metadata": {
     "description": "Marketplace local de Anything Everything Can Believe para Claude Code (aecb-cc)."
@@ -13,11 +13,11 @@
       "version": "6.0.0",
       "description": "Anything Everything Can Believe (aecb) para Claude Code: mismas skills, subagentes, reglas y hooks de seguridad que aecb-agy, más comandos slash propios.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "source": "./",
       "category": "workflow",
@@ -28,11 +28,11 @@
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'network-infra'. Requiere aecb-cc.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "relevance": {
         "topic": "Docker, Kubernetes, and infrastructure",
@@ -71,11 +71,11 @@
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'java-spring'. Requiere aecb-cc.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "relevance": {
         "topic": "Java and Spring Boot",
@@ -109,11 +109,11 @@
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'angular'. Requiere aecb-cc.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "relevance": {
         "topic": "Angular",
@@ -140,11 +140,11 @@
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'go'. Requiere aecb-cc.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "relevance": {
         "topic": "Go",
@@ -171,11 +171,11 @@
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'python'. Requiere aecb-cc.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "relevance": {
         "topic": "Python",
@@ -209,11 +209,11 @@
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'shared'. Requiere aecb-cc.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "source": "./packs/shared",
       "category": "workflow",
@@ -224,11 +224,11 @@
       "version": "6.0.0",
       "description": "Paquete opcional de aecb-cc con las skills y subagentes del perfil 'extras'. Requiere aecb-cc.",
       "author": {
-        "name": "ACB75",
-        "url": "https://github.com/ACB75"
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
       },
-      "homepage": "https://github.com/ACB75/aecb",
-      "repository": "https://github.com/ACB75/aecb",
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
       "license": "MIT",
       "source": "./packs/extras",
       "category": "workflow",

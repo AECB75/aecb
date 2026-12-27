@@ -1,7 +1,7 @@
 # Guía Maestra de Arquitectura de Harnesses y Entorno Google Antigravity (`aecb`)
 
 > **Documento de Arquitectura, Manual de Referencia y Especificación Técnica**  
-> Repositorio: [`ACB75/aecb`](https://github.com/ACB75/aecb)  
+> Repositorio: [`AECB75/aecb`](https://github.com/AECB75/aecb)  
 > Versión del Ecosistema: `3.0.0` | Fecha: 2026-11-01  
 > Clasificación: Ingeniería de Agentes Autónomos & Runtimes de IA
 
