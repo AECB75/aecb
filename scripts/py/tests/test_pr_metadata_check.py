@@ -75,6 +75,22 @@ def test_cli_validates_from_env_and_github_event(tmp_path: Path, monkeypatch: py
     assert pmc.main([]) == 0
 
 
+@pytest.mark.parametrize(("login", "expected"), [("dependabot[bot]", 0), ("dependabot", 1), ("octocat", 1)])
+def test_only_dependabot_prs_skip_the_check(
+    login: str, expected: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    title = "Bump pytest from 9.0.2 to 9.0.3 in the pip group across 1 directory"
+    event_file = tmp_path / "event.json"
+    event_file.write_text(
+        json.dumps({"pull_request": {"title": title, "body": "Bumps pytest.", "user": {"login": login}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv(pmc.ENV_PR_TITLE, title)
+    monkeypatch.setenv(pmc.ENV_PR_BODY, "Bumps pytest.")
+    monkeypatch.setenv(pmc.ENV_GITHUB_EVENT_PATH, str(event_file))
+    assert pmc.main([]) == expected
+
+
 def test_ci_local_includes_pr_metadata_step() -> None:
     repo_root = _SCRIPTS_DIR.parent.parent
     names = [s.name for s in ci_local.default_steps(repo_root)]

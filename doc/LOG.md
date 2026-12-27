@@ -5,6 +5,13 @@
 
 ---
 
+## 2026-12-27: Las PR de Dependabot omiten el control de título (#334)
+
+1. **Control**: [`pr_metadata_check.py`](../scripts/py/pr_metadata_check.py) omite las PR cuyo autor en el evento de GitHub es `dependabot[bot]`, que no puede poner el título ni enlazar una issue. El resto de controles sigue igual para ellas.
+2. **Dependencias**: `pytest` 9.0.3 en [`requirements-ci.txt`](../requirements-ci.txt); sustituye a #331. Rollback (`< 2 min`): `git revert` del squash.
+
+---
+
 ## 2026-12-26: Política de seguridad estricta, CI activa y tipado moderno (#327)
 
 1. **Política `enforce`**: [`aecb-security.json`](../.governance/aecb-security.json) exige `pytest`, `bandit` y `semgrep`, fijados en [`requirements-ci.txt`](../requirements-ci.txt); sin ellos `ci_local.py run` falla. `gitleaks` corre si está instalado, con los falsos positivos revisados en [`.gitleaks.toml`](../.gitleaks.toml). Los registros de paquetes se validan por URL canónica.
