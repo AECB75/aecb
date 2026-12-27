@@ -39,7 +39,7 @@ class PostMortemMetadata:
     timestamp_utc: str
     affected_files: list[str]
     diff_summary: str
-    environment: str = "LOCAL / DEV"
+    environment: str = "DEBUG / DEV"
 
 
 def slugify_branch_name(branch_name: str) -> str:
