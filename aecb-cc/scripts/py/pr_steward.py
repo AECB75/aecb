@@ -44,6 +44,7 @@ _GIT_ABORT = "--abort"
 
 STOP_ALL_GREEN = "all_green"
 STOP_MERGED = "merged"
+STOP_AUTO_MERGE_QUEUED = "auto_merge_queued"
 STOP_CLOSED = "pr_closed"
 STOP_NO_PR = "no_open_pr"
 STOP_USER_STOP = "stop_requested"
@@ -188,16 +189,20 @@ def _finish(
 
 
 def _try_merge(root: Path, mode: str, info: ops.PrInspection, hooks: StewardHooks) -> Tuple[bool, str]:
-    if not info.is_green:
-        return False, "No se fusiona: existen checks en rojo, pendientes, conflictos o comentarios."
+    use_auto = not info.is_green and info.can_queue_auto_merge
+    if not info.is_green and not use_auto:
+        return False, "No se fusiona: faltan checks remotos en verde, hay fallos, conflictos o comentarios."
+    flags = ["--auto", "--squash", "--delete-branch"] if use_auto else ["--squash", "--delete-branch"]
     if mode != workflow_mode.MODE_AUTO:
-        ans = hooks.ask(f"¿Fusionar PR #{info.pr_number} (--squash --delete-branch)? (s/N): ").strip().lower()
+        ans = hooks.ask(f"¿Fusionar PR #{info.pr_number} ({' '.join(flags)})? (s/N): ").strip().lower()
         if ans not in ("s", "si", "sí", "y", "yes"):
             return False, "Fusión omitida por el usuario (modo manual)."
     active_run = hooks.run or ops.default_runner
-    rc, out = active_run(["gh", "pr", "merge", str(info.pr_number), "--squash", "--delete-branch"], root)
+    rc, out = active_run(["gh", "pr", "merge", str(info.pr_number), *flags], root)
     if rc != 0:
         return False, f"gh pr merge falló: {ops.sanitize_comment_text(out, 160)}"
+    if use_auto:
+        return True, f"Auto-merge encolado para PR #{info.pr_number} (--auto --squash --delete-branch)."
     return True, f"PR #{info.pr_number} fusionada correctamente."
 
 
@@ -255,6 +260,13 @@ def _terminal_outcome(
     if info.state == "CLOSED":
         return _finish(root, state, STOP_CLOSED, "La PR está cerrada.", 1)
     if not info.is_green:
+        if cfg.auto_merge and info.can_queue_auto_merge:
+            queued, msg = _try_merge(root, state.mode, info, hooks)
+            reason = STOP_AUTO_MERGE_QUEUED if queued else (
+                STOP_MANUAL_PROPOSED if state.mode != workflow_mode.MODE_AUTO else STOP_ACTION_FAILED
+            )
+            code = 0 if (queued or reason == STOP_MANUAL_PROPOSED) else 1
+            return _finish(root, state, reason, msg, code, merged=False)
         return None
     if cfg.auto_merge:
         merged, msg = _try_merge(root, state.mode, info, hooks)

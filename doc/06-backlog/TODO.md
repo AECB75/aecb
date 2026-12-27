@@ -11,6 +11,15 @@
 
 ## 1. Backlog Activo
 
+## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`)
+
+> Mitiga la dependencia del hook local `pre-push` en repos privados sin *rulesets*: plantilla global de Git, detección en `aecb-doctor`/`SessionStart` y bloqueo determinista en `PreToolUse`.
+
+- [ ] **[feat]-[aecb,scripts,doc]: mitigar dependencia manual de hooks locales en clones nuevos y endurecer PreToolUse (ADR-0010)** (`P2 (Medio / M)`)
+  <!-- aecb-task: id=feat-mitigar-hooks-locales-clones-nuevos issue=324 -->
+  - Issue: [#324](https://github.com/AECB75/aecb/issues/324)
+  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `area:infra`, `priority:2`
+
 ## Épica: `SECURITY.md` en todos los proyectos (`DOC-21`) (cerrada 2026-12-20)
 
 > Fases 1–2 completadas (`aecb #239/#240`, `AECB75/fractal#57`, `AECB75/home-lab#488`) y *Private vulnerability reporting* activado en `AECB75/aecb`. Manifiesto y `SECURITY.md` de `aecb` refrescados el `2026-12-20` al motor 100 % Python `3.12+`.
