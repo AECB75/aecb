@@ -49,7 +49,8 @@ Dentro del repo aecb puedes usar `python <PLUGIN>/scripts/py/backlog.py` o los w
 | Revisión, bloqueo o liberar | `backlog.py review <id>`, `block <id> --note ...`, `release <id>` (con `--agent agy`) |
 | Contexto para nueva sesión | `backlog.py session-context <id> --json` |
 | Terminar y archivar | `backlog.py done <id> --agent agy --note "verificado con ..." [--gh]` |
-| Añadir tarea | `backlog.py add "<título>" [--epic <id>] [--issue <N>] [--detail "<texto>"]` |
+| Añadir tarea | `backlog.py add "<título>" [--epic <id>] [--issue <N>] [--linear <KEY-N>] [--detail "<texto>"]` |
+| Estado y cuota tracker (`$0`) | `tracker_adapter.py status` · `tracker_adapter.py check-quota --active <N>` |
 | Sincronizar GitHub Issues | `backlog.py gh-sync [--create-missing] [--close-done] [--import-open] [--no-sync-bodies] [--epic <id>]` |
 | Comprobar paridad issues ↔ TODO (sin cambiar nada) | `backlog.py gh-sync --check` |
 

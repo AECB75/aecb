@@ -59,6 +59,7 @@ LEGACY_DEFAULTS: dict[str, str] = {
     "todo_done": "doc/TODO_DONE",
     "plans": "doc/plan",
     "quick": "doc/plan",
+    "design_system": "DESIGN.md",
 }
 
 V2_DEFAULTS: dict[str, str] = {
@@ -86,6 +87,8 @@ V2_DEFAULTS: dict[str, str] = {
     "todo_done": "doc/06-backlog/done",
     "plans": "doc/06-backlog/plans",
     "quick": "doc/06-backlog/quick",
+    "design_system": "DESIGN.md",
+    "design_template": "doc/00-governance/templates/design/DESIGN.md.tmpl",
 }
 
 V1_TOP_LEVEL_KEYS: frozenset[str] = frozenset({

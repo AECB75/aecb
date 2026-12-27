@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-27: Abstracción opcional de tracker (`$0`), bucle Stitch y gobernanza `DESIGN.md` (`ADR-0011`)
+
+1. **Puerto `tracker` `$0` (`tracker_adapter.py`)**: añadidas claves `tracker` y `design` en [`aecb_config.py`](../scripts/py/aecb_config.py) con endpoints/tokens/`design.stitch.allow_upload` en `ENV_ONLY_KEYS`, cursor `tracker_linear_sync` en [`bookmarks.py`](../scripts/py/bookmarks.py), validación `TEAM-123` y guarda de cuota gratuita de Linear (`200` aviso / `250` bloqueo) en [`tracker_adapter.py`](../scripts/py/tracker_adapter.py). Soporte aditivo `linear=` en `backlog*.py` y `--linear` en `complete_task_pr.py`.
+2. **Gobernanza `DESIGN.md` y bucle Stitch `untrusted`**: añadida plantilla agnóstica [`design/DESIGN.md.tmpl`](00-governance/templates/design/DESIGN.md.tmpl), claves `design_system`/`design_template` en [`docs_map.py`](../scripts/py/docs_map.py), validador `check_design_md` / `check_design_system` (secciones ES/EN y secretos) en [`doc_templates.py`](../scripts/py/doc_templates.py), actualización de `engineering-lifecycle` y `shared-backlog`, y asimetría documentada en [`harnesses.json`](../harnesses.json).
+3. **Verificación y rollback**: formalizado [`ADR-0011`](02-adr/ADR_aecb_0011_tracker_abstraction_stitch_loop_and_design_md.md) y artefactos `REQ`/`PLAN`/`DAFO_PLAN`; espejado con `sync_harness.py`. Rollback (`< 2 min`): `git revert` del squash en `main` y `python scripts/py/sync_harness.py`.
+
+---
+
 ## 2026-12-27: Las PR de Dependabot omiten el control de título (#334)
 
 1. **Control**: [`pr_metadata_check.py`](../scripts/py/pr_metadata_check.py) omite las PR cuyo autor en el evento de GitHub es `dependabot[bot]`, que no puede poner el título ni enlazar una issue. El resto de controles sigue igual para ellas.

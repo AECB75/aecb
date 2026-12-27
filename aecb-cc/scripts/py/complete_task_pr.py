@@ -174,6 +174,7 @@ class RiskAssessment:
 class PrOptions:
     epic: int = 0
     agent: str = ""
+    linear: str = ""
 
 
 @dataclass
@@ -183,6 +184,7 @@ class Plan:
     title: str
     body: str
     issue: int = 0
+    linear: str = ""
     epic: int = 0
     agent: str = ""
     inferred_labels: tuple[str, ...] = ()
@@ -221,11 +223,37 @@ def detect_issue(branch: str, root: Path, explicit: int = 0) -> int:
         return 0
 
 
+def detect_linear_issue(root: Path, explicit: str = "") -> str:
+    """Resuelve ID de Linear desde ``--linear`` o ``.governance/active-issue.json`` (fail-open)."""
+    import tracker_adapter  # noqa: PLC0415
+
+    candidate = explicit.strip()
+    if not candidate:
+        try:
+            data = json.loads((root / ACTIVE_ISSUE_REL).read_text(encoding=ENCODING))
+            candidate = str(data.get("linear") or "").strip()
+        except (OSError, ValueError, TypeError, AttributeError):
+            return ""
+    if not candidate:
+        return ""
+    try:
+        return tracker_adapter.validate_linear_id(candidate)
+    except ValueError:
+        return ""
+
+
+def with_linear_ref(body: str, linear_id: str) -> str:
+    """Añade de forma idempotente ``- Linear: <ID>`` bajo ``## 2. Issues``."""
+    if not linear_id or re.search(rf"\bLinear:\s*{re.escape(linear_id)}\b", body, re.IGNORECASE):
+        return body
+    return _insert_issue_line(body, f"- Linear: {linear_id}")
+
+
 def default_body(branch: str, target: str) -> str:
     """Cuerpo con las secciones comunes de issues, PR y TODO (#93)."""
     return (
         f"## 1. Motivación\n\n- Tarea terminada en la rama `{branch}`.\n\n"
-        "## 2. Issues\n\n"
+        f"{_ISSUES_HEADING}\n\n"
         "## 3. Criterios de aceptación\n\n- [x] `python scripts/py/ci_local.py run` en verde.\n\n"
         "## 4. Paridad antigravity ↔ claude\n\n- [ ] Igual en los dos plugins o asimetría declarada.\n\n"
         "## 5. Artefactos\n\n- Ver los ficheros de la PR.\n\n"
@@ -429,6 +457,7 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     if not title or not _TYPED_TITLE.match(title):
         raise PhaseError("El --title debe cumplir el formato [type]-[projects]: <título>.")
     number = detect_issue(branch, root, issue)
+    linear_id = detect_linear_issue(root, opts.linear)
     todo = _todo_path(root)
     completed = bool(todo and todo.is_file() and _COMPLETED.search(todo.read_text(encoding=ENCODING)))
     _, status = run(["git", "status", "--short"], root)
@@ -436,10 +465,11 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     review_docs = find_applicable_review_docs(root, touched)
     risk = classify_pr_risk(touched, review_docs)
     rendered_body = with_epic_ref(with_closes(body or default_body(branch, target), number), opts.epic)
+    rendered_body = with_linear_ref(rendered_body, linear_id)
     rendered_body = with_risk_assessment(rendered_body, risk)
     inferred = tuple(infer_pr_labels(title, touched, agent=opts.agent))
-    return Plan(branch=branch, target=target, title=title, issue=number, epic=opts.epic, agent=opts.agent,
-                inferred_labels=inferred, completed_todos=completed,
+    return Plan(branch=branch, target=target, title=title, issue=number, linear=linear_id, epic=opts.epic,
+                agent=opts.agent, inferred_labels=inferred, completed_todos=completed,
                 body=rendered_body, changes=[line for line in status.splitlines() if line.strip()][:15],
                 risk=risk)
 
@@ -457,6 +487,8 @@ def review_lines(plan: Plan) -> list[str]:
     ]
     if plan.issue:
         lines.append(f"Issue:        #{plan.issue}")
+    if plan.linear:
+        lines.append(f"Linear:       {plan.linear}")
     if plan.epic:
         lines.append(f"Épica:        #{plan.epic}")
     if plan.inferred_labels:
@@ -624,6 +656,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--body", default="")
     parser.add_argument("--target", default="main")
     parser.add_argument("--issue", type=int, default=0)
+    parser.add_argument("--linear", default="", help="Referencia opcional a issue de Linear (ej. ENG-42).")
     parser.add_argument("--epic", type=int, default=0, help="Número de épica padre para inyectar Refs #N.")
     parser.add_argument("--agent", default="", help="Agente autor (claude|agy|stitch) para label agent:*.")
     parser.add_argument("--review-only", action="store_true")
@@ -639,7 +672,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: Runner = passthrough_runner,
               ask: Callable[[str], str] = input) -> int:
     root = args.repo.resolve()
-    opts = PrOptions(epic=getattr(args, "epic", 0), agent=getattr(args, "agent", ""))
+    opts = PrOptions(epic=getattr(args, "epic", 0), agent=getattr(args, "agent", ""),
+                     linear=getattr(args, "linear", ""))
     plan = build_plan(root, run, args.title, args.body, args.target, args.issue, options=opts)
     print("\n".join(review_lines(plan)))
     if args.review_only:

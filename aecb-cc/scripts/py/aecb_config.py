@@ -77,10 +77,10 @@ EXIT_INVALID = 2
 # nada, pero el doctor avisa (suele ser una errata).
 PROJECT_KEYS = frozenset({"projects", "sdk", "quality_gates", "ingress", "ci", "llm", "budget",
                           "consumer_refs", "ui", "session", "github", "workflow", "runtime",
-                          "autonomous_loop", "pr_steward", "backlog"})
+                          "autonomous_loop", "pr_steward", "backlog", "tracker", "design"})
 ENV_KEYS = frozenset({"hosts", "domains", "paths", "llm", "mcp_proxy", "secrets_env", "budget",
                       "consumer_refs", "ui", "session", "security", "workflow", "runtime",
-                      "autonomous_loop", "pr_steward", "backlog"})
+                      "autonomous_loop", "pr_steward", "backlog", "tracker", "design"})
 
 # Un valor con pinta de secreto no debe estar en el fichero de entorno.
 # Claves que solo se aceptan de la capa de entorno o de variables AECB_*. El repo
@@ -102,6 +102,11 @@ ENV_ONLY_KEYS: tuple[str, ...] = (
     "runtime.health_urls",
     "runtime.log_paths",
     "runtime.slo_budget",
+    "tracker.linear.api_url",
+    "tracker.linear.token_env",
+    "design.stitch.allow_upload",
+    "design.stitch.api_url",
+    "design.stitch.token_env",
 )
 
 _SECRET_NAME_RE = re.compile(r"(token|secret|password|passwd|api[_-]?key|private[_-]?key)", re.IGNORECASE)
@@ -446,11 +451,33 @@ def _mode_problems(cfg: Config) -> list[str]:
     return []
 
 
+def _tracker_design_problems(cfg: Config) -> list[str]:
+    """Valida tracker.provider y declara aviso cuando tracker/design son de pago con budget <= 0."""
+    problems: list[str] = []
+    provider = cfg.get("tracker.provider", None)
+    if provider is not None and str(provider).strip().lower() not in ("github", "linear", "dual"):
+        problems.append(
+            f"Valor inválido para tracker.provider: '{provider}' (usa github, linear o dual)."
+        )
+    try:
+        budget = float(cfg.get("budget", 0))
+    except (TypeError, ValueError):
+        budget = 0.0
+    if budget <= 0:
+        for cost_key in ("tracker.cost", "design.cost"):
+            cost_val = cfg.get(cost_key, None)
+            if cost_val is not None and str(cost_val).strip().lower() == "paid":
+                problems.append(
+                    f"{cost_key}=paid requiere budget > 0 ({ENV_PREFIX}BUDGET > 0)."
+                )
+    return problems
+
+
 def doctor_findings(start: Path | None = None, environ: Mapping[str, str] | None = None) -> tuple[str, str, list[str]]:
     """Resultado del check de configuración externa para los dos doctors: (estado, mensaje, evidencias)."""
     cfg = load(start, environ)
-    problems = (_layer_problems(cfg.project, PROJECT_KEYS) + _mode_problems(cfg) + _env_problems(cfg)
-                + _actions_problems(cfg))
+    problems = (_layer_problems(cfg.project, PROJECT_KEYS) + _mode_problems(cfg) + _tracker_design_problems(cfg)
+                + _env_problems(cfg) + _actions_problems(cfg))
     env_hint = _default_env_hint()
     evidence = [
         f"Proyecto: {cfg.project.path or 'sin ' + PROJECT_FILE.as_posix()}",

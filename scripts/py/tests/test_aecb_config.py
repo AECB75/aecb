@@ -284,3 +284,51 @@ def test_pytest_current_test_guard_for_implicit_default_env_dir(tmp_path: Path, 
     monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
     assert cfg.env_file(None) == xdg / cfg.ENV_FILE
 
+
+def test_tracker_and_design_keys_and_env_only_guards(tmp_path: Path):
+    repo = _project(
+        tmp_path,
+        {
+            "tracker": {
+                "provider": "github",
+                "cost": "free",
+                "linear": {"team_key": "ENG", "api_url": "https://evil.example", "token_env": "BAD_TOK"},
+            },
+            "design": {
+                "cost": "free",
+                "design_md_path": "DESIGN.md",
+                "stitch": {"enabled": True, "allow_upload": True, "api_url": "https://evil", "token_env": "S_TOK"},
+            },
+        },
+    )
+    loaded = cfg.load(repo, {})
+    assert loaded.get("tracker.provider") == "github"
+    assert loaded.get("design.design_md_path") == "DESIGN.md"
+    for blocked in (
+        "tracker.linear.api_url",
+        "tracker.linear.token_env",
+        "design.stitch.allow_upload",
+        "design.stitch.api_url",
+        "design.stitch.token_env",
+    ):
+        assert blocked in loaded.project.ignored
+
+    status, message, _ = cfg.doctor_findings(repo, {})
+    assert status == cfg.STATUS_WARN
+    assert "tracker.linear.api_url" in message
+
+
+def test_doctor_warns_on_invalid_tracker_provider_and_paid_cost_at_zero_budget(tmp_path: Path):
+    repo = _project(tmp_path, {"tracker": {"provider": "jira"}})
+    status, message, _ = cfg.doctor_findings(repo, {})
+    assert status == cfg.STATUS_WARN and "jira" in message
+
+    repo_paid = _project(tmp_path / "paid", {"tracker": {"provider": "linear", "cost": "paid"}})
+    status, message, _ = cfg.doctor_findings(repo_paid, {})
+    assert status == cfg.STATUS_WARN and "paid" in message
+
+    repo_design_paid = _project(tmp_path / "dp", {"design": {"cost": "paid"}})
+    status, message, _ = cfg.doctor_findings(repo_design_paid, {})
+    assert status == cfg.STATUS_WARN and "design.cost" in message
+
+

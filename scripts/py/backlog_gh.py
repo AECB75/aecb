@@ -38,9 +38,19 @@ def _insert_after_section(text: str, block: str) -> str:
 
 
 def task_block(
-    title: str, task_id: str, epic: str | None, detail: str | None, issue: int | None = None
+    title: str,
+    task_id: str,
+    epic: str | None,
+    detail: str | None,
+    issue: int | None = None,
+    linear: str | None = None,
 ) -> str:
-    meta = f"id={task_id}" + (f" epic={epic}" if epic else "") + (f" issue={issue}" if issue else "")
+    meta = (
+        f"id={task_id}"
+        + (f" epic={epic}" if epic else "")
+        + (f" issue={issue}" if issue else "")
+        + (f" linear={linear}" if linear else "")
+    )
     lines = [f"- [ ] **{title}**", f"  <!-- aecb-task: {meta} -->"]
     if detail:
         lines.extend(f"  {line}" if line.strip() else "" for line in detail.splitlines())
@@ -66,6 +76,7 @@ def _insert_in_epic(text: str, backlog: Backlog, epic_id: str, block: str) -> st
 def op_add(
     ctx: Context, title: str, epic: str | None, task_id: str | None, detail: str | None,
     issue: int | None = None,
+    linear: str | None = None,
 ) -> str:
     path = ctx.repo.todo_path
     text = path.read_text(encoding=ENCODING) if path.exists() else "# Backlog\n\n## 1. Backlog Activo\n"
@@ -73,7 +84,7 @@ def op_add(
     new_id = validate_id(task_id) if task_id else slugify(title)
     if any(t.task_id == new_id for t in backlog.tasks):
         raise BacklogError(f"Ya existe una tarea con id '{new_id}'.")
-    block = task_block(title.strip(), new_id, epic, detail, issue=issue)
+    block = task_block(title.strip(), new_id, epic, detail, issue=issue, linear=linear)
     if epic:
         text = _insert_in_epic(text, backlog, validate_id(epic), block)
     else:
@@ -101,6 +112,29 @@ def link_task_issue(todo_path: Path, task: Task, issue_number: int) -> None:
             return
         idx += 1
     meta = f"id={task.task_id}" + (f" epic={task.epic}" if task.epic else "") + f" issue={issue_number}"
+    lines.insert(task.line_no + 1, f"  <!-- aecb-task: {meta} -->")
+    write_atomic(todo_path, "\n".join(lines) + "\n")
+
+
+def link_task_linear(todo_path: Path, task: Task, linear_id: str) -> None:
+    """Enlaza una tarea existente de TODO.md con un identificador de Linear (p. ej. ENG-42)."""
+    lines = todo_path.read_text(encoding=ENCODING).splitlines()
+    idx = task.line_no + 1
+    while idx < len(lines):
+        line = lines[idx]
+        if not line.startswith((" ", "\t")) and line.strip():
+            break
+        match = META_COMMENT.search(line)
+        if match:
+            body = match.group("body").strip()
+            updated = re.sub(r"\blinear=[^\s]+", f"linear={linear_id}", body)
+            if f"linear={linear_id}" not in updated:
+                updated = f"{updated} linear={linear_id}"
+            lines[idx] = f"  <!-- aecb-task: {updated} -->"
+            write_atomic(todo_path, "\n".join(lines) + "\n")
+            return
+        idx += 1
+    meta = f"id={task.task_id}" + (f" epic={task.epic}" if task.epic else "") + f" linear={linear_id}"
     lines.insert(task.line_no + 1, f"  <!-- aecb-task: {meta} -->")
     write_atomic(todo_path, "\n".join(lines) + "\n")
 
