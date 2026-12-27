@@ -76,6 +76,7 @@ TITLE_PREFIX = re.compile(r"^(?:\*\*)?(?:Tarea\s*:\s*)?", re.IGNORECASE)
 GH_ID_RE = re.compile(r"^gh-(\d+)(?:-|$)")
 EPIC_ISSUE_RE = re.compile(r"\(#(\d+)\)")
 GH_REF_RE = re.compile(r"(?:GH\s*#|issues/)(\d+)", re.IGNORECASE)
+LINEAR_ID_RE = re.compile(r"^[A-Z][A-Z0-9]{1,9}-[1-9]\d*$")
 
 
 class BacklogError(Exception):
@@ -159,6 +160,7 @@ class Task:
     done_mark: bool
     line_no: int
     issue: Optional[int] = None
+    linear: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -213,6 +215,11 @@ def _extract_issue(meta: Dict[str, str], task_id: str, title: str) -> Optional[i
     return int(m_ref.group(1)) if m_ref else None
 
 
+def _extract_linear(meta: Dict[str, str]) -> Optional[str]:
+    raw = meta.get("linear", "").strip()
+    return raw if raw and LINEAR_ID_RE.match(raw) else None
+
+
 def parse_backlog(text: str) -> Backlog:
     lines = text.splitlines()
     tasks: List[Task] = []
@@ -246,6 +253,7 @@ def parse_backlog(text: str) -> Backlog:
                 done_mark=task_match.group("mark").lower() == "x",
                 line_no=idx,
                 issue=_extract_issue(meta, task_id, title),
+                linear=_extract_linear(meta),
             )
         )
     return Backlog(tasks=tuple(tasks), epics=tuple(epics))

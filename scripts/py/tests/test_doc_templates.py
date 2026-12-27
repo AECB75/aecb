@@ -119,3 +119,52 @@ def test_dafo_templates_and_plan_section(tmp_path):
     assert dafo_plan_files and dafo_plan_files[0].name.startswith("DAFO_PLAN_")
     assert "## Común" in dafo_files[0].read_text(encoding="utf-8")
     assert dt.EXTENSION_MARKER not in dafo_plan_files[0].read_text(encoding="utf-8")
+
+
+def test_design_md_template_and_validator(tmp_path):
+    tmpl_rel = Path("design") / "DESIGN.md.tmpl"
+    assert (TEMPLATES / tmpl_rel).is_file()
+    assert (ECC_TEMPLATES / tmpl_rel).is_file()
+    tmpl_text = (TEMPLATES / tmpl_rel).read_text(encoding="utf-8").lower()
+    assert not [w for w in FORBIDDEN if w in tmpl_text]
+
+    valid_es = (
+        "# DESIGN.md\n\n"
+        "## 1. Identidad\nSistema editorial limpio.\n\n"
+        "## 2. Colores\nFondo `#ffffff`, texto `#111111`.\n\n"
+        "## 3. Tipografía\nInter 1rem base.\n\n"
+        "## 4. Layout y Breakpoints\nRejilla fluida xs a xl.\n\n"
+        "## 5. Accesibilidad\nContraste WCAG 2.2 AA >= 4.5:1.\n\n"
+        "## 6. Componentes\nBotón primario, tarjeta, estado vacío.\n"
+    )
+    valid_en = (
+        "# Design System\n\n"
+        "## Overview\nProduct visual overview.\n\n"
+        "## Palette\nPrimary `#112233`.\n\n"
+        "## Typography\nSans 1rem.\n\n"
+        "## Spacing\n4px grid.\n\n"
+        "## Accessibility\nWCAG 2.2 AA.\n\n"
+        "## Components\nButtons and inputs.\n"
+    )
+    assert dt.check_design_md(valid_es) == []
+    assert dt.check_design_md(valid_en) == []
+    assert dt.check_design_md("") != []
+    assert dt.check_design_md("# DESIGN.md\n\n## Identidad\nSolo uno.\n") != []
+    assert dt.check_design_md(valid_es.replace("Inter 1rem base.", "")) != []
+    assert dt.check_design_md(valid_es + "\nToken: lin_api_1234567890abcdef\n") != []
+    assert dt.check_design_md(valid_es + "\nKey: -----BEGIN PRIVATE KEY-----\n") != []
+
+    assert dt.check_design_system(tmp_path) == {}
+    (tmp_path / "DESIGN.md").write_text("# DESIGN.md\n\n## Identidad\nIncompleto.\n", encoding="utf-8")
+    assert "DESIGN.md" in dt.check_design_system(tmp_path)
+
+    gov = tmp_path / ".governance"
+    gov.mkdir()
+    (gov / "docs-map.json").write_text(
+        json.dumps({"schema_version": 2, "paths": {"design_system": "doc/CUSTOM_DESIGN.md"}}),
+        encoding="utf-8",
+    )
+    custom = tmp_path / "doc" / "CUSTOM_DESIGN.md"
+    custom.parent.mkdir(parents=True)
+    custom.write_text(valid_es, encoding="utf-8")
+    assert dt.check_design_system(tmp_path) == {}

@@ -36,6 +36,10 @@ def test_legacy_fallback_without_docs_map(tmp_path: Path) -> None:
     assert dmap.relative("adr_template") == "doc/adr/TEMPLATE_ADR.md"
     assert dmap.relative("postmortems") == "doc/post-mortem"
     assert dmap.relative("postmortem_template") == "doc/post-mortem/TEMPLATE_POSTMORTEM.md"
+    assert dmap.relative("design_system") == "DESIGN.md"
+    assert V2_DEFAULTS["design_system"] == "DESIGN.md"
+    assert V2_DEFAULTS["design_template"] == "doc/00-governance/templates/design/DESIGN.md.tmpl"
+    assert LEGACY_DEFAULTS["design_system"] == "DESIGN.md"
     assert dmap.resolve("todo") == (tmp_path / "doc" / "TODO.md").resolve()
     assert resolve_doc_rel(tmp_path, "todo_done") == "doc/TODO_DONE"
     assert resolve_doc_path(tmp_path, "ideas") == (tmp_path / "doc" / "IDEAS.md").resolve()

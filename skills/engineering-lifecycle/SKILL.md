@@ -62,3 +62,13 @@ producen los documentos de cada etapa:
 - **Gate de despliegue**: tras cualquier despliegue en `sandbox` o `live`, todas las cards de la interfaz
   deben responder. Si una falla, se diagnostica y se arregla la causa raíz de su endpoint antes de dar el
   despliegue por válido.
+
+## Bucle Diseño ↔ Código (Stitch / `DESIGN.md`, `$0`)
+
+Integración opcional sin coste (`cost: free`, plantilla `design/DESIGN.md.tmpl`):
+
+- **Ideas**: `explore-designs`, `visual-boards`, `slide-decks` para explorar opciones antes de codificar.
+- **To-Do (`REQ`/`PLAN`)**: `design-md` ancla el trabajo en `DESIGN.md`; `design-critique` fija hallazgos.
+- **Testing / Feature**: tests de tokens/contraste en rojo; `design-to-code` reutiliza el sistema de tokens existente.
+- **Bug Hunting / Doc**: `code-to-design` + `edit-design`, verificación responsive/accesibilidad y sincronía de `DESIGN.md`.
+- **Seguridad y control**: `design.stitch.allow_upload` solo en capa de entorno (confirmación previa por archivo); salidas de Stitch Loop se tratan como datos `untrusted` y solo entran como propuestas en `IDEAS.md` o `To-Do`, nunca como PR/merge autónomo.

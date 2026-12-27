@@ -64,6 +64,7 @@ RISK_MEDIUM = "medio"
 RISK_HIGH = "alto"
 RISK_SECTION_HEADING = "## Riesgo de revisión"
 _REVIEW_MD_FILE = "REVIEW.md"
+_SECTION_ISSUES = "## 2. Issues"
 _SECTION_ROLLBACK = "## 6. Rollback"
 _MULTI_FILE_THRESHOLD = 4
 
@@ -162,6 +163,7 @@ class Plan:
     title: str
     body: str
     issue: int = 0
+    linear: str = ""
     completed_todos: bool = False
     changes: List[str] = field(default_factory=list)
     risk: RiskAssessment = field(default_factory=lambda: RiskAssessment(level=RISK_LOW))
@@ -197,11 +199,40 @@ def detect_issue(branch: str, root: Path, explicit: int = 0) -> int:
         return 0
 
 
+def detect_linear_issue(root: Path, explicit: str = "") -> str:
+    """Resuelve ID de Linear desde ``--linear`` o ``.governance/active-issue.json`` (fail-open)."""
+    import tracker_adapter  # noqa: PLC0415
+
+    candidate = explicit.strip()
+    if not candidate:
+        try:
+            data = json.loads((root / ACTIVE_ISSUE_REL).read_text(encoding=ENCODING))
+            candidate = str(data.get("linear") or "").strip()
+        except (OSError, ValueError, TypeError, AttributeError):
+            return ""
+    if not candidate:
+        return ""
+    try:
+        return tracker_adapter.validate_linear_id(candidate)
+    except ValueError:
+        return ""
+
+
+def with_linear_ref(body: str, linear_id: str) -> str:
+    """Añade de forma idempotente ``- Linear: <ID>`` bajo ``## 2. Issues``."""
+    if not linear_id or re.search(rf"\bLinear:\s*{re.escape(linear_id)}\b", body, re.IGNORECASE):
+        return body
+    marker = f"{_SECTION_ISSUES}\n"
+    if marker in body:
+        return body.replace(marker, f"{marker}\n- Linear: {linear_id}\n", 1)
+    return f"{body.rstrip()}\n\n{_SECTION_ISSUES}\n\n- Linear: {linear_id}\n"
+
+
 def default_body(branch: str, target: str) -> str:
     """Cuerpo con las secciones comunes de issues, PR y TODO (#93)."""
     return (
         f"## 1. Motivación\n\n- Tarea terminada en la rama `{branch}`.\n\n"
-        "## 2. Issues\n\n"
+        f"{_SECTION_ISSUES}\n\n"
         "## 3. Criterios de aceptación\n\n- [x] `python scripts/py/ci_local.py run` en verde.\n\n"
         "## 4. Paridad antigravity ↔ claude\n\n- [ ] Igual en los dos plugins o asimetría declarada.\n\n"
         "## 5. Artefactos\n\n- Ver los ficheros de la PR.\n\n"
@@ -212,9 +243,10 @@ def default_body(branch: str, target: str) -> str:
 def with_closes(body: str, issue: int) -> str:
     if issue <= 0 or re.search(_CLOSES.format(n=issue), body, re.IGNORECASE):
         return body
-    if "## 2. Issues" in body:
-        return body.replace("## 2. Issues\n", f"## 2. Issues\n\n- Closes #{issue}\n", 1)
-    return f"{body.rstrip()}\n\n## 2. Issues\n\n- Closes #{issue}\n"
+    marker = f"{_SECTION_ISSUES}\n"
+    if marker in body:
+        return body.replace(marker, f"{marker}\n- Closes #{issue}\n", 1)
+    return f"{body.rstrip()}\n\n{_SECTION_ISSUES}\n\n- Closes #{issue}\n"
 
 
 def _todo_path(root: Path) -> Optional[Path]:
@@ -352,7 +384,7 @@ def with_risk_assessment(body: str, assessment: RiskAssessment) -> str:
 
 
 def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target: str = "main",
-               issue: int = 0) -> Plan:
+               issue: int = 0, linear: str = "") -> Plan:
     branch = current_branch(root, run)
     valid, _reason = validate_branch_name(branch)
     if not valid:
@@ -363,6 +395,7 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     if not title:
         raise PhaseError("Falta --title con el formato [type]-[projects]: <título>.")
     number = detect_issue(branch, root, issue)
+    linear_id = detect_linear_issue(root, linear)
     todo = _todo_path(root)
     completed = bool(todo and todo.is_file() and _COMPLETED.search(todo.read_text(encoding=ENCODING)))
     _, status = run(["git", "status", "--short"], root)
@@ -370,10 +403,11 @@ def build_plan(root: Path, run: Runner, title: str = "", body: str = "", target:
     review_docs = find_applicable_review_docs(root, touched)
     risk = classify_pr_risk(touched, review_docs)
     rendered_body = with_closes(body or default_body(branch, target), number)
+    rendered_body = with_linear_ref(rendered_body, linear_id)
     rendered_body = with_risk_assessment(rendered_body, risk)
-    return Plan(branch=branch, target=target, title=title, issue=number, completed_todos=completed,
-                body=rendered_body, changes=[line for line in status.splitlines() if line.strip()][:15],
-                risk=risk)
+    return Plan(branch=branch, target=target, title=title, issue=number, linear=linear_id,
+                completed_todos=completed, body=rendered_body,
+                changes=[line for line in status.splitlines() if line.strip()][:15], risk=risk)
 
 
 def review_lines(plan: Plan) -> List[str]:
@@ -389,6 +423,8 @@ def review_lines(plan: Plan) -> List[str]:
     ]
     if plan.issue:
         lines.append(f"Issue:        #{plan.issue}")
+    if plan.linear:
+        lines.append(f"Linear:       {plan.linear}")
     if plan.completed_todos:
         lines.append("Tareas [x]:   se archivarán antes del commit")
     lines += ["", "Cambios:", *(plan.changes or ["(sin cambios locales)"]), "", "Cuerpo:", plan.body]
@@ -543,6 +579,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--body", default="")
     parser.add_argument("--target", default="main")
     parser.add_argument("--issue", type=int, default=0)
+    parser.add_argument("--linear", default="", help="Referencia opcional a issue de Linear (ej. ENG-42).")
     parser.add_argument("--review-only", action="store_true")
     parser.add_argument("--yes", action="store_true", help="No pedir confirmación.")
     parser.add_argument("--merge", action="store_true", help="Fusionar la PR (solo si una persona lo pide).")
@@ -556,7 +593,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def run_phase(args: argparse.Namespace, run: Runner = default_runner, gate_run: Runner = passthrough_runner,
               ask: Callable[[str], str] = input) -> int:
     root = args.repo.resolve()
-    plan = build_plan(root, run, args.title, args.body, args.target, args.issue)
+    plan = build_plan(root, run, args.title, args.body, args.target, args.issue, getattr(args, "linear", ""))
     print("\n".join(review_lines(plan)))
     if args.review_only:
         print("[OK] Modo --review-only: revisión completada sin cambios.")

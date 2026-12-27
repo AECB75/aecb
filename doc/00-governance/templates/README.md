@@ -35,6 +35,7 @@ La fase 3 va antes que la 4 para que la documentación viaje en el mismo squash 
 | [`TEMPLATE_POSTMORTEM.md`](TEMPLATE_POSTMORTEM.md) | 5W, causa raíz y acciones (sin culpables). |
 | [`TEMPLATE_DAFO_PROYECTO.md`](TEMPLATE_DAFO_PROYECTO.md) | Matriz DAFO general por proyecto, mapa Mermaid y matriz CAME. |
 | [`TEMPLATE_DAFO_PLAN.md`](TEMPLATE_DAFO_PLAN.md) | Comparativa DAFO de propuestas de plan de acción y veredicto `GO/NO-GO`. |
+| [`design/DESIGN.md.tmpl`](design/DESIGN.md.tmpl) | Plantilla agnóstica de `DESIGN.md` compatible con Google Stitch y validada por `doc_templates.py`. |
 
 ## 3. Puntos de extensión
 

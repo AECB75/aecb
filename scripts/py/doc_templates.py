@@ -49,9 +49,25 @@ TRAILING_SECTIONS = ("Criterios de aceptación", "Paridad", "Preguntas abiertas"
 # Issues, PR y tareas de TODO.md comparten estas secciones, en este orden (#93).
 WORK_ITEM_SECTIONS = ("Motivación", "Criterios de aceptación", "Paridad", "Artefactos")
 GITHUB_TEMPLATES = (".github/pull_request_template.md", ".github/ISSUE_TEMPLATE")
+_DIR_AECB_CC = "aecb-cc"
+_DIR_GOVERNANCE = "00-governance"
+_DIR_TEMPLATES = "templates"
 REVIEW_MD_NAME = "REVIEW.md"
 REVIEW_MD_SECTIONS = ("Bloqueantes", "Nits ignorables", "Evidencia exigida")
-REVIEW_TEMPLATE_REL = Path("aecb-cc") / "project-template" / REVIEW_MD_NAME
+REVIEW_TEMPLATE_REL = Path(_DIR_AECB_CC) / "project-template" / REVIEW_MD_NAME
+DESIGN_MD_NAME = "DESIGN.md"
+DESIGN_TEMPLATE_REL = Path("doc") / _DIR_GOVERNANCE / _DIR_TEMPLATES / "design" / "DESIGN.md.tmpl"
+DESIGN_SECTION_GROUPS: Tuple[Tuple[str, ...], ...] = (
+    ("identidad", "identity", "overview", "visual theme"),
+    ("color", "colores", "palette", "paleta"),
+    ("tipografía", "tipografia", "typography"),
+    ("layout", "espaciado", "spacing", "breakpoints"),
+    ("accesibilidad", "accessibility", "wcag"),
+    ("componentes", "components"),
+)
+_DESIGN_SECRET_RE = re.compile(
+    r"(-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{20,}|lin_api_[A-Za-z0-9]{10,}|AIza[0-9A-Za-z_-]{20,})"
+)
 _REVIEW_IGNORED_DIRS = frozenset({
     ".git", "node_modules", ".pytest_cache", "__pycache__",
     ".venv", "venv", "target", "dist", ".angular",
@@ -60,8 +76,8 @@ _HEADING = re.compile(r"^## (?:\d+\.\s*)?(?P<title>.+?)\s*$", re.MULTILINE)
 
 # Plantillas que trae el plugin: en aecb viven en doc/; en claude, en templates/lifecycle/.
 PLUGIN_TEMPLATE_DIRS = (
-    _HERE.parent.parent / "doc" / "00-governance" / "templates",
-    _HERE.parent.parent / "templates" / "lifecycle",
+    _HERE.parent.parent / "doc" / _DIR_GOVERNANCE / _DIR_TEMPLATES,
+    _HERE.parent.parent / _DIR_TEMPLATES / "lifecycle",
 )
 
 
@@ -165,7 +181,7 @@ def find_review_files(repo_root: Path) -> List[Path]:
 def check_reviews(repo_root: Path) -> Dict[str, List[str]]:
     """Valida los contratos REVIEW.md por módulo y la plantilla de aecb-cc/project-template/."""
     report: Dict[str, List[str]] = {}
-    tpl_dir = repo_root / "aecb-cc" / "project-template"
+    tpl_dir = repo_root / _DIR_AECB_CC / "project-template"
     tpl_file = repo_root / REVIEW_TEMPLATE_REL
     if tpl_dir.is_dir() and not tpl_file.is_file():
         report[REVIEW_TEMPLATE_REL.as_posix()] = [f"falta la plantilla {REVIEW_TEMPLATE_REL.as_posix()}"]
@@ -236,6 +252,65 @@ def apply_extensions(text: str, kind: str, repo_root: Path) -> str:
     return re.sub(r"\n{3,}", "\n\n", rendered)
 
 
+def check_design_md(text: str) -> List[str]:
+    """Valida secciones clave ES/EN (no vacías) y ausencia de secretos en un DESIGN.md."""
+    if not text.strip():
+        return ["el archivo DESIGN.md está vacío"]
+    matches = list(_HEADING.finditer(text))
+    titles = [m.group("title").strip().lower() for m in matches]
+    problems: List[str] = []
+    for group in DESIGN_SECTION_GROUPS:
+        idx = next((i for i, t in enumerate(titles) if any(alias in t for alias in group)), -1)
+        if idx < 0:
+            problems.append(f"falta sección de DESIGN.md ({group[0]})")
+            continue
+        start = matches[idx].end()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        if not text[start:end].strip():
+            problems.append(f"la sección '{matches[idx].group('title').strip()}' está vacía")
+    if _DESIGN_SECRET_RE.search(text):
+        problems.append("posible secreto detectado en DESIGN.md")
+    return problems
+
+
+def _locate_design_md(repo_root: Path) -> Optional[Path]:
+    cfg_path = repo_root / DOCS_MAP_REL
+    if cfg_path.is_file():
+        try:
+            data = json.loads(cfg_path.read_text(encoding=ENCODING))
+        except (OSError, ValueError):
+            data = {}
+        paths = data.get("paths") if isinstance(data, dict) else None
+        rel = paths.get("design_system") if isinstance(paths, dict) else None
+        if isinstance(rel, str) and rel.strip():
+            candidate = _inside(repo_root, rel.strip())
+            if candidate is not None:
+                return candidate
+    root_design = repo_root / DESIGN_MD_NAME
+    return root_design if root_design.is_file() else None
+
+
+def check_design_system(repo_root: Path) -> Dict[str, List[str]]:
+    """Valida DESIGN.md si el repo lo declara o posee en raíz (y la plantilla si aplica)."""
+    report: Dict[str, List[str]] = {}
+    tmpl_dir = repo_root / "doc" / _DIR_GOVERNANCE / _DIR_TEMPLATES
+    tmpl_file = repo_root / DESIGN_TEMPLATE_REL
+    if tmpl_dir.is_dir() and not tmpl_file.is_file() and (repo_root / _DIR_AECB_CC).is_dir():
+        report[DESIGN_TEMPLATE_REL.as_posix()] = [f"falta la plantilla {DESIGN_TEMPLATE_REL.as_posix()}"]
+    design_file = _locate_design_md(repo_root)
+    if design_file is None:
+        return report
+    try:
+        content = design_file.read_text(encoding=ENCODING)
+    except OSError as exc:
+        report[design_file.relative_to(repo_root).as_posix()] = [f"no se pudo leer: {exc}"]
+        return report
+    problems = check_design_md(content)
+    if problems:
+        report[design_file.relative_to(repo_root).as_posix()] = problems
+    return report
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Esqueleto común de plantillas de documentos.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -244,7 +319,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_check.add_argument("--repo", type=Path, default=Path.cwd(), help="Repo cuyas plantillas de issues y PR se comprueban.")
     args = parser.parse_args(argv)
     folder = args.folder or next((d for d in PLUGIN_TEMPLATE_DIRS if d.is_dir()), PLUGIN_TEMPLATE_DIRS[0])
-    report = {**check_dir(folder), **check_github(args.repo), **check_reviews(args.repo)}
+    report = {
+        **check_dir(folder),
+        **check_github(args.repo),
+        **check_reviews(args.repo),
+        **check_design_system(args.repo),
+    }
     for name, problems in report.items():
         for problem in problems:
             print(f"[FAIL] {name}: {problem}")

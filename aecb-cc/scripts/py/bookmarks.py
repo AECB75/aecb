@@ -40,6 +40,7 @@ DEFAULT_WAIT_SECONDS = 10.0
 
 SOURCE_DRIFT_GC = "drift_gc"
 SOURCE_BACKLOG_GH_SYNC = "backlog_gh_sync"
+SOURCE_TRACKER_LINEAR = "tracker_linear_sync"
 SOURCE_TRIAGE = "triage"
 
 _K_SCHEMA = "schema_version"

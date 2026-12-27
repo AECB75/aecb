@@ -217,6 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--epic")
     p.add_argument("--id")
     p.add_argument("--issue", type=int, default=None, help="Número de GitHub Issue vinculada.")
+    p.add_argument("--linear", default=None, help="Identificador de issue en Linear (ej. ENG-42).")
     p.add_argument("--detail", help="Texto (p. ej. 7 fases) bajo la tarea.")
     p = sub.add_parser(CMD_GH_SYNC, help="Sincroniza TODO.md con GitHub Issues (#N).")
     p.add_argument("--create-missing", action="store_true", help="Crea GitHub Issues para tareas pendientes sin issue.")
@@ -265,13 +266,29 @@ def _render_rows(rows: Sequence[Dict[str, Any]]) -> List[str]:
     return out
 
 
+def _validate_linear_arg(args: argparse.Namespace) -> Optional[str]:
+    raw_linear = getattr(args, "linear", None)
+    if raw_linear is None:
+        return None
+    import tracker_adapter  # noqa: PLC0415
+
+    try:
+        return tracker_adapter.validate_linear_id(str(raw_linear))
+    except ValueError as exc:
+        raise BacklogError(str(exc)) from exc
+
+
 def _dispatch_simple(args: argparse.Namespace, ctx: Context) -> Tuple[Any, List[str]]:
     cmd = args.cmd
     if cmd == "init":
         created = op_init(ctx)
         return created, created
     if cmd == "add":
-        new_id = op_add(ctx, args.title, args.epic, args.id, args.detail, issue=getattr(args, "issue", None))
+        new_id = op_add(
+            ctx, args.title, args.epic, args.id, args.detail,
+            issue=getattr(args, "issue", None),
+            linear=_validate_linear_arg(args),
+        )
         return {"id": new_id}, [f"Tarea añadida: {new_id}"]
     if cmd == "list":
         if args.brief:
