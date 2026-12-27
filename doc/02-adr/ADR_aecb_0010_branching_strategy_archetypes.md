@@ -66,6 +66,13 @@ Formalizar dos arquetipos de estrategia de ramas declarables en `.governance/aec
 
 - Cada clon nuevo debe instalar los hooks locales (`install_git_hooks.py` o `core.hooksPath`) para activar la guarda `pre-push`.
 
+### Mitigations (#324)
+
+- **Clones nuevos**: `install_git_hooks.py --global-template` deja un `pre-push` ligero en `init.templateDir`. Se ejecuta una vez por máquina y llama al `pre-push` que versiona cada repositorio.
+- **Clones que ya existen**: `aecb-doctor` (`DOC-22`) y `SessionStart` avisan si falta `pre-push`; `aecb-doctor --fix` lo activa.
+- **Agentes**: `push_guard.py`, dentro de `hook_safety.py`, rechaza `--no-verify` y el push directo a las ramas de `git.protected_branches`, aunque el clon no tenga hooks. La promoción con `AECB_PROMOTE_FF=1` sigue permitida si no fuerza ni borra la rama.
+- **Lo que no cubre**: una persona que use `--no-verify` en un clon, o un comando que oculte la llamada a Git. Eso solo lo impide una regla en el servidor.
+
 ### Rollback
 
 - `< 2 min`: `git revert` del squash en `main` y `python scripts/py/sync_harness.py`.

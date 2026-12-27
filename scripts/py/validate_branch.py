@@ -77,6 +77,12 @@ def resolve_reserved_branches(repo_root: Path | None = None) -> frozenset[str]:
     return DEFAULT_RESERVED | frozenset(extra)
 
 
+def declared_protected_branches(repo_root: Path) -> frozenset[str]:
+    """Ramas protegidas si el repo las declara en `git.protected_branches`; vacío si no lo hace."""
+    declared = isinstance(_load_git_policy(repo_root).get("protected_branches"), list)
+    return resolve_reserved_branches(repo_root) if declared else frozenset()
+
+
 def resolve_allow_patch(repo_root: Path | None = None) -> bool:
     """True si el repositorio habilita ramas `patch/*` en `.governance/aecb.json`."""
     return bool(_load_git_policy(repo_root).get("allow_patch", False))

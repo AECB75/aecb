@@ -103,6 +103,7 @@ py-modules = [
     "pr_steward",
     "pr_steward_ops",
     "prompt_audit",
+    "push_guard",
     "repo_profiles",
     "runtime_probe",
     "sast_adapters",

@@ -3,7 +3,7 @@
 /aecb-doctor: diagnóstico de la instalación de aecb en Google Antigravity / Gemini (aecb_doctor.py).
 
 Revisa el plugin global (~/.gemini/config/plugins/aecb-agy), el repo aecb de origen
-y el proyecto actual con el catálogo común DOC-01..DOC-21 de doctor_core.py,
+y el proyecto actual con el catálogo común DOC-01..DOC-22 de doctor_core.py,
 el mismo que usa /aecb-doctor en Claude Code (paridad 1:1).
 
 Solo lectura por defecto. Con --fix propone arreglos seguros y los aplica tras

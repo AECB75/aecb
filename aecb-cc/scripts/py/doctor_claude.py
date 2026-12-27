@@ -4,7 +4,7 @@
 
 Revisa el plugin aecb-cc instalado en Claude Code (marketplace, plugin
 habilitado, copia en caché, hooks y comandos), el repo aecb de origen y el
-proyecto actual con el catálogo común DOC-01..DOC-21 de doctor_core.py, el
+proyecto actual con el catálogo común DOC-01..DOC-22 de doctor_core.py, el
 mismo que usa /aecb-doctor en Antigravity (paridad 1:1).
 
 Fuente propia de claude (no es un espejo). doctor_core.py, install_manifest.py

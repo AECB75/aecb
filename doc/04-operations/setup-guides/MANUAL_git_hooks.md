@@ -38,7 +38,27 @@ Los hooks viven en `scripts/py/hooks/` y se instalan mediante `scripts/py/instal
 python scripts/py/install_git_hooks.py --force
 ```
 
-### 2.2. Desinstalación
+### 2.2. Clones nuevos sin pasos manuales
+
+Una vez por máquina:
+
+```bash
+python scripts/py/install_git_hooks.py --global-template
+```
+
+Desde entonces, cada `git clone` o `git init` nace con un `pre-push` ligero. Ese hook busca `.githooks/pre-push`, `scripts/hooks/git/pre-push` o `scripts/py/hooks/pre-push` en el repositorio y lo ejecuta; si no hay ninguno, no hace nada. Si ya tienes un `init.templateDir` propio, se añade ahí, y un `pre-push` ajeno no se toca.
+
+Un push ejecuta entonces el `pre-push` que traiga el repositorio clonado. Revísalo antes de hacer push a un repositorio que no sea tuyo.
+
+Para un clon que ya existe, usa `aecb-doctor --fix` o este comando:
+
+```bash
+python scripts/py/install_git_hooks.py --shim --repo <ruta>
+```
+
+Para retirar la plantilla global, `--uninstall-global-template`.
+
+### 2.3. Desinstalación
 
 ```bash
 python scripts/py/install_git_hooks.py --uninstall
@@ -47,6 +67,8 @@ python scripts/py/install_git_hooks.py --uninstall
 ---
 
 ## 3. Mecanismos de Bypass en Emergencias
+
+Estos mecanismos son para personas. A los agentes, el hook `PreToolUse` les rechaza `--no-verify` y el push directo a una rama protegida.
 
 En situaciones excepcionales (por ejemplo, resolución de conflictos en vivo, rebases interactivos complejos o parches urgentes de infraestructura):
 

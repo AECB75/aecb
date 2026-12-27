@@ -29,6 +29,7 @@ if str(_HERE) not in sys.path:
 import aecb_config  # noqa: E402
 import aecb_private  # noqa: E402
 import hook_safety  # noqa: E402
+import install_git_hooks  # noqa: E402
 from instinct_manager import redact_secrets  # noqa: E402
 
 ENCODING = "utf-8"
@@ -156,6 +157,26 @@ def _hook_line(res: InitResult) -> str:
     return _clip(f"[session-init] FAIL (exit {res.returncode}){detail}", ONE_LINE_MAX)
 
 
+def _pre_push_notice(repo: Path) -> str:
+    """Aviso de una línea si el clon no tiene el ``pre-push`` que protege sus ramas (#324)."""
+    try:
+        missing = install_git_hooks.pre_push_missing(repo)
+    except (OSError, ValueError):
+        return ""
+    return "[git-hooks] Este clon no tiene pre-push: ejecuta /aecb-doctor --fix para activarlo." if missing else ""
+
+
+def _emit_hook(res: InitResult, notice: str, fmt: str) -> None:
+    lines = [line for line in (_hook_line(res) if res.status != STATUS_SKIP else "", notice) if line]
+    if not lines:
+        return
+    if fmt == FMT_CLAUDE:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                                                 "additionalContext": "\n".join(lines)}}, ensure_ascii=True))
+    elif res.status == STATUS_FAIL or notice:
+        print("\n".join(lines), file=sys.stderr)
+
+
 def _read_stdin_cwd() -> Path | None:
     try:
         raw = sys.stdin.read() if sys.stdin is not None and not sys.stdin.isatty() else ""
@@ -183,13 +204,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     repo = (args.repo or stdin_cwd or Path.cwd()).resolve()
     res = run_init(repo, timeout_s=args.timeout)
     if args.hook:
-        if res.status != STATUS_SKIP:
-            line = _hook_line(res)
-            if args.format == FMT_CLAUDE:
-                print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": line}},
-                                 ensure_ascii=True))
-            elif res.status == STATUS_FAIL:
-                print(line, file=sys.stderr)
+        _emit_hook(res, _pre_push_notice(repo), args.format)
         return 0
     if args.json:
         print(json.dumps(res.to_dict(), ensure_ascii=False))

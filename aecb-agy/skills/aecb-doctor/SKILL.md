@@ -57,4 +57,4 @@ python3 <PLUGIN>/scripts/py/aecb.py aecb-doctor --fix     # arreglos con confirm
 
 ## Paridad
 
-Claude Code: comando `/aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01..DOC-18, DOC-20, DOC-21` (`doctor_core.py`; `DOC-19` retirado).
+Claude Code: comando `/aecb-doctor`. Los dos ejecutan el mismo catálogo `DOC-01..DOC-18, DOC-20, DOC-21, DOC-22` (`doctor_core.py`; `DOC-19` retirado).
