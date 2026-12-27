@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-27: Google Stitch Loops, gratis antes de lanzar y de pago después (#332)
+
+1. **Skills**: `stitch-loop`, `design-md` y `enhance-prompt` (`cost: free`) y `stitch-loop-optimize` (`cost: paid`), con plantillas `.stitch/` y ejemplo MCP con la clave en `${STITCH_API_KEY}`. Guía en [`MANUAL_ui.md`](04-operations/runbooks/MANUAL_ui.md).
+2. **Presupuesto 0 $**: los perfiles con nombre y `skill_router.py` ya no ofrecen skills de pago; en `aecb-cc` viajan solo en el paquete `extras`.
+3. **Seguridad**: AgentShield detecta credenciales escritas en las cabeceras de un servidor MCP. Rollback (`< 2 min`): `git revert` del squash y `python scripts/py/sync_harness.py`.
+
+---
+
 ## 2026-12-27: Los clones sin hooks también quedan protegidos (#324)
 
 1. **Agentes**: [`push_guard.py`](../scripts/py/push_guard.py) rechaza `--no-verify` y el push directo a las ramas de `git.protected_branches`, con o sin hooks en el clon.

@@ -52,6 +52,7 @@ PLUGIN_ROOT_TOKEN = "${AECB_PLUGIN_ROOT}"
 HARNESS_AGY = "agy"
 PHASE_STATUS = stack_profiles.PHASE_STATUS
 PHASE_ALL = stack_profiles.PHASE_ALL
+NOTE_PAID_SKIPPED = "[-] Skill de pago omitida (presupuesto 0 $): "
 VALID_PHASES: tuple[str, ...] = (PHASE_STATUS, *stack_profiles.ALL_PROFILE_NAMES, PHASE_ALL)
 
 
@@ -77,9 +78,12 @@ def _stage_skills_and_agents(repo_root: Path, stage: Path, phase: str) -> list[s
     spec = stack_profiles.get_profile(phase)
     if spec is None:
         raise ValueError(f"Perfil desconocido: '{phase}'.")
+    blocked = stack_profiles.blocked_paid_skills(repo_root)
     for skill in spec.skills:
         src = skills_src / skill
-        if src.is_dir():
+        if skill in blocked:
+            notes.append(f"{NOTE_PAID_SKIPPED}{skill}")
+        elif src.is_dir():
             _copy_dir(src, skills_dst / skill)
             notes.append(f"[+] Skill instalada ({phase}): {skill}")
     for agent in spec.agents:
@@ -105,12 +109,11 @@ def _stage_all_catalog(
     if agents_src.is_dir():
         for agent in sorted(agents_src.glob("*.md")):
             shutil.copy2(agent, agents_dst / agent.name)
-    if skills_src.is_dir() and not aecb_config.paid_allowed(start=repo_root):
-        for paid in aecb_config.paid_skills(skills_src):
-            target = skills_dst / paid
-            if target.exists():
-                shutil.rmtree(target)
-                notes.append(f"[-] Skill de pago omitida (presupuesto 0 $): {paid}")
+    for paid in sorted(stack_profiles.blocked_paid_skills(repo_root)):
+        target = skills_dst / paid
+        if target.exists():
+            shutil.rmtree(target)
+            notes.append(f"{NOTE_PAID_SKIPPED}{paid}")
     notes.append("[OK] Catálogo completo optimizado sincronizado.")
     return notes
 

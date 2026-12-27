@@ -254,6 +254,35 @@ def _inspect_env_value(file_path: str, s_name: str, k: str, v: str) -> SecurityF
     return None
 
 
+_HEADER_SECRET_NAME = re.compile(r"(auth|key|secret|token|password|cookie|credential)", re.IGNORECASE)
+_HEADER_PLACEHOLDER = re.compile(r"(\$\{[A-Za-z_][A-Za-z0-9_]*(?::-)?\}|<[A-Za-z_][^<>]*>|\b(?:example|placeholder|dummy)\b)", re.IGNORECASE)
+_HEADER_SCHEME = re.compile(r"^(?:Bearer|Basic|Token|ApiKey)\s+", re.IGNORECASE)
+_HEADER_OPAQUE = re.compile(r"\b(?:ghp_|github_pat_|sk-|AIza|AKIA|ya29\.|xox[bp]-)[A-Za-z0-9_.-]{8,}")
+
+
+def _is_literal_header_secret(name: str, value: str) -> bool:
+    """``True`` si la cabecera lleva una credencial escrita, no ``${VAR}`` ni un placeholder."""
+    if _HEADER_OPAQUE.search(value):
+        return True
+    if not (_HEADER_SECRET_NAME.search(name) or _HEADER_SCHEME.match(value)):
+        return False
+    rest = _HEADER_PLACEHOLDER.sub("", _HEADER_SCHEME.sub("", value.strip()))
+    return bool(re.search(r"[A-Za-z0-9]", rest))
+
+
+def _check_server_headers(file_path: str, s_name: str, headers: Any) -> list[SecurityFinding]:
+    if not isinstance(headers, dict):
+        return []
+    return [
+        SecurityFinding(
+            rule_id=RULE_AGENTSHIELD_MCP_SECRET, severity=SEVERITY_HIGH, file_path=file_path, line=1,
+            message=f"Plaintext secret in MCP server '{s_name}' header '{name}'",
+        )
+        for name, value in headers.items()
+        if isinstance(value, str) and _is_literal_header_secret(str(name), value)
+    ]
+
+
 def _check_server_env(file_path: str, s_name: str, env_dict: Any) -> list[SecurityFinding]:
     if not isinstance(env_dict, dict):
         return []
@@ -361,6 +390,7 @@ def scan_agentshield_mcp(file_path: str, content: str) -> list[SecurityFinding]:
     for s_name, s_cfg in servers.items():
         if isinstance(s_cfg, dict):
             findings.extend(_check_server_env(file_path, s_name, _without_base_urls(s_cfg.get("env"))))
+            findings.extend(_check_server_headers(file_path, s_name, s_cfg.get("headers")))
             findings.extend(_base_url_findings(file_path, f"servidor MCP '{s_name}'", s_cfg.get("env")))
     return findings
 

@@ -21,6 +21,12 @@ import re
 import sys
 from collections.abc import Mapping, Sequence
 
+_THIS_DIR = Path(__file__).resolve().parent
+if str(_THIS_DIR) not in sys.path:
+    sys.path.insert(0, str(_THIS_DIR))
+
+import aecb_config  # noqa: E402
+
 CORE_PROFILE = "generic"
 PHASE_ALL = "all"
 PHASE_STATUS = "status"
@@ -29,6 +35,7 @@ DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
 DIR_ADAPTER_AGY = "aecb-agy"
 SKILL_SONAR = "sonarqube-quality-gate"
+STITCH_SKILLS: tuple[str, ...] = ("stitch-loop", "stitch-loop-optimize")
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
 RELEVANCE_MAX_TOPIC = 64
 RELEVANCE_MAX_FILES_READ = 10
@@ -69,6 +76,7 @@ PROFILES: dict[str, ProfileSpec] = {
             "agent-worktrees",
             "agent-self-evaluation",
             "devsecops-verification",
+            *STITCH_SKILLS,
         ),
         agents=(
             "planner.md",
@@ -125,6 +133,9 @@ PROFILES: dict[str, ProfileSpec] = {
             "angular-developer",
             "e2e-testing",
             SKILL_SONAR,
+            *STITCH_SKILLS,
+            "design-md",
+            "enhance-prompt",
         ),
         agents=(
             "typescript-reviewer.md",
@@ -322,16 +333,24 @@ def available_catalog(repo_root: Path) -> CatalogSets:
     return skills, agents
 
 
+def blocked_paid_skills(repo_root: Path) -> set[str]:
+    """Skills ``cost: paid`` de ``repo_root`` que el presupuesto actual no permite activar."""
+    if aecb_config.paid_allowed(start=repo_root):
+        return set()
+    return set(aecb_config.paid_skills(repo_root / DIR_SKILLS))
+
+
 def expected_catalog(
     repo_root: Path | None,
     phase: str,
     adapter_dir: str = DIR_ADAPTER_AGY,
     profiles: Mapping[str, ProfileSpec] | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]] | None:
-    """(skills, agentes) que instala ``phase`` en ``repo_root``; ``None`` si se desconoce."""
+    """(skills, agentes) que instala ``phase`` en ``repo_root``, sin las de pago con presupuesto 0 $; ``None`` si se desconoce."""
     if repo_root is None:
         return None
     avail_skills, avail_agents = available_catalog(repo_root)
+    avail_skills -= blocked_paid_skills(repo_root)
     extra = adapter_skills(repo_root, adapter_dir)
     if phase == PHASE_ALL:
         return tuple(sorted(avail_skills | set(extra))), tuple(sorted(avail_agents))

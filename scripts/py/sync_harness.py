@@ -37,6 +37,7 @@ logger = logging.getLogger("sync-harness")
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
+import aecb_config  # noqa: E402
 import harness_registry  # noqa: E402
 import stack_profiles  # noqa: E402
 
@@ -269,10 +270,13 @@ def plan_packs(repo_root: Path) -> dict[str, Catalog]:
     Reparto {paquete: (skills, agentes)}; la clave "" es el núcleo claude.
     Cada skill y cada agente vive en un solo paquete: lo que comparten dos o más
     stacks va al paquete "shared" (se instala junto al del stack) y nunca se repite
-    lo que ya trae el núcleo. Lo que no está en ningún perfil va a extras.
+    lo que ya trae el núcleo. Lo que no está en ningún perfil va a extras, igual que
+    las skills de pago: el espejo versionado no depende del presupuesto de cada máquina,
+    así que solo llegan a quien instala extras a propósito.
     """
     skills, agents = _available(repo_root)
-    profiles = read_profiles(repo_root)
+    paid = set(aecb_config.paid_skills(repo_root / DIR_SKILLS))
+    profiles = {name: (s - paid, a) for name, (s, a) in read_profiles(repo_root).items()}
     if CORE_PROFILE not in profiles:
         return {"": (skills, agents)}
     core_skills = profiles[CORE_PROFILE][0] & skills

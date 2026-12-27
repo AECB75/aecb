@@ -11,14 +11,9 @@
 
 ## 1. Backlog Activo
 
-## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`)
+## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`) (cerrada 2026-12-27)
 
-> Mitiga la dependencia del hook local `pre-push` en repos privados sin *rulesets*: plantilla global de Git, detección en `aecb-doctor`/`SessionStart` y bloqueo determinista en `PreToolUse`.
-
-- [ ] **[feat]-[aecb,scripts,doc]: mitigar dependencia manual de hooks locales en clones nuevos y endurecer PreToolUse (ADR-0010)** (`P2 (Medio / M)`)
-  <!-- aecb-task: id=feat-mitigar-hooks-locales-clones-nuevos issue=324 -->
-  - Issue: [#324](https://github.com/AECB75/aecb/issues/324)
-  - Etiquetas: `type:feat`, `harness:both`, `area:scripts`, `area:infra`, `priority:2`
+> `#324` entregada: plantilla global de Git, `DOC-22` en `aecb-doctor`, aviso en `SessionStart` y bloqueo en `PreToolUse`. Google Stitch Loops (`#332`) entregada el mismo día: [`PLAN_google_stitch_loops.md`](plans/PLAN_google_stitch_loops.md).
 
 ## Épica: `SECURITY.md` en todos los proyectos (`DOC-21`) (cerrada 2026-12-20)
 

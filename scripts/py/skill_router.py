@@ -59,7 +59,7 @@ EXT_HINTS: dict[str, tuple[str, ...]] = {
     ".ts": (K_TYPESCRIPT, "angular"), ".tsx": (K_TYPESCRIPT, "frontend"), ".md": ("docs", K_MARKDOWN, "documentation"),
     ".sql": ("postgres", "database", "migrations"), ".yml": ("docker", "deployment", K_KUBERNETES), ".yaml": ("docker", "deployment", K_KUBERNETES),
 }
-BLOCKED_SKILLS = frozenset({"security-review", "agent-security-hardening", "springboot-security", "devsecops-verification", "mcp-dependency-review", "secrets-manager"})
+BLOCKED_SKILLS = frozenset({"security-review", "agent-security-hardening", "springboot-security", "devsecops-verification", "mcp-dependency-review", "secrets-manager", "stitch-loop", "stitch-loop-optimize"})
 BLOCK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("secretos o credenciales", re.compile(r"\b(?:secret|secreto|secretos|credential|credencial|credenciales|password|passwd|contrasena|api[_-]?key|token|private[_\s-]?key|id_rsa|sk-[a-z0-9_-]{8,}|gh[pousr]_[a-z0-9]{8,}|akia[0-9a-z]{8,})\b|(?<![a-z0-9])\.env(?:\.[a-z0-9_-]+)?(?![a-z0-9])|\.(?:pem|key|pfx|p12)\b")),
     ("rutas privadas (aecb_private)", re.compile(r"\b(?:aecb_private|private_globs|private_policy)\b|secrets/")),
@@ -184,10 +184,11 @@ def _active_allowlist(repo_root: Path) -> tuple[str, set[str] | None, set[str] |
     return ",".join(sorted(set(profiles))), allowed_s, allowed_a
 
 
-def _collect_skills(skills_dir: Path, allow: set[str] | None) -> list[CatalogEntry]:
+def _collect_skills(skills_dir: Path, allow: set[str] | None, paid_ok: bool = True) -> list[CatalogEntry]:
     if not skills_dir.is_dir():
         return []
-    items = (_read_entry(c / "SKILL.md", KIND_SKILL, c.name) for c in sorted(skills_dir.iterdir()) if c.is_dir() and (allow is None or c.name in allow))
+    blocked = set() if paid_ok else set(aecb_config.paid_skills(skills_dir))
+    items = (_read_entry(c / "SKILL.md", KIND_SKILL, c.name) for c in sorted(skills_dir.iterdir()) if c.is_dir() and c.name not in blocked and (allow is None or c.name in allow))
     return [i for i in items if i is not None]
 
 
@@ -208,12 +209,14 @@ def _dir_mtime(folder: Path) -> int:
 def index_catalog(repo_root: Path) -> list[CatalogEntry]:
     root = repo_root.resolve()
     prof_sig, allow_s, allow_a = _active_allowlist(root)
+    paid_ok = aecb_config.paid_allowed(start=root)
+    prof_sig = f"{prof_sig}|paid={paid_ok}"
     skills_dir, agents_dir = root / DIR_SKILLS, root / DIR_AGENTS
     dir_sig = (_dir_mtime(skills_dir), _dir_mtime(agents_dir), prof_sig)
     hit = _DIR_CACHE.get((root, prof_sig))
     if hit and hit[0] == dir_sig:
         return hit[1]
-    entries = _collect_skills(skills_dir, allow_s) + _collect_agents(agents_dir, allow_a)
+    entries = _collect_skills(skills_dir, allow_s, paid_ok) + _collect_agents(agents_dir, allow_a)
     _DIR_CACHE[(root, prof_sig)] = (dir_sig, entries)
     return entries
 

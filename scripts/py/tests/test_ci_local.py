@@ -92,7 +92,7 @@ def test_budget_defaults_to_zero(tmp_path: Path) -> None:
 
 
 def test_paid_skills_declared(tmp_path: Path) -> None:
-    assert aecb_config.paid_skills(_REPO_ROOT / "skills") == []
+    assert aecb_config.paid_skills(_REPO_ROOT / "skills") == ["stitch-loop-optimize"]
     sample = tmp_path / "paid-demo"
     sample.mkdir()
     (sample / "SKILL.md").write_text("---\nname: paid-demo\ncost: paid\n---\n", encoding="utf-8")
