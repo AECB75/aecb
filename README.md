@@ -91,7 +91,7 @@ flowchart LR
 
 | Pieza | Qué contiene | Cómo llega al harness / distribución |
 | :--- | :--- | :--- |
-| **Raíz** | [`rules/AGENTS.md`](rules/AGENTS.md), perfil `generic` (15 skills y 13 subagentes), catálogo Tier 2 y motores Python `$0` en `scripts/py/` (`DOC-18` incluido). | No se instala por sí sola; gobierna la construcción y auditoría. |
+| **Raíz** | [`rules/AGENTS.md`](rules/AGENTS.md), perfil `generic` (17 skills y 13 subagentes), catálogo Tier 2 y motores Python `$0` en `scripts/py/` (`DOC-18` incluido). | No se instala por sí sola; gobierna la construcción y auditoría. |
 | **[`aecb-agy`](aecb-agy/)** | Adaptador de Antigravity: [`plugin.json`](aecb-agy/plugin.json), [`hooks.json`](aecb-agy/hooks.json) (`SessionStart`, `PreToolUse`, `PostToolUse`, `Stop`) y skills propias (`aecb-doctor`, `aecb-ui`). | `aecb-sync` compone adaptador + raíz en `~/.gemini/config/plugins/aecb-agy`. |
 | **[`aecb-cc`](aecb-cc/README.md)** | Adaptador de Claude Code (`.claude-plugin/`, `hooks/`, `commands/`, [`project-template/`](aecb-cc/project-template/CLAUDE.md)) y espejo generado ([`sync_harness.py`](scripts/py/sync_harness.py)). | Marketplace `aecb`; 7 packs de stack `aecb-<perfil>` (`ADR-0009`). |
 | **[`aecb-llm`](aecb-llm/)** | Addon opcional de conector LLM y proxy MCP: servidor único [`aecb_llm_mcp.py`](aecb-llm/scripts/py/aecb_llm_mcp.py) (`aecb-llm`), conector HTTP remoto y telemetría. | Opcional (`python install.py aecb-llm`); los cores funcionan sin él. |

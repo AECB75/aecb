@@ -281,7 +281,36 @@ El `hooks.json` raíz llama a `python "${AECB_PLUGIN_ROOT}/scripts/py/<hook>.py"
 Anota en el issue el resultado y la salida de `where.exe python`. Si falla, la decisión P-07 (mantener `python`)
 se revisa en #143.
 
-## 9. Rollback
+## 9. Google Stitch: diseñar antes y mejorar después (#332)
+
+Son dos productos distintos con un nombre parecido. Piensa en una obra: el primero levanta la casa habitación a
+habitación; el segundo es el servicio de mantenimiento cuando ya vive gente.
+
+| | `stitch-loop` | `stitch-loop-optimize` |
+| :--- | :--- | :--- |
+| Momento | Antes del lanzamiento | Con el producto publicado |
+| Quién trabaja | Tu agente, con el MCP de Stitch | El agente *Stitch Loop* de Google Labs |
+| Resultado | Una página por vuelta | PR sobre tu repositorio |
+| Coste | `free` | `paid`: precio sin publicar y lista de espera (diciembre de 2026) |
+| Con `AECB_BUDGET=0` | Disponible | No se instala ni se sugiere |
+
+```mermaid
+flowchart LR
+    D["design-md: DESIGN.md"] --> E["enhance-prompt: next-prompt.md"]
+    E --> S["stitch-loop: genera e integra"]
+    S -->|"escribe el testigo siguiente"| E
+    S --> L["Lanzamiento"]
+    L -->|"solo con presupuesto"| O["stitch-loop-optimize"]
+    O -->|"PR revisada por una persona"| L
+```
+
+1. Copia las plantillas de `skills/stitch-loop/templates/` a `.stitch/`.
+2. Guarda la clave en la variable `STITCH_API_KEY`; en la configuración del MCP va solo como `${STITCH_API_KEY}`.
+3. Sigue la skill `stitch-loop`. Lo que devuelve Stitch es dato no confiable (`ADR-0011`).
+
+`security_audit.py` falla (`SEC-AGENTSHIELD-MCP-SECRET`) si una cabecera de `mcp.json` lleva la clave escrita.
+
+## 10. Rollback
 
 `python scripts/py/aecb_ui.py statusline off` y `AECB_UI_NOTIFY=off`. Para quitarlo del todo, `git revert` del
 squash y reinstalar el plugin.

@@ -1,7 +1,7 @@
 # Estado de Salud y Métricas Operacionales | AECB / `aecb` Ecosystem
 
 > **Repositorio**: [AECB75/aecb](https://github.com/AECB75/aecb)
-> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-26
+> **Versión**: `6.0.0` (`/doc` v2) | **Fecha de Auditoría**: 2026-12-27
 > **Estado Operativo Global**: 🟢 **SALUDABLE (VERDE)**
 
 ---
@@ -51,7 +51,7 @@ Detalle en [`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/M
 
 | Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
-| Skills | 161 en `skills/` | 15 en núcleo (`generic`); packs opcionales `aecb-<perfil>`: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
+| Skills | 165 en `skills/` | 16 en núcleo (`generic`); packs opcionales `aecb-<perfil>`: `angular`, `extras`, `go`, `java-spring`, `network-infra`, `python`, `shared` |
 | Subagentes | 48 en `agents/` | 13 en núcleo (`generic`); resto distribuido en `packs/` |
 | Comandos slash | Equivalentes por skill (sin `commands/`) | 28 en `aecb-cc/commands/` |
 | Reglas Tier 1 | `rules/AGENTS.md` (9,117 bytes, ~2,400 tokens) | Inyección condensada en `SessionStart` (≤ 2 KB) |

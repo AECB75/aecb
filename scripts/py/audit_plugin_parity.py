@@ -337,7 +337,7 @@ def _check_claude_plugin(repo_root: Path, root_version: str, discrepancies: list
 CI_TEMPLATE = Path("templates") / "github-actions" / "ci-quality-gate.yml"
 _RUN_LINE = re.compile(r"^\s*(?:-\s*)?run:\s*(\|)?\s*(.*)$")
 _ALLOWED_RUN = re.compile(r"^(npm install|python -m pip install|pip install|python scripts/py/ci_local\.py run)")
-_PAID_HINT = re.compile(r"(EXA_API_KEY|FIRECRAWL_API_KEY|exa MCP|firecrawl)", re.IGNORECASE)
+_PAID_HINT = re.compile(r"(EXA_API_KEY|FIRECRAWL_API_KEY|exa MCP|firecrawl|stitch\.google\.com/loop)", re.IGNORECASE)
 
 
 def _template_commands(text: str) -> list[str]:

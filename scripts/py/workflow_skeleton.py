@@ -67,6 +67,7 @@ OWN_WORKFLOWS = frozenset({
     "aecb-secdev/commands/secdev-check", "aecb-secdev/commands/secdev-triage", "aecb-secdev/commands/secdev-gate",
     "skills/agent-worktrees", "skills/shared-backlog",
     "skills/engineering-lifecycle", "skills/todo-lifecycle", "skills/gemini-deep-ops",
+    "skills/stitch-loop", "skills/stitch-loop-optimize", "skills/design-md", "skills/enhance-prompt",
     "commands/aecb-doctor", "aecb-llm/commands/aecb-llm", "commands/aecb-todo", "commands/aecb-worktree",
     "commands/epic-claim", "commands/epic-close", "commands/epic-decompose", "commands/epic-sync",
     "commands/pr-steward",

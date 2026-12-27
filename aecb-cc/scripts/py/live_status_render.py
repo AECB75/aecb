@@ -309,9 +309,11 @@ def update_status_markdown(existing: str, snap: LiveSnapshot, forbidden_terms: S
         text = _VERSION_LINE_RE.sub(header_line, text, count=1)
 
     text = _replace_or_insert_block(text, MARKER_CATALOG_START, MARKER_CATALOG_END, render_catalog_block(snap), "3. Catálogo")
-    text = _replace_or_insert_block(
-        text, MARKER_TRACE_START, MARKER_TRACE_END, render_traceability_block(), "4. Trazabilidad Two-Tier (ADR-0001 -> ADR-0004)"
-    )
+    # La tabla de trazabilidad se amplía a mano con cada ADR: solo se siembra si falta, nunca se pisa.
+    if MARKER_TRACE_START not in text:
+        text = _replace_or_insert_block(
+            text, MARKER_TRACE_START, MARKER_TRACE_END, render_traceability_block(), "4. Trazabilidad Two-Tier (ADR-0001 -> ADR-0004)"
+        )
     text = _replace_or_insert_block(
         text,
         MARKER_TELEMETRY_START,

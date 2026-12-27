@@ -175,6 +175,15 @@ def test_sync_updates_status_md_and_live_page_idempotently(sample_repo: Path, sa
     assert status_again.count(ls.MARKER_CATALOG_START) == 1
 
 
+def test_sync_keeps_handwritten_traceability_rows(sample_repo: Path, sample_home: Path) -> None:
+    snap = ls.collect_snapshot(sample_repo, home=sample_home)
+    end = "<!-- aecb-live-traceability:end -->"
+    seeded = ls.update_status_markdown("", snap)
+    assert seeded.count(end) == 1
+    row = "| `v9.9.9` | 2026-12-27 | Fila escrita a mano |"
+    assert row in ls.update_status_markdown(seeded.replace(end, f"{row}\n{end}"), snap)
+
+
 def test_check_detects_missing_or_stale_status(sample_repo: Path) -> None:
     problems = ls.check_status_doc(sample_repo)
     assert problems
