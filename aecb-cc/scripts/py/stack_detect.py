@@ -26,7 +26,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Dict, Iterator, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Iterator, Sequence
 
 ENCODING = "utf-8"
 PROFILES_FILE = ".governance/aecb-profiles.json"
@@ -39,7 +40,7 @@ FORMAT_AGY = "agy"
 IGNORED_DIRS = frozenset({"node_modules", "vendor", "target", "build", "dist", "venv", "__pycache__", "packs"})
 
 # Orden estable: el mismo que los perfiles de stack_profiles.py.
-MARKERS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+MARKERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("network-infra", ("Dockerfile", "Containerfile", "docker-compose.y*ml", "compose.y*ml", "Chart.yaml",
                        "kustomization.y*ml", "*.tf")),
     ("java-spring", ("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts")),
@@ -63,7 +64,7 @@ def _names(repo: Path) -> Iterator[str]:
             yield name
 
 
-def detect(repo: Path) -> Tuple[str, ...]:
+def detect(repo: Path) -> tuple[str, ...]:
     """Perfiles de stack que encajan con los ficheros del repositorio, en orden estable."""
     if not repo.is_dir():
         return ()
@@ -75,7 +76,7 @@ def detect(repo: Path) -> Tuple[str, ...]:
     return tuple(found)
 
 
-def _read_profiles(path: Path) -> Optional[Tuple[str, ...]]:
+def _read_profiles(path: Path) -> tuple[str, ...] | None:
     if not path.is_file():
         return None
     try:
@@ -86,12 +87,12 @@ def _read_profiles(path: Path) -> Optional[Tuple[str, ...]]:
     return tuple(p for p in raw if isinstance(p, str) and p) if isinstance(raw, list) else ()
 
 
-def declared(repo: Path) -> Optional[Tuple[str, ...]]:
+def declared(repo: Path) -> tuple[str, ...] | None:
     """Perfiles de ``.governance/aecb-profiles.json``; ``None`` si el repo no los declara."""
     return _read_profiles(repo / PROFILES_FILE)
 
 
-def installed(repo: Path) -> Tuple[str, ...]:
+def installed(repo: Path) -> tuple[str, ...]:
     """Perfiles que ``repo_profiles.py`` dejó instalados en ``.agents/``."""
     return _read_profiles(repo / LOCK_PATH) or ()
 
@@ -107,13 +108,13 @@ def session_hint(repo: Path) -> str:
             f"`python3 scripts/py/aecb_sync.py --repo <ruta> --auto`, o decláralos en `{PROFILES_FILE}`.")
 
 
-def _hook_repo(payload: Dict[str, Any]) -> Path:
+def _hook_repo(payload: dict[str, Any]) -> Path:
     paths = payload.get("workspacePaths")
     first = paths[0] if isinstance(paths, list) and paths else ""
     return Path(str(payload.get("cwd") or first or Path.cwd()))
 
 
-def _read_stdin() -> Dict[str, Any]:
+def _read_stdin() -> dict[str, Any]:
     try:
         data = json.loads(sys.stdin.read() or "{}")
     except (OSError, ValueError):
@@ -129,7 +130,7 @@ def hook_output(hint: str, fmt: str) -> str:
     return hint
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Detecta el stack de un repositorio sin escribir nada.")
     parser.add_argument("--repo", type=Path, default=None, help="Raíz del repositorio (por defecto, el actual).")
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
@@ -138,7 +139,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     if args.hook:
         try:

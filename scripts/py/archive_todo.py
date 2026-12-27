@@ -19,7 +19,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _SCRIPT_DIR: str = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -40,7 +40,7 @@ STATUS_COMPLETED: str = "COMPLETED"
 DEFAULT_DONE_DIR_NAME: str = "TODO_DONE"
 
 
-def get_current_git_meta() -> Tuple[str, str]:
+def get_current_git_meta() -> tuple[str, str]:
     import subprocess
     branch: str = "main"
     sha: str = "HEAD"
@@ -59,7 +59,7 @@ def get_current_git_meta() -> Tuple[str, str]:
 @dataclass(frozen=True)
 class ExtractedTask:
     title: str
-    body_lines: Tuple[str, ...]
+    body_lines: tuple[str, ...]
     raw_header: str
 
 
@@ -95,9 +95,9 @@ def adjust_relative_links(text: str, source_dir: Path, target_dir: Path) -> str:
 
 def format_archive_document(
     task: ExtractedTask,
-    source_dir: Optional[Path] = None,
-    target_dir: Optional[Path] = None,
-    notes: Optional[str] = None,
+    source_dir: Path | None = None,
+    target_dir: Path | None = None,
+    notes: str | None = None,
 ) -> str:
     now: datetime = datetime.now()
     ts_iso: str = now.strftime("%Y-%m-%d %H:%M:%S")
@@ -107,7 +107,7 @@ def format_archive_document(
         adjusted_title = adjust_relative_links(adjusted_title, source_dir, target_dir)
 
     clean_heading_title: str = adjusted_title.rstrip(".:,;!? \t")
-    doc_lines: List[str] = [
+    doc_lines: list[str] = [
         "---",
         f"title: \"{adjusted_title}\"",
         f"status: {STATUS_COMPLETED}",
@@ -156,8 +156,8 @@ def format_archive_document(
     return re.sub(r"\n{3,}", "\n\n", "\n".join(doc_lines))
 
 
-def _extract_task_body(lines: Sequence[str], start_idx: int, indent_level: int) -> Tuple[List[str], int]:
-    body_lines: List[str] = []
+def _extract_task_body(lines: Sequence[str], start_idx: int, indent_level: int) -> tuple[list[str], int]:
+    body_lines: list[str] = []
     idx = start_idx
     total = len(lines)
     while idx < total:
@@ -177,16 +177,16 @@ def _extract_task_body(lines: Sequence[str], start_idx: int, indent_level: int) 
     return body_lines, idx
 
 
-def parse_todo_file(lines: Sequence[str]) -> Tuple[List[ExtractedTask], List[str]]:
-    remaining_lines: List[str] = []
-    extracted_tasks: List[ExtractedTask] = []
+def parse_todo_file(lines: Sequence[str]) -> tuple[list[ExtractedTask], list[str]]:
+    remaining_lines: list[str] = []
+    extracted_tasks: list[ExtractedTask] = []
 
     idx: int = 0
     total_lines: int = len(lines)
 
     while idx < total_lines:
         line: str = lines[idx]
-        match: Optional[re.Match[str]] = COMPLETED_PATTERN.match(line)
+        match: re.Match[str] | None = COMPLETED_PATTERN.match(line)
         if match:
             indent: str = match.group(1)
             raw_title: str = match.group(2).strip()
@@ -205,8 +205,8 @@ def parse_todo_file(lines: Sequence[str]) -> Tuple[List[ExtractedTask], List[str
 def archive_task_file(
     task: ExtractedTask,
     done_dir: Path,
-    source_dir: Optional[Path] = None,
-    notes: Optional[str] = None,
+    source_dir: Path | None = None,
+    notes: str | None = None,
 ) -> Path:
     done_dir.mkdir(parents=True, exist_ok=True)
     slug: str = slugify_title(task.title)
@@ -227,11 +227,11 @@ def archive_task_file(
 
 def _filter_tasks(
     extracted_tasks: Sequence[ExtractedTask],
-    target_title: Optional[str],
+    target_title: str | None,
     archive_all: bool,
-) -> Tuple[List[ExtractedTask], List[ExtractedTask]]:
-    tasks_to_archive: List[ExtractedTask] = []
-    tasks_to_keep: List[ExtractedTask] = []
+) -> tuple[list[ExtractedTask], list[ExtractedTask]]:
+    tasks_to_archive: list[ExtractedTask] = []
+    tasks_to_keep: list[ExtractedTask] = []
 
     for task in extracted_tasks:
         should_archive: bool = archive_all
@@ -248,10 +248,10 @@ def _filter_tasks(
 
 def process_archive(
     todo_path: Path,
-    done_dir: Optional[Path] = None,
-    target_title: Optional[str] = None,
+    done_dir: Path | None = None,
+    target_title: str | None = None,
     archive_all: bool = False,
-    notes: Optional[str] = None,
+    notes: str | None = None,
     dry_run: bool = False,
 ) -> int:
     if not todo_path.is_file():
@@ -260,7 +260,7 @@ def process_archive(
 
     target_done_dir: Path = done_dir or (todo_path.parent / DEFAULT_DONE_DIR_NAME)
     content: str = todo_path.read_text(encoding="utf-8", errors="replace")
-    lines: List[str] = content.splitlines()
+    lines: list[str] = content.splitlines()
 
     extracted_tasks, remaining_lines = parse_todo_file(lines)
     if not extracted_tasks:
@@ -272,7 +272,7 @@ def process_archive(
         logger.info("Ninguna tarea completada coincide con el filtro: %s", target_title)
         return 0
 
-    final_lines: List[str] = list(remaining_lines)
+    final_lines: list[str] = list(remaining_lines)
     for kept in tasks_to_keep:
         final_lines.append(kept.raw_header)
         final_lines.extend(kept.body_lines)
@@ -297,7 +297,7 @@ def process_archive(
     return 0
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Archiva tareas completadas (- [x]) de TODO.md hacia done/TODO_<title>_TS.md"
     )
@@ -311,7 +311,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     if not args.complete and not args.all_completed:
         args.all_completed = True

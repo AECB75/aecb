@@ -21,7 +21,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from collections.abc import Callable, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent
 DIR_SCRIPTS = "scripts"
@@ -41,7 +41,7 @@ import harness_registry  # noqa: E402
 ENCODING = "utf-8"
 DEFAULT_PYTHON_BIN = "python3"
 DEFAULT_TARGET = "aecb-agy"
-DEPRECATED_ALIASES: Dict[str, str] = {
+DEPRECATED_ALIASES: dict[str, str] = {
     "claude": "El target 'claude' está deprecado; usa 'aecb-cc' o 'cc'.",
 }
 PROFILE_MINIMAL = "minimal"
@@ -75,18 +75,18 @@ STATUS_MISSING = "no instalado"
 class TargetSpec:
     canonical: str
     mode: str
-    harness: Optional[harness_registry.Harness] = None
-    addon: Optional[harness_registry.Addon] = None
+    harness: harness_registry.Harness | None = None
+    addon: harness_registry.Addon | None = None
 
 
 @dataclass(frozen=True)
 class InstallContext:
     repo_root: Path
-    destination: Optional[Path]
+    destination: Path | None
     profile: str
     no_plugin: bool
     no_register_mcp: bool
-    python: Optional[str] = None
+    python: str | None = None
     dry_run: bool = False
     force: bool = False
     clean: bool = False
@@ -102,15 +102,15 @@ def _load_registry(repo_root: Path) -> harness_registry.Registry:
         return harness_registry.load(REPO_ROOT)
 
 
-def _register_aliases(aliases: Dict[str, TargetSpec], spec: TargetSpec, *names: str) -> None:
+def _register_aliases(aliases: dict[str, TargetSpec], spec: TargetSpec, *names: str) -> None:
     for name in names:
         if name and name not in aliases:
             aliases[name] = spec
 
 
-def build_target_map(registry: harness_registry.Registry) -> Tuple[Dict[str, TargetSpec], Tuple[str, ...]]:
+def build_target_map(registry: harness_registry.Registry) -> tuple[dict[str, TargetSpec], tuple[str, ...]]:
     """Construye el mapa de alias -> TargetSpec desde harnesses.json."""
-    aliases: Dict[str, TargetSpec] = {}
+    aliases: dict[str, TargetSpec] = {}
     canonicals: list[str] = []
     for harness in registry.harnesses.values():
         mode = MODE_MIRROR_HARNESS if harness.mirror else MODE_SYNC_HARNESS
@@ -300,7 +300,7 @@ def _default_addon_dest(addon: harness_registry.Addon) -> Path:
     return Path(raw).expanduser() if raw else Path.home() / DEFAULT_PLUGINS_HOME / addon.plugin_id
 
 
-def _rewrite_installed_mcp_json(mcp_path: Path, python: Optional[str]) -> None:
+def _rewrite_installed_mcp_json(mcp_path: Path, python: str | None) -> None:
     """Reescribe ``command`` en la copia instalada de ``.mcp.json`` con el intérprete resuelto."""
     data = json.loads(mcp_path.read_text(encoding=ENCODING))
     servers = data.get("mcpServers") if isinstance(data, dict) else None
@@ -312,7 +312,7 @@ def _rewrite_installed_mcp_json(mcp_path: Path, python: Optional[str]) -> None:
     mcp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding=ENCODING)
 
 
-def _render_addon_files(addon: harness_registry.Addon, dest: Path, python: Optional[str]) -> None:
+def _render_addon_files(addon: harness_registry.Addon, dest: Path, python: str | None) -> None:
     hooks_dst = dest / addon.hooks.get("agy", FILE_HOOKS_JSON)
     if hooks_dst.is_file():
         hooks_text = aecb_python.render_hooks_json(hooks_dst.read_text(encoding=ENCODING), dest, python)
@@ -368,7 +368,7 @@ def _install_addon(spec: TargetSpec, ctx: InstallContext) -> int:
     return 0
 
 
-INSTALL_STRATEGIES: Dict[str, TargetInstaller] = {
+INSTALL_STRATEGIES: dict[str, TargetInstaller] = {
     MODE_MIRROR_HARNESS: _install_mirror_harness,
     MODE_SYNC_HARNESS: _install_sync_harness,
     MODE_ADDON: _install_addon,
@@ -391,12 +391,12 @@ def _looks_like_path(raw: str) -> bool:
     return "/" in raw or "\\" in raw or raw.startswith((".", "~")) or Path(raw).expanduser().exists()
 
 
-def _claude_cache_matches(plugin_id: str) -> List[Path]:
+def _claude_cache_matches(plugin_id: str) -> list[Path]:
     cache_base = Path.home() / CLAUDE_PLUGINS_CACHE
     return sorted(p for p in cache_base.glob(f"*/{plugin_id}/*") if p.is_dir())
 
 
-def _harness_status(harness: harness_registry.Harness, repo_root: Path) -> Tuple[bool, str]:
+def _harness_status(harness: harness_registry.Harness, repo_root: Path) -> tuple[bool, str]:
     if not harness.mirror:
         dest = Path.home() / DEFAULT_PLUGINS_HOME / harness.plugin_id
         if harness.install_dir and not harness.install_dir.startswith("~"):
@@ -411,7 +411,7 @@ def _harness_status(harness: harness_registry.Harness, repo_root: Path) -> Tuple
     return False, STATUS_MISSING
 
 
-def _addon_status(addon: harness_registry.Addon) -> Tuple[bool, str]:
+def _addon_status(addon: harness_registry.Addon) -> tuple[bool, str]:
     raw = addon.install_dirs.get("agy", "")
     dest = Path(raw) if raw and not raw.startswith("~") else Path.home() / DEFAULT_PLUGINS_HOME / addon.plugin_id
     cache = _claude_cache_matches(addon.plugin_id)
@@ -435,7 +435,7 @@ def _print_status(registry: harness_registry.Registry, repo_root: Path) -> int:
 
 def _resolve_targets(
     args: argparse.Namespace, registry: harness_registry.Registry
-) -> Tuple[List[TargetSpec], Optional[Path]]:
+) -> tuple[list[TargetSpec], Path | None]:
     """Resuelve los alias pedidos y el destino; lanza ``ValueError`` si un target no existe."""
     target_map, available = build_target_map(registry)
     dest_raw = args.destination
@@ -448,7 +448,7 @@ def _resolve_targets(
         and _looks_like_path(raw_items[1])
     ):
         dest_raw = raw_items.pop()
-    specs: List[TargetSpec] = []
+    specs: list[TargetSpec] = []
     for raw in raw_items:
         spec = target_map.get(raw)
         if spec is None:
@@ -462,7 +462,7 @@ def _resolve_targets(
 
 def _install_many(specs: Sequence[TargetSpec], ctx: InstallContext) -> int:
     """Instala varios targets, cada uno en su subcarpeta del destino, y resume el resultado."""
-    results: List[Tuple[str, int]] = []
+    results: list[tuple[str, int]] = []
     for spec in specs:
         dest = ctx.destination
         if dest is not None and spec.mode != MODE_MIRROR_HARNESS:
@@ -475,7 +475,7 @@ def _install_many(specs: Sequence[TargetSpec], ctx: InstallContext) -> int:
     return 0 if all(rc == 0 for _, rc in results) else 1
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Instalador multiplataforma del ecosistema aecb (100 % Python).")
     parser.add_argument("targets", nargs="*", help="Uno o más targets declarados en harnesses.json (p. ej. aecb-agy, aecb-cc, aecb-llm, aecb-secdev y alias).")
     parser.add_argument("--all", dest="install_all", action="store_true", help="Instala todos los harnesses y addons.")
@@ -494,7 +494,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding=ENCODING)
     args = parse_args(argv)

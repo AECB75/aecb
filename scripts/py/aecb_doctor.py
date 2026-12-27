@@ -31,7 +31,8 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -43,14 +44,14 @@ import harness_registry  # noqa: E402
 HARNESS_ALL = "all"
 EXIT_INTERNAL = 2
 _DOCTOR_HELPER_STEMS = frozenset({"doctor_core", "doctor_checks"})
-_FALLBACK_ENV_HARNESS: Tuple[Tuple[str, str], ...] = (
+_FALLBACK_ENV_HARNESS: tuple[tuple[str, str], ...] = (
     ("CLAUDE_PLUGIN_ROOT", "claude"),
     ("CLAUDECODE", "claude"),
     ("AECB_PLUGIN_ROOT", "agy"),
 )
 
 
-def _repo_root(start: Optional[Path] = None) -> Optional[Path]:
+def _repo_root(start: Path | None = None) -> Path | None:
     base = _HERE if start is None else start
     for directory in (base, *base.parents):
         if (directory / harness_registry.REGISTRY_FILE).is_file():
@@ -58,7 +59,7 @@ def _repo_root(start: Optional[Path] = None) -> Optional[Path]:
     return None
 
 
-def _load_registry(repo_root: Optional[Path]) -> Optional[harness_registry.Registry]:
+def _load_registry(repo_root: Path | None) -> harness_registry.Registry | None:
     if repo_root is None:
         return None
     try:
@@ -67,7 +68,7 @@ def _load_registry(repo_root: Optional[Path]) -> Optional[harness_registry.Regis
         return None
 
 
-def _local_doctor_ids(base_dir: Path = _HERE) -> Tuple[str, ...]:
+def _local_doctor_ids(base_dir: Path = _HERE) -> tuple[str, ...]:
     if not base_dir.is_dir():
         return ()
     ids = [
@@ -78,7 +79,7 @@ def _local_doctor_ids(base_dir: Path = _HERE) -> Tuple[str, ...]:
     return tuple(ids)
 
 
-def known_harnesses(repo_root: Optional[Path]) -> Tuple[str, ...]:
+def known_harnesses(repo_root: Path | None) -> tuple[str, ...]:
     registry = _load_registry(repo_root)
     if registry is not None:
         return tuple(registry.harnesses)
@@ -86,10 +87,10 @@ def known_harnesses(repo_root: Optional[Path]) -> Tuple[str, ...]:
     return local if local else ("agy", "claude")
 
 
-def doctor_path(harness_id: str, repo_root: Optional[Path]) -> Optional[Path]:
+def doctor_path(harness_id: str, repo_root: Path | None) -> Path | None:
     """doctor_<id>.py junto a este script (plugin instalado) o en su carpeta del repo."""
     name = f"doctor_{harness_id}.py"
-    candidates: List[Path] = [_HERE / name]
+    candidates: list[Path] = [_HERE / name]
     if repo_root is not None:
         registry = _load_registry(repo_root)
         if registry is not None and harness_id in registry.harnesses:
@@ -98,7 +99,7 @@ def doctor_path(harness_id: str, repo_root: Optional[Path]) -> Optional[Path]:
     return next((path for path in candidates if path.is_file()), None)
 
 
-def current_harness(environ: Optional[Dict[str, str]] = None, repo_root: Optional[Path] = None) -> str:
+def current_harness(environ: dict[str, str] | None = None, repo_root: Path | None = None) -> str:
     environ = dict(os.environ) if environ is None else environ
     root = _repo_root() if repo_root is None else repo_root
     registry = _load_registry(root)
@@ -119,10 +120,10 @@ def current_harness(environ: Optional[Dict[str, str]] = None, repo_root: Optiona
     return known[0] if known else "agy"
 
 
-def split_args(argv: Sequence[str]) -> Tuple[Optional[str], List[str]]:
+def split_args(argv: Sequence[str]) -> tuple[str | None, list[str]]:
     """Separa --harness <id> (o --harness=<id>) del resto de argumentos."""
-    rest: List[str] = []
-    harness: Optional[str] = None
+    rest: list[str] = []
+    harness: str | None = None
     items = list(argv)
     index = 0
     while index < len(items):
@@ -139,7 +140,7 @@ def split_args(argv: Sequence[str]) -> Tuple[Optional[str], List[str]]:
     return harness, rest
 
 
-def _extract_repo_root_arg(args: Sequence[str]) -> Optional[Path]:
+def _extract_repo_root_arg(args: Sequence[str]) -> Path | None:
     items = list(args)
     for idx, item in enumerate(items):
         if item == "--repo-root" and idx + 1 < len(items):
@@ -173,10 +174,10 @@ def _coerce_exit_code(code: Any) -> int:
     return code if isinstance(code, int) else EXIT_INTERNAL
 
 
-RunResult = Tuple[int, Optional[object]]
+RunResult = tuple[int, object | None]
 
 
-def _error_payload(output: str = "") -> Dict[str, str]:
+def _error_payload(output: str = "") -> dict[str, str]:
     return {"status": "ERROR", "output": output}
 
 
@@ -232,10 +233,10 @@ def _run_in_process(harness_id: str, path: Path, args: Sequence[str], capture_js
         return _coerce_exit_code(exc.code), _error_payload() if capture_json else None
 
 
-def run_all(targets: Sequence[str], repo_root: Optional[Path], args: Sequence[str]) -> int:
+def run_all(targets: Sequence[str], repo_root: Path | None, args: Sequence[str]) -> int:
     as_json = "--json" in args
     worst = 0
-    combined: Dict[str, object] = {}
+    combined: dict[str, object] = {}
     for harness_id in targets:
         path = doctor_path(harness_id, repo_root)
         if path is None:
@@ -254,7 +255,7 @@ def run_all(targets: Sequence[str], repo_root: Optional[Path], args: Sequence[st
     return worst
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     harness, rest = split_args(sys.argv[1:] if argv is None else argv)
     explicit_root = _extract_repo_root_arg(rest)
     repo_root = explicit_root if (explicit_root is not None and (explicit_root / harness_registry.REGISTRY_FILE).is_file()) else _repo_root()

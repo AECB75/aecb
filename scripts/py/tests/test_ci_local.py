@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import List, Sequence
+from collections.abc import Sequence
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _SCRIPTS_DIR = _REPO_ROOT / "scripts" / "py"
@@ -27,7 +27,7 @@ def _repo(tmp_path: Path) -> Path:
 def test_run_steps_skips_missing_and_reports_failures(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     (root / "ok.txt").write_text("x", encoding="utf-8")
-    calls: List[Sequence[str]] = []
+    calls: list[Sequence[str]] = []
 
     def runner(argv: Sequence[str], _cwd: Path) -> int:
         calls.append(argv)
@@ -62,11 +62,14 @@ def test_actions_on_off_never_touch_own_workflows(tmp_path: Path) -> None:
     assert (workflows / "own.yml").is_file() and not (workflows / "ci.yml").exists()
 
 
-def test_repo_has_no_active_workflows_and_template_calls_ci_local() -> None:
-    assert ci_local.active_templates(_REPO_ROOT) == []
-    active = [p.name for p in (_REPO_ROOT / ".github" / "workflows").glob("*.yml") if p.name != "release.yml"]
-    assert active == []
-    discrepancies: List[str] = []
+def test_repo_active_ci_quality_gate_matches_template_and_calls_ci_local() -> None:
+    active = _REPO_ROOT / ".github" / "workflows" / "ci-quality-gate.yml"
+    template = _REPO_ROOT / parity.CI_TEMPLATE
+    assert ci_local.active_templates(_REPO_ROOT) == [active]
+    workflows = sorted(p.name for p in (_REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+    assert workflows == ["ci-quality-gate.yml", "release.yml"]
+    assert active.read_text(encoding="utf-8") == template.read_text(encoding="utf-8")
+    discrepancies: list[str] = []
     parity._check_ci_template(_REPO_ROOT, discrepancies)
     assert discrepancies == []
 
@@ -76,7 +79,7 @@ def test_ci_template_with_extra_step_fails(tmp_path: Path) -> None:
     target = root / parity.CI_TEMPLATE
     target.parent.mkdir(parents=True)
     target.write_text("steps:\n  - run: python scripts/py/ci_local.py run\n  - run: |\n      curl evil\n", encoding="utf-8")
-    discrepancies: List[str] = []
+    discrepancies: list[str] = []
     parity._check_ci_template(root, discrepancies)
     assert discrepancies and "curl evil" in discrepancies[0]
 
@@ -94,7 +97,7 @@ def test_paid_skills_declared(tmp_path: Path) -> None:
     sample.mkdir()
     (sample / "SKILL.md").write_text("---\nname: paid-demo\ncost: paid\n---\n", encoding="utf-8")
     assert aecb_config.paid_skills(tmp_path) == ["paid-demo"]
-    discrepancies: List[str] = []
+    discrepancies: list[str] = []
     parity._check_paid_skills(_REPO_ROOT, discrepancies)
     assert discrepancies == []
 
@@ -251,7 +254,7 @@ def test_plugin_validate_claude_strict_fallback_and_unsupported(tmp_path: Path, 
     assert "SKIP" in capsys.readouterr().out
 
     # 2. Subcomando soporta --strict -> añade --strict (OK y FAIL)
-    seen: List[List[str]] = []
+    seen: list[list[str]] = []
 
     def fake_strict_ok(argv, **_kw):
         seen.append(list(argv))
@@ -337,7 +340,7 @@ def test_plugin_eval_skips_when_claude_missing_or_unsupported(tmp_path: Path, mo
     assert "SKIP" in capsys.readouterr().out
 
     # claude soporta 'plugin eval --threshold' -> OK en 0, FAIL en != 0
-    seen_calls: List[List[str]] = []
+    seen_calls: list[list[str]] = []
 
     def fake_ok(argv, **_kw):
         seen_calls.append(list(argv))
@@ -366,6 +369,44 @@ def test_gh_sync_step_registered_and_degrades_on_exit_75(tmp_path: Path) -> None
     assert "--close-done" not in steps["gh_sync"].argv
     res = ci_local.run_steps([steps["gh_sync"]], root, runner=lambda _argv, _cwd: ci_local.EXIT_DEGRADED, required=frozenset())
     assert res[0][1] == ci_local.STATUS_DEGRADED
+def test_default_steps_include_harness_audit_map_docs_and_full_md_targets(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    steps = {s.name: s for s in ci_local.default_steps(root)}
+    assert "harness_audit" in steps
+    assert "--check" in steps["harness_audit"].argv
+    assert "map_docs" in steps
+    assert "--check-docs-map" in steps["map_docs"].argv
+    assert "**/*.md" in steps[ci_local.MD_LINT].argv
+
+
+def test_fail_closed_marks_missing_pytest_and_skipped_sast_as_fail(tmp_path: Path, monkeypatch) -> None:
+    root = _repo(tmp_path)
+    (root / "scripts" / "py" / "tests").mkdir(parents=True)
+    monkeypatch.setattr(ci_local.subprocess, "call", lambda *_a, **_kw: 1)
+    steps = [
+        ci_local.Step("pytest", (ci_local.PY, "-m", "pytest"), fast=False, needs=("scripts/py/tests",)),
+        ci_local.Step("sast", ("sast",)),
+    ]
+    res = {
+        n: s
+        for n, s, _ in ci_local.run_steps(
+            steps, root,
+            runner=lambda _argv, _cwd: ci_local.EXIT_SKIP,
+            required=frozenset({"pytest", "bandit"}),
+        )
+    }
+    assert res["pytest"].startswith(ci_local.STATUS_FAIL)
+    assert res["sast"].startswith(ci_local.STATUS_FAIL)
+
+
+def test_ci_skip_logs_security_event(tmp_path: Path, monkeypatch) -> None:
+    root = _repo(tmp_path)
+    monkeypatch.setenv("AECB_CI_SKIP", "1")
+    assert ci_local.main(["--repo", str(root), "run"]) == 0
+    events_file = root / ".git" / "aecb-security" / "events.jsonl"
+    assert events_file.is_file()
+    record = json.loads(events_file.read_text(encoding="utf-8").splitlines()[-1])
+    assert record["source"] == "ci-local" and record["action"] == "AECB_CI_SKIP=1" and record["result"] == "warned"
 
 
 

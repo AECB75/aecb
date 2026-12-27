@@ -17,7 +17,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import time
-from typing import Any, Dict, List, Mapping, Optional
+from typing import Any
+from collections.abc import Mapping
 
 import aecb_llm_http as http
 
@@ -33,7 +34,7 @@ class ClientConfig:
     token_env: str = ""
     ca_bundle: str = ""
     reasoning_effort: str = ""
-    environ: Optional[Mapping[str, str]] = field(default=None, repr=False, compare=False)
+    environ: Mapping[str, str] | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -41,10 +42,10 @@ class ChatResult:
     """Respuesta normalizada. Los tokens son ``None`` si el servidor no envía ``usage``."""
 
     content: str
-    prompt_tokens: Optional[int]
-    completion_tokens: Optional[int]
+    prompt_tokens: int | None
+    completion_tokens: int | None
     duration_ms: int
-    raw: Dict[str, Any] = field(repr=False, compare=False)
+    raw: dict[str, Any] = field(repr=False, compare=False)
 
     def tokens_per_second(self) -> float:
         if not self.completion_tokens or self.duration_ms <= 0:
@@ -52,7 +53,7 @@ class ChatResult:
         return round(self.completion_tokens / (self.duration_ms / 1000.0), 1)
 
 
-def _optional_int(value: Any) -> Optional[int]:
+def _optional_int(value: Any) -> int | None:
     try:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
@@ -74,7 +75,7 @@ class LLMClient:
         return http.url_problem(self.config.url) or http.token_env_problem(
             self.config.token_env, self.config.environ or {})
 
-    def _request(self, path: str, payload: Optional[Mapping[str, Any]], timeout: float) -> Dict[str, Any]:
+    def _request(self, path: str, payload: Mapping[str, Any] | None, timeout: float) -> dict[str, Any]:
         return http.request_json(
             f"{self.base}{path}",
             payload,
@@ -84,14 +85,14 @@ class LLMClient:
             ca_bundle=self.config.ca_bundle,
         )
 
-    def list_models(self, timeout: float) -> List[str]:
+    def list_models(self, timeout: float) -> list[str]:
         data = self._request("/models", None, timeout).get("data")
         if not isinstance(data, list):
             return []
         return [str(item["id"]) for item in data if isinstance(item, Mapping) and item.get("id")]
 
     def chat(self, model: str, system: str, user: str, json_format: bool, timeout: float) -> ChatResult:
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "system", K_CONTENT: system}, {"role": "user", K_CONTENT: user}],
             "stream": False,

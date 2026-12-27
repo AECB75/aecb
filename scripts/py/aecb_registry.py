@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import difflib
 import os
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from collections.abc import Sequence
 
 import harness_registry
 
@@ -20,7 +20,7 @@ LAUNCHER_NAME = "aecb.py"
 MAX_SUGGESTIONS = 3
 SUGGESTION_CUTOFF = 0.6
 HOOK_PREFIX = "hook-"
-DirArg = Optional[Union[Path, Sequence[Path]]]
+DirArg = Path | Sequence[Path] | None
 SCRIPTS_SUBPATH = Path("scripts") / "py"
 PACKAGED_CC_SUBDIR = "aecb_cc"
 
@@ -34,7 +34,7 @@ CAT_ADDONS = "Addons"
 CAT_OTHER = "Other"
 CAT_INTERNAL = "Internal"
 
-CATEGORY_ORDER: Tuple[str, ...] = (
+CATEGORY_ORDER: tuple[str, ...] = (
     CAT_DIAGNOSTICS,
     CAT_LIFECYCLE,
     CAT_QUALITY,
@@ -47,7 +47,7 @@ CATEGORY_ORDER: Tuple[str, ...] = (
 )
 
 # Curated registry mapping user-facing commands to (category, concise description).
-COMMAND_REGISTRY: Dict[str, Tuple[str, str]] = {
+COMMAND_REGISTRY: dict[str, tuple[str, str]] = {
     # Diagnostics
     "aecb-doctor": (CAT_DIAGNOSTICS, "Run unified installation and workspace health checks across harnesses"),
     "doctor-agy": (CAT_DIAGNOSTICS, "Diagnose Antigravity / Gemini harness installation"),
@@ -155,7 +155,7 @@ class CommandEntry:
     internal: bool
 
 
-def _load_registry(root: Path) -> Optional[harness_registry.Registry]:
+def _load_registry(root: Path) -> harness_registry.Registry | None:
     if not (root / harness_registry.REGISTRY_FILE).is_file():
         return None
     try:
@@ -164,7 +164,7 @@ def _load_registry(root: Path) -> Optional[harness_registry.Registry]:
         return None
 
 
-def default_harness_dirs(py_dir: Path, repo_root: Optional[Path] = None) -> Tuple[Path, ...]:
+def default_harness_dirs(py_dir: Path, repo_root: Path | None = None) -> tuple[Path, ...]:
     """``<harness.dir>/scripts/py`` de cada harness de harnesses.json, o el paquete ``aecb_cc`` instalado."""
     root = py_dir.parent.parent if repo_root is None else repo_root
     registry = _load_registry(root)
@@ -174,7 +174,7 @@ def default_harness_dirs(py_dir: Path, repo_root: Optional[Path] = None) -> Tupl
     return tuple(path for path in dirs if path.resolve() != py_dir.resolve())
 
 
-def default_addon_dirs(py_dir: Path, repo_root: Optional[Path] = None) -> Tuple[Path, ...]:
+def default_addon_dirs(py_dir: Path, repo_root: Path | None = None) -> tuple[Path, ...]:
     root = py_dir.parent.parent if repo_root is None else repo_root
     registry = _load_registry(root)
     return tuple(addon.root(root) / SCRIPTS_SUBPATH for addon in registry.addons.values()) if registry else ()
@@ -183,10 +183,10 @@ def default_addon_dirs(py_dir: Path, repo_root: Optional[Path] = None) -> Tuple[
 def search_dirs(
     py_dir: Path,
     harness_dirs: DirArg = None,
-    addon_dirs: Optional[Sequence[Path]] = None,
+    addon_dirs: Sequence[Path] | None = None,
     *,
-    repo_root: Optional[Path] = None,
-) -> List[Tuple[Path, bool]]:
+    repo_root: Path | None = None,
+) -> list[tuple[Path, bool]]:
     """Carpetas donde buscar comandos, en orden de prioridad, con la marca ``es_addon``."""
     if harness_dirs is None:
         harness_dirs = default_harness_dirs(py_dir, repo_root)
@@ -197,7 +197,7 @@ def search_dirs(
     return [(py_dir, False), *((path, False) for path in harness_dirs), *((path, True) for path in addon_dirs)]
 
 
-def subprocess_env(script: Path, py_dir: Path) -> Optional[Dict[str, str]]:
+def subprocess_env(script: Path, py_dir: Path) -> dict[str, str] | None:
     """Entorno con ``py_dir`` en ``PYTHONPATH`` para los scripts que viven fuera del núcleo."""
     if script.parent == py_dir:
         return None
@@ -226,10 +226,10 @@ def extract_docstring_summary(path: Path) -> str:
     return ""
 
 
-def _scan_dir(directory: Path) -> List[Tuple[str, Path]]:
+def _scan_dir(directory: Path) -> list[tuple[str, Path]]:
     if not directory.is_dir():
         return []
-    found: List[Tuple[str, Path]] = []
+    found: list[tuple[str, Path]] = []
     for path in sorted(directory.glob("*.py")):
         if path.name == LAUNCHER_NAME:
             continue
@@ -265,13 +265,13 @@ def _build_entry(name: str, path: Path, is_addon: bool) -> CommandEntry:
 def discover_commands(
     py_dir: Path,
     harness_dirs: DirArg = None,
-    addon_dirs: Optional[Sequence[Path]] = None,
+    addon_dirs: Sequence[Path] | None = None,
     *,
-    repo_root: Optional[Path] = None,
-) -> List[CommandEntry]:
+    repo_root: Path | None = None,
+) -> list[CommandEntry]:
     """Descubre los comandos ejecutables del núcleo, los harnesses y los addons."""
     seen: set[str] = set()
-    entries: List[CommandEntry] = []
+    entries: list[CommandEntry] = []
     for directory, is_addon in search_dirs(py_dir, harness_dirs, addon_dirs, repo_root=repo_root):
         for name, path in _scan_dir(directory):
             if name in seen:
@@ -286,7 +286,7 @@ def suggest_commands(
     candidates: Sequence[str],
     *,
     limit: int = MAX_SUGGESTIONS,
-) -> List[str]:
+) -> list[str]:
     """Devuelve hasta ``limit`` comandos parecidos usando ``difflib.get_close_matches``."""
     return difflib.get_close_matches(command, list(candidates), n=limit, cutoff=SUGGESTION_CUTOFF)
 
@@ -294,12 +294,12 @@ def suggest_commands(
 def format_help(entries: Sequence[CommandEntry], *, show_all: bool = False) -> str:
     """Formatea la ayuda agrupada por categoría con descripciones breves."""
     visible = list(entries) if show_all else [entry for entry in entries if not entry.internal]
-    grouped: Dict[str, List[CommandEntry]] = {}
+    grouped: dict[str, list[CommandEntry]] = {}
     for entry in visible:
         grouped.setdefault(entry.category, []).append(entry)
 
     width = max((len(entry.name) for entry in visible), default=16) + 2
-    lines: List[str] = ["Uso: aecb <comando> [args]   (ej. aecb complete-task-pr --review-only)"]
+    lines: list[str] = ["Uso: aecb <comando> [args]   (ej. aecb complete-task-pr --review-only)"]
     for category in CATEGORY_ORDER:
         items = grouped.get(category)
         if not items:

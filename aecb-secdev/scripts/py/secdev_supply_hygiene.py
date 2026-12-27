@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 import re
 import sys
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -37,8 +37,8 @@ class SupplyFinding:
     message: str
 
 
-def _check_npmrc(rel: str, text: str) -> List[SupplyFinding]:
-    found: List[SupplyFinding] = []
+def _check_npmrc(rel: str, text: str) -> list[SupplyFinding]:
+    found: list[SupplyFinding] = []
     lines = text.splitlines()
     has_scoped = any(re.match(r"^\s*@[a-z0-9._-]+:registry\s*=", ln, re.IGNORECASE) for ln in lines)
     has_ignore_scripts = any(re.match(r"^\s*ignore-scripts\s*=\s*true\b", ln, re.IGNORECASE) for ln in lines)
@@ -49,8 +49,8 @@ def _check_npmrc(rel: str, text: str) -> List[SupplyFinding]:
     return found
 
 
-def _check_pip(rel: str, text: str) -> List[SupplyFinding]:
-    found: List[SupplyFinding] = []
+def _check_pip(rel: str, text: str) -> list[SupplyFinding]:
+    found: list[SupplyFinding] = []
     for line in text.splitlines():
         if "--extra-index-url" in line or re.search(r"^\s*extra-index-url\s*=", line, re.IGNORECASE):
             if "verified-private-scope" not in line.lower():
@@ -59,8 +59,8 @@ def _check_pip(rel: str, text: str) -> List[SupplyFinding]:
     return found
 
 
-def _check_workflow(rel: str, text: str) -> List[SupplyFinding]:
-    found: List[SupplyFinding] = []
+def _check_workflow(rel: str, text: str) -> list[SupplyFinding]:
+    found: list[SupplyFinding] = []
     if re.search(r"runs-on:\s*.*self-hosted", text, re.IGNORECASE) and "ephemeral" not in text.lower():
         found.append(SupplyFinding("SUP-RUNNER-SELF-HOSTED", SEV_HIGH, rel, "Runner self-hosted sin marca de aislamiento ephemeral."))
     if re.search(r"--privileged\b|privileged:\s*true", text, re.IGNORECASE):
@@ -70,9 +70,9 @@ def _check_workflow(rel: str, text: str) -> List[SupplyFinding]:
     return found
 
 
-def scan_supply_hygiene(root: Path) -> List[SupplyFinding]:
+def scan_supply_hygiene(root: Path) -> list[SupplyFinding]:
     resolved = root.resolve()
-    findings: List[SupplyFinding] = []
+    findings: list[SupplyFinding] = []
     for path in bridge.iter_repo_files(resolved):
         rel = path.relative_to(resolved).as_posix()
         name = path.name.lower()
@@ -94,10 +94,10 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def generate_manifest(evidences_root: Path, out_file: Path) -> Dict[str, str]:
+def generate_manifest(evidences_root: Path, out_file: Path) -> dict[str, str]:
     base = evidences_root.resolve()
     out_resolved = out_file.resolve()
-    entries: Dict[str, str] = {}
+    entries: dict[str, str] = {}
     for file_path in sorted(p for p in base.rglob("*") if p.is_file() and not p.is_symlink()):
         if file_path.resolve() == out_resolved:
             continue
@@ -109,7 +109,7 @@ def generate_manifest(evidences_root: Path, out_file: Path) -> Dict[str, str]:
     return entries
 
 
-def verify_manifest(evidences_root: Path, manifest_file: Path) -> List[str]:
+def verify_manifest(evidences_root: Path, manifest_file: Path) -> list[str]:
     base = evidences_root.resolve()
     try:
         data = json.loads(manifest_file.read_text(encoding=bridge.ENCODING))
@@ -118,7 +118,7 @@ def verify_manifest(evidences_root: Path, manifest_file: Path) -> List[str]:
         return [f"Manifiesto inválido o ilegible: {manifest_file}"]
     if not isinstance(files, dict):
         return [f"Manifiesto sin diccionario 'files': {manifest_file}"]
-    problems: List[str] = []
+    problems: list[str] = []
     for rel, expected_hash in sorted(files.items()):
         try:
             target = bridge.safe_path(base, str(rel))
@@ -147,7 +147,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     bridge.configure_stdout()
     args = _build_parser().parse_args(argv)
     bridge.emit_degraded_notice(start=args.root)

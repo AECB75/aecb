@@ -23,7 +23,8 @@ from pathlib import Path
 import re
 import shlex
 import sys
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
@@ -61,7 +62,7 @@ ROOT_TARGET = re.compile(
 PS_REMOVE = frozenset({"remove-item", "ri", "rm", "rmdir", "del", "erase", "rd"})
 
 
-def _words(segment: str) -> List[str]:
+def _words(segment: str) -> list[str]:
     try:
         return [w.strip("\"'") for w in shlex.split(segment, posix=False)]
     except ValueError:
@@ -73,7 +74,7 @@ LONG_RECURSIVE = frozenset({"--recursive", PS_RECURSE})
 LONG_FORCE = frozenset({"--force", "-force"})
 
 
-def _rm_flags(words: List[str]) -> Tuple[bool, bool]:
+def _rm_flags(words: list[str]) -> tuple[bool, bool]:
     """(recursivo, forzado) de un ``rm`` POSIX (``-rf``, ``-r -f``, ``--recursive``) o de ``Remove-Item``."""
     recursive = force = False
     for word in (w.lower() for w in words[1:]):
@@ -97,7 +98,7 @@ def _destroys_root(segment: str) -> bool:
     return any(ROOT_TARGET.match(t) for t in words[1:] if not t.startswith("-"))
 
 
-def find_dangerous(command: str) -> Optional[str]:
+def find_dangerous(command: str) -> str | None:
     """El patrón que casa con el comando, o None si es seguro."""
     found = next((p for p in DANGEROUS_PATTERNS if re.search(p, command, flags=re.IGNORECASE)), None)
     if found is not None:
@@ -128,7 +129,7 @@ def deny_reason(command: str, verbose: bool = False) -> str:
     return rejection if verbose else one_line(rejection)
 
 
-def response(reason: str, fmt: str) -> Dict[str, Any]:
+def response(reason: str, fmt: str) -> dict[str, Any]:
     if fmt == FMT_AGY:
         return {"decision": "deny", "reason": reason} if reason else {"decision": "allow"}
     if not reason:
@@ -137,7 +138,7 @@ def response(reason: str, fmt: str) -> Dict[str, Any]:
                                    "permissionDecisionReason": reason}}
 
 
-def build_response(command: str, fmt: str = FMT_CLAUDE, verbose: bool = False) -> Dict[str, Any]:
+def build_response(command: str, fmt: str = FMT_CLAUDE, verbose: bool = False) -> dict[str, Any]:
     return response(deny_reason(command, verbose), fmt)
 
 
@@ -170,7 +171,7 @@ def command_from_raw(raw: str, fmt: str) -> str:
             return match.group(1)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Safety gate PreToolUse (Claude Code y Antigravity).")
     parser.add_argument("--format", choices=(FMT_CLAUDE, FMT_AGY), default=FMT_CLAUDE)
     parser.add_argument("--verbose", action="store_true", help=f"Mensaje completo (también con {VERBOSE_VAR}=1).")

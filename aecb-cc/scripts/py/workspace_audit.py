@@ -36,7 +36,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from collections.abc import Sequence
 
 _SCRIPT_DIR: str = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -95,11 +95,11 @@ class AgentTarget:
 
 @dataclass(frozen=True)
 class HygieneReport:
-    backups: Tuple[Path, ...]
-    caches: Tuple[Path, ...]
-    empty_dirs: Tuple[Path, ...]
+    backups: tuple[Path, ...]
+    caches: tuple[Path, ...]
+    empty_dirs: tuple[Path, ...]
 
-    def all_targets(self) -> Tuple[Path, ...]:
+    def all_targets(self) -> tuple[Path, ...]:
         return self.backups + self.caches + self.empty_dirs
 
 
@@ -114,8 +114,8 @@ class BudgetReport:
     mcp_count: int = 0
     mcp_active_count: int = 0
     mcp_tokens: int = 0
-    violations: Tuple[str, ...] = field(default_factory=tuple)
-    eager_skills_desc_chars: Optional[int] = None
+    violations: tuple[str, ...] = field(default_factory=tuple)
+    eager_skills_desc_chars: int | None = None
     manual_only_skill_count: int = 0
 
     @property
@@ -132,9 +132,9 @@ class BudgetReport:
 
 @dataclass(frozen=True)
 class DuplicateReport:
-    global_shadowed_skills: Tuple[Tuple[str, str, Path], ...]
-    cross_project_duplicate_skills: Tuple[Tuple[str, Tuple[str, ...]], ...]
-    cross_project_duplicate_agents: Tuple[Tuple[str, Tuple[str, ...]], ...]
+    global_shadowed_skills: tuple[tuple[str, str, Path], ...]
+    cross_project_duplicate_skills: tuple[tuple[str, tuple[str, ...]], ...]
+    cross_project_duplicate_agents: tuple[tuple[str, tuple[str, ...]], ...]
 
     @property
     def has_redundancies(self) -> bool:
@@ -143,9 +143,9 @@ class DuplicateReport:
 
 @dataclass(frozen=True)
 class DeadArtifactReport:
-    orphan_skill_dirs: Tuple[Path, ...]
-    invalid_agents: Tuple[Tuple[Path, str], ...]
-    empty_rules: Tuple[Path, ...]
+    orphan_skill_dirs: tuple[Path, ...]
+    invalid_agents: tuple[tuple[Path, str], ...]
+    empty_rules: tuple[Path, ...]
 
     @property
     def total_issues(self) -> int:
@@ -157,9 +157,9 @@ class DeadArtifactReport:
 # --------------------------------------------------------------------------- #
 def scan_hygiene(root: Path, max_depth: int = 5) -> HygieneReport:
     """Recorre el árbol detectando backups, cachés y directorios vacíos."""
-    backups: List[Path] = []
-    caches: List[Path] = []
-    empty_dirs: List[Path] = []
+    backups: list[Path] = []
+    caches: list[Path] = []
+    empty_dirs: list[Path] = []
 
     def walk(directory: Path, depth: int) -> None:
         if depth > max_depth or directory.name in IGNORED_DIRS:
@@ -208,7 +208,7 @@ def read_frontmatter(content: str) -> str:
     return match.group(1) if match else ""
 
 
-def frontmatter_field(frontmatter: str, key: str) -> Optional[str]:
+def frontmatter_field(frontmatter: str, key: str) -> str | None:
     match = re.search(rf"^{re.escape(key)}:\s*(.+)$", frontmatter, re.MULTILINE)
     if not match:
         return None
@@ -224,10 +224,10 @@ def has_disable_model_invocation(frontmatter: str) -> bool:
     return val.split("#", 1)[0].strip().strip("'\"").lower() == "true"
 
 
-def audit_skills_detailed(skills_dir: Path) -> Tuple[int, int, int, int, List[str]]:
+def audit_skills_detailed(skills_dir: Path) -> tuple[int, int, int, int, list[str]]:
     """Audita skills devolviendo ``(count, total_chars, eager_chars, manual_only_count, violations)``."""
     count, total_chars, eager_chars, manual_only = 0, 0, 0, 0
-    violations: List[str] = []
+    violations: list[str] = []
     if not skills_dir.is_dir():
         return count, total_chars, eager_chars, manual_only, violations
     for skill_md in sorted(skills_dir.glob(f"*/{SKILL_FILE_NAME}")):
@@ -250,14 +250,14 @@ def audit_skills_detailed(skills_dir: Path) -> Tuple[int, int, int, int, List[st
     return count, total_chars, eager_chars, manual_only, violations
 
 
-def audit_skills(skills_dir: Path) -> Tuple[int, int, List[str]]:
+def audit_skills(skills_dir: Path) -> tuple[int, int, list[str]]:
     count, total_chars, _eager, _manual, violations = audit_skills_detailed(skills_dir)
     return count, total_chars, violations
 
 
 def _tools_block(frontmatter: str) -> str:
     """Extrae únicamente el valor del campo ``tools:`` (inline o lista YAML), ignorando ``disallowedTools:``."""
-    collected: List[str] = []
+    collected: list[str] = []
     in_tools = False
     for line in frontmatter.splitlines():
         if not in_tools:
@@ -271,7 +271,7 @@ def _tools_block(frontmatter: str) -> str:
     return "\n".join(part for part in collected if part)
 
 
-def _check_quarantined_tools(name: str, tools_text: str) -> List[str]:
+def _check_quarantined_tools(name: str, tools_text: str) -> list[str]:
     tokens = [
         tok.strip().lstrip("-").strip().strip("'\"")
         for tok in re.split(r"[,\s]+", tools_text)
@@ -283,8 +283,8 @@ def _check_quarantined_tools(name: str, tools_text: str) -> List[str]:
     return [f"Quarantined agent '{name}' exposes non-read-only tool '{tok}'" for tok in bad]
 
 
-def check_agent(name: str, frontmatter: str) -> Tuple[int, List[str]]:
-    violations: List[str] = []
+def check_agent(name: str, frontmatter: str) -> tuple[int, list[str]]:
+    violations: list[str] = []
     desc = frontmatter_field(frontmatter, DESC_KEY) or ""
     if not desc:
         violations.append(f"Agent '{name}' is missing description in frontmatter")
@@ -303,7 +303,7 @@ def check_agent(name: str, frontmatter: str) -> Tuple[int, List[str]]:
     return len(desc), violations
 
 
-def audit_agents(agents_dir: Path) -> Tuple[int, int, List[str]]:
+def audit_agents(agents_dir: Path) -> tuple[int, int, list[str]]:
     count, chars, violations = 0, 0, []
     if not agents_dir.is_dir():
         return count, chars, violations
@@ -318,7 +318,7 @@ def audit_agents(agents_dir: Path) -> Tuple[int, int, List[str]]:
     return count, chars, violations
 
 
-def _collect_rule_files(target_dir: Path) -> List[Path]:
+def _collect_rule_files(target_dir: Path) -> list[Path]:
     rules_dir = target_dir / "rules"
     if rules_dir.is_dir():
         files = [p for p in sorted(rules_dir.glob("*.md")) if p.name != README_FILE]
@@ -329,7 +329,7 @@ def _collect_rule_files(target_dir: Path) -> List[Path]:
     return [agents_root] if agents_root.is_file() else []
 
 
-def audit_rules(target_dir: Path, include_rules: bool = True) -> Tuple[int, int, List[str]]:
+def audit_rules(target_dir: Path, include_rules: bool = True) -> tuple[int, int, list[str]]:
     """
     Audita archivos de reglas Markdown (.md):
     - Cada archivo individual <= MAX_RULE_FILE_BYTES (24.000 bytes / 24 KB).
@@ -340,7 +340,7 @@ def audit_rules(target_dir: Path, include_rules: bool = True) -> Tuple[int, int,
         return 0, 0, []
 
     total_chars = 0
-    violations: List[str] = []
+    violations: list[str] = []
     rule_files = _collect_rule_files(target_dir)
 
     for r_file in rule_files:
@@ -364,7 +364,7 @@ def audit_rules(target_dir: Path, include_rules: bool = True) -> Tuple[int, int,
     return total_chars, total_tokens, violations
 
 
-def _find_mcp_config_file(target_dir: Path) -> Optional[Path]:
+def _find_mcp_config_file(target_dir: Path) -> Path | None:
     for candidate in (
         target_dir / "mcp_config.json",
         target_dir / ".gemini" / "mcp_config.json",
@@ -375,7 +375,7 @@ def _find_mcp_config_file(target_dir: Path) -> Optional[Path]:
     return None
 
 
-def audit_mcps(target_dir: Path) -> Tuple[int, int, int, List[str]]:
+def audit_mcps(target_dir: Path) -> tuple[int, int, int, list[str]]:
     """
     Audita servidores MCP declarados en mcp_config.json:
     - Exige 'disabled: true' en servidores pesados (HEAVY_MCP_SERVERS).
@@ -398,7 +398,7 @@ def audit_mcps(target_dir: Path) -> Tuple[int, int, int, List[str]]:
     total_mcps = len(servers)
     active_mcps = 0
     mcp_tokens = 0
-    violations: List[str] = []
+    violations: list[str] = []
 
     for name, config in servers.items():
         is_disabled = bool(config.get("disabled", False)) if isinstance(config, dict) else False
@@ -452,8 +452,8 @@ def audit_target_budget(target: AgentTarget) -> BudgetReport:
 # --------------------------------------------------------------------------- #
 # [3] Duplicados y artefactos muertos
 # --------------------------------------------------------------------------- #
-def _scan_target_orphan_skills(target: AgentTarget) -> List[Path]:
-    orphans: List[Path] = []
+def _scan_target_orphan_skills(target: AgentTarget) -> list[Path]:
+    orphans: list[Path] = []
     skills_dir = target.directory / "skills"
     if skills_dir.is_dir():
         for s_dir in skills_dir.iterdir():
@@ -462,8 +462,8 @@ def _scan_target_orphan_skills(target: AgentTarget) -> List[Path]:
     return orphans
 
 
-def _scan_target_invalid_agents(target: AgentTarget) -> List[Tuple[Path, str]]:
-    invalid: List[Tuple[Path, str]] = []
+def _scan_target_invalid_agents(target: AgentTarget) -> list[tuple[Path, str]]:
+    invalid: list[tuple[Path, str]] = []
     agents_dir = target.directory / "agents"
     if agents_dir.is_dir():
         for a_file in agents_dir.glob("*.md"):
@@ -478,8 +478,8 @@ def _scan_target_invalid_agents(target: AgentTarget) -> List[Tuple[Path, str]]:
     return invalid
 
 
-def _scan_target_empty_rules(target: AgentTarget) -> List[Path]:
-    empty: List[Path] = []
+def _scan_target_empty_rules(target: AgentTarget) -> list[Path]:
+    empty: list[Path] = []
     rules_dir = target.directory / "rules"
     if rules_dir.is_dir():
         for r_file in rules_dir.glob("*.md"):
@@ -489,9 +489,9 @@ def _scan_target_empty_rules(target: AgentTarget) -> List[Path]:
 
 
 def scan_dead_artifacts(targets: Sequence[AgentTarget]) -> DeadArtifactReport:
-    orphan_skills: List[Path] = []
-    invalid_agents: List[Tuple[Path, str]] = []
-    empty_rules: List[Path] = []
+    orphan_skills: list[Path] = []
+    invalid_agents: list[tuple[Path, str]] = []
+    empty_rules: list[Path] = []
 
     for target in targets:
         if target.directory.is_dir():
@@ -509,7 +509,7 @@ def scan_dead_artifacts(targets: Sequence[AgentTarget]) -> DeadArtifactReport:
 # --------------------------------------------------------------------------- #
 # CLI y Ejecución Principal
 # --------------------------------------------------------------------------- #
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="AECB Workspace hygiene and token budget audit.")
     parser.add_argument("--root", type=Path, default=None, help="Raíz del repositorio.")
     parser.add_argument("--clean", action="store_true", help="Elimina backups y cachés detectados.")
@@ -520,7 +520,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _audit_targets_budget(targets: Sequence[AgentTarget]) -> Tuple[int, List[Tuple[str, BudgetReport]]]:
+def _audit_targets_budget(targets: Sequence[AgentTarget]) -> tuple[int, list[tuple[str, BudgetReport]]]:
     logger.info("\n=== [2/4] PRESUPUESTO DE TOKENS Y FRONTMATTER ===")
     total_violations, reports = 0, []
     for target in targets:
@@ -566,7 +566,7 @@ def _run_delegated_checks(root: Path, skip_sonar: bool, skip_security: bool, to_
     return delegated_code
 
 
-def _audit_docs_map_integrity(root: Path) -> List[str]:
+def _audit_docs_map_integrity(root: Path) -> list[str]:
     """Valida rutas declaradas en .governance/docs-map.json cuando el archivo existe."""
     if not (root / DOCS_MAP_REL).is_file():
         return []
@@ -612,7 +612,7 @@ def _audit_catalog_descriptions(root: Path) -> int:
 
 
 # Marcadores que deja la plantilla TEMPLATE_POSTMORTEM.md hasta que alguien la rellena.
-POSTMORTEM_PLACEHOLDERS: Tuple[str, ...] = (
+POSTMORTEM_PLACEHOLDERS: tuple[str, ...] = (
     "`HH:MM:SS UTC`",
     "Breve resumen descriptivo del fallo",
     "`BORRADOR | REVISADO`",
@@ -624,7 +624,7 @@ POSTMORTEM_ARCHIVE_DIR: str = "archive"
 KEY_POSTMORTEMS: str = "postmortems"
 
 
-def find_unfilled_postmortems(root: Path) -> List[Path]:
+def find_unfilled_postmortems(root: Path) -> list[Path]:
     """#143: post-mortems generados que siguen siendo la plantilla (se ignora ``archive/``)."""
     try:
         pm_dir = resolve_doc_path(root, KEY_POSTMORTEMS)
@@ -632,7 +632,7 @@ def find_unfilled_postmortems(root: Path) -> List[Path]:
         return []
     if not pm_dir.is_dir():
         return []
-    unfilled: List[Path] = []
+    unfilled: list[Path] = []
     for path in sorted(pm_dir.glob("PM_*.md")):
         try:
             text = path.read_text(encoding="utf-8")
@@ -652,7 +652,7 @@ def _audit_postmortems(root: Path) -> int:
     return len(unfilled)
 
 
-def _append_addon_targets(root: Path, targets: List[AgentTarget]) -> None:
+def _append_addon_targets(root: Path, targets: list[AgentTarget]) -> None:
     if not (root / "harnesses.json").is_file():
         return
     try:
@@ -664,13 +664,13 @@ def _append_addon_targets(root: Path, targets: List[AgentTarget]) -> None:
         logger.debug("Addon targets skipped: %s", exc)
 
 
-def audit_scoped_rules(root: Path) -> List[str]:
+def audit_scoped_rules(root: Path) -> list[str]:
     """Valida reglas ``.claude/rules/*.md`` (``paths:``) en plantilla y proyecto."""
     try:
         import doctor_core  # noqa: PLC0415
     except ImportError:
         return []
-    problems: List[str] = []
+    problems: list[str] = []
     for candidate in (root / "aecb-cc" / "project-template" / ".claude" / "rules", root / ".claude" / "rules"):
         if candidate.is_dir():
             rel_base = candidate.relative_to(root).as_posix()
@@ -686,7 +686,7 @@ def _audit_scoped_rules(root: Path) -> int:
     return len(issues)
 
 
-def audit_review_docs(root: Path) -> List[str]:
+def audit_review_docs(root: Path) -> list[str]:
     """Valida plantillas y contratos REVIEW.md por módulo."""
     try:
         import doc_templates  # noqa: PLC0415
@@ -713,7 +713,7 @@ def _audit_prompts(root: Path) -> int:
     return len(high)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     root = args.root.resolve() if args.root else Path(__file__).resolve().parent.parent.parent
     to_stderr = args.html == "-"

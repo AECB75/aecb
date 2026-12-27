@@ -10,7 +10,8 @@ import sys
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Sequence
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 if str(_SCRIPT_DIR) not in sys.path:
@@ -31,7 +32,7 @@ VALID_MEMORY_VALUES = frozenset({"user", "project", "local"})
 VALID_WORKTREE_BASE_REFS = frozenset({"fresh", "head"})
 MUTATING_TOOLS = frozenset({"write", "edit", "multiedit", "notebookedit"})
 
-OVERLAPPING_SKILL_PAIRS: Tuple[Tuple[str, str], ...] = (
+OVERLAPPING_SKILL_PAIRS: tuple[tuple[str, str], ...] = (
     ("autonomous-loops", "continuous-agent-loop"),
     ("security-scan", "security-review"),
     ("workspace-surface-audit", "workspace-health-audit"),
@@ -60,7 +61,7 @@ _CHECK_EXCESSIVE_DEPTH = "excessive_subagent_depth"
 _CHECK_INVALID_SPARSE = "invalid_worktree_sparse_paths"
 _CHECK_SPARSE_ADVISORY = "worktree_sparse_paths_advisory"
 _CHECK_INVALID_BASE_REF = "invalid_worktree_base_ref"
-_SETTINGS_RELS: Tuple[str, ...] = (
+_SETTINGS_RELS: tuple[str, ...] = (
     ".claude/settings.json",
     ".claude/settings.local.json",
     "aecb-cc/project-template/.claude/settings.json",
@@ -92,8 +93,8 @@ class HarnessFinding:
     message: str
 
 
-def _iter_group_entries(prefix: str, val: Any) -> List[Tuple[str, str, Dict[str, Any]]]:
-    rows: List[Tuple[str, str, Dict[str, Any]]] = []
+def _iter_group_entries(prefix: str, val: Any) -> list[tuple[str, str, dict[str, Any]]]:
+    rows: list[tuple[str, str, dict[str, Any]]] = []
     if isinstance(val, dict):
         for ev, entries in val.items():
             for entry in entries if isinstance(entries, list) else ():
@@ -104,26 +105,26 @@ def _iter_group_entries(prefix: str, val: Any) -> List[Tuple[str, str, Dict[str,
     return rows
 
 
-def _iter_hook_commands(data: Any) -> List[Tuple[str, str, Dict[str, Any]]]:
+def _iter_hook_commands(data: Any) -> list[tuple[str, str, dict[str, Any]]]:
     if not isinstance(data, dict):
         return []
     root_map = data.get("hooks") if isinstance(data.get("hooks"), dict) else data
     if not isinstance(root_map, dict):
         return []
-    rows: List[Tuple[str, str, Dict[str, Any]]] = []
+    rows: list[tuple[str, str, dict[str, Any]]] = []
     for key, val in root_map.items():
         rows.extend(_iter_group_entries(str(key), val))
     return rows
 
 
-def _extract_entry_hooks(event: str, entry: Any) -> List[Tuple[str, str, Dict[str, Any]]]:
+def _extract_entry_hooks(event: str, entry: Any) -> list[tuple[str, str, dict[str, Any]]]:
     if not isinstance(entry, dict):
         return []
     matcher = str(entry.get("matcher") or "")
     return [(event, matcher, hook) for hook in entry.get("hooks", []) if isinstance(hook, dict)]
 
 
-def _load_json_dict(path: Path) -> Optional[Dict[str, Any]]:
+def _load_json_dict(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
@@ -133,7 +134,7 @@ def _load_json_dict(path: Path) -> Optional[Dict[str, Any]]:
     return data if isinstance(data, dict) else None
 
 
-def _audit_hooks_file(path: Path, rel: str, is_claude: bool) -> List[HarnessFinding]:
+def _audit_hooks_file(path: Path, rel: str, is_claude: bool) -> list[HarnessFinding]:
     if not path.is_file():
         return []
     try:
@@ -141,7 +142,7 @@ def _audit_hooks_file(path: Path, rel: str, is_claude: bool) -> List[HarnessFind
     except (OSError, json.JSONDecodeError) as exc:
         return [HarnessFinding("invalid_hooks_json", SEV_HIGH, rel, f"JSON inválido: {exc}")]
 
-    findings: List[HarnessFinding] = []
+    findings: list[HarnessFinding] = []
     for event, matcher, hook in _iter_hook_commands(data):
         cmd = str(hook.get("command") or "")
         on_failure = str(hook.get("onFailure") or "").lower()
@@ -164,11 +165,11 @@ def _audit_hooks_file(path: Path, rel: str, is_claude: bool) -> List[HarnessFind
     return findings
 
 
-def _audit_budgets(root: Path) -> List[HarnessFinding]:
+def _audit_budgets(root: Path) -> list[HarnessFinding]:
     py_dir = root / "scripts" / "py"
     if not py_dir.is_dir():
         return []
-    findings: List[HarnessFinding] = []
+    findings: list[HarnessFinding] = []
     for py_file in sorted(py_dir.glob("*.py")):
         if py_file.name in {"harness_audit.py", "prompt_audit.py"}:
             continue
@@ -184,7 +185,7 @@ def _audit_budgets(root: Path) -> List[HarnessFinding]:
     return findings
 
 
-def _audit_autonomous_loop(root: Path) -> List[HarnessFinding]:
+def _audit_autonomous_loop(root: Path) -> list[HarnessFinding]:
     loop_file = root / "scripts" / "py" / "autonomous_loop.py"
     if not loop_file.is_file():
         return []
@@ -199,11 +200,11 @@ def _audit_autonomous_loop(root: Path) -> List[HarnessFinding]:
     )]
 
 
-def _audit_skills(root: Path) -> List[HarnessFinding]:
+def _audit_skills(root: Path) -> list[HarnessFinding]:
     skills_dir = root / "skills"
     if not skills_dir.is_dir():
         return []
-    findings: List[HarnessFinding] = []
+    findings: list[HarnessFinding] = []
     for old_name, new_name in OVERLAPPING_SKILL_PAIRS:
         old_exists = (skills_dir / old_name / "SKILL.md").is_file()
         new_exists = (skills_dir / new_name / "SKILL.md").is_file()
@@ -231,11 +232,11 @@ def _audit_skills(root: Path) -> List[HarnessFinding]:
     return findings
 
 
-def _parse_frontmatter(text: str) -> Dict[str, str]:
+def _parse_frontmatter(text: str) -> dict[str, str]:
     fm = _FRONTMATTER_RE.match(text)
     if not fm:
         return {}
-    fields: Dict[str, str] = {}
+    fields: dict[str, str] = {}
     for raw_ln in fm.group(1).splitlines():
         if ":" not in raw_ln:
             continue
@@ -248,8 +249,8 @@ def _split_tool_list(raw: str) -> frozenset[str]:
     return frozenset(tok.strip().lower() for tok in re.split(r"[,\s]+", raw) if tok.strip())
 
 
-def _check_agent_frontmatter(fields: Dict[str, str], rel: str) -> Tuple[List[HarnessFinding], bool, bool]:
-    findings: List[HarnessFinding] = []
+def _check_agent_frontmatter(fields: dict[str, str], rel: str) -> tuple[list[HarnessFinding], bool, bool]:
+    findings: list[HarnessFinding] = []
     if _KEY_EFFORT in fields:
         effort = fields[_KEY_EFFORT].lower()
         if effort not in VALID_EFFORT_VALUES:
@@ -281,7 +282,7 @@ def _check_agent_frontmatter(fields: Dict[str, str], rel: str) -> Tuple[List[Har
     return findings, bool(mutating), memory == _VAL_PROJECT
 
 
-def _check_agent_file(agent_file: Path, root: Path) -> Tuple[List[HarnessFinding], bool, bool]:
+def _check_agent_file(agent_file: Path, root: Path) -> tuple[list[HarnessFinding], bool, bool]:
     text = agent_file.read_text(encoding=_UTF8, errors="replace")
     rel = agent_file.relative_to(root).as_posix()
     findings, is_mutating, has_proj_mem = _check_agent_frontmatter(_parse_frontmatter(text), rel)
@@ -294,11 +295,11 @@ def _check_agent_file(agent_file: Path, root: Path) -> Tuple[List[HarnessFinding
     return findings, is_mutating, has_proj_mem
 
 
-def _audit_agents(root: Path) -> Tuple[List[HarnessFinding], int, int]:
+def _audit_agents(root: Path) -> tuple[list[HarnessFinding], int, int]:
     agents_dir = root / "agents"
     if not agents_dir.is_dir():
         return [], 0, 0
-    findings: List[HarnessFinding] = []
+    findings: list[HarnessFinding] = []
     agent_files = sorted(agents_dir.glob("*.md"))
     mutating_count = 0
     project_mem_count = 0
@@ -315,7 +316,7 @@ def _audit_agents(root: Path) -> Tuple[List[HarnessFinding], int, int]:
     return findings, len(agent_files), mutating_count
 
 
-def _parse_positive_int(raw: Any) -> Optional[int]:
+def _parse_positive_int(raw: Any) -> int | None:
     if isinstance(raw, bool):
         return None
     if isinstance(raw, int):
@@ -326,7 +327,7 @@ def _parse_positive_int(raw: Any) -> Optional[int]:
     return None
 
 
-def _check_depth_value(raw: Any, rel: str, label: str) -> List[HarnessFinding]:
+def _check_depth_value(raw: Any, rel: str, label: str) -> list[HarnessFinding]:
     val = _parse_positive_int(raw)
     if val is None:
         return [HarnessFinding(
@@ -341,8 +342,8 @@ def _check_depth_value(raw: Any, rel: str, label: str) -> List[HarnessFinding]:
     return []
 
 
-def _audit_subagent_depth(root: Path, agent_count: int, mutating_count: int) -> List[HarnessFinding]:
-    findings: List[HarnessFinding] = []
+def _audit_subagent_depth(root: Path, agent_count: int, mutating_count: int) -> list[HarnessFinding]:
+    findings: list[HarnessFinding] = []
     declared = False
     for rel in _SETTINGS_RELS:
         data = _load_json_dict(root / rel)
@@ -378,7 +379,7 @@ def _is_safe_sparse_path(entry: Any) -> bool:
     return ".." not in _PATH_SEP_RE.split(cleaned)
 
 
-def _validate_sparse_paths(raw: Any, rel: str) -> List[HarnessFinding]:
+def _validate_sparse_paths(raw: Any, rel: str) -> list[HarnessFinding]:
     if not isinstance(raw, list) or not raw:
         return [HarnessFinding(
             _CHECK_INVALID_SPARSE, SEV_MEDIUM, rel,
@@ -393,8 +394,8 @@ def _validate_sparse_paths(raw: Any, rel: str) -> List[HarnessFinding]:
     )]
 
 
-def _audit_worktree_settings_entry(wt: Dict[str, Any], rel: str) -> List[HarnessFinding]:
-    findings: List[HarnessFinding] = []
+def _audit_worktree_settings_entry(wt: dict[str, Any], rel: str) -> list[HarnessFinding]:
+    findings: list[HarnessFinding] = []
     if _KEY_SPARSE_PATHS in wt:
         findings.extend(_validate_sparse_paths(wt[_KEY_SPARSE_PATHS], rel))
     else:
@@ -412,8 +413,8 @@ def _audit_worktree_settings_entry(wt: Dict[str, Any], rel: str) -> List[Harness
     return findings
 
 
-def _audit_worktree_config(root: Path) -> List[HarnessFinding]:
-    findings: List[HarnessFinding] = []
+def _audit_worktree_config(root: Path) -> list[HarnessFinding]:
+    findings: list[HarnessFinding] = []
     for rel in _SETTINGS_RELS:
         data = _load_json_dict(root / rel)
         wt = data.get(_KEY_WORKTREE) if data else None
@@ -432,16 +433,16 @@ def _audit_worktree_config(root: Path) -> List[HarnessFinding]:
     return findings
 
 
-def _audit_env_issues(root: Path) -> Tuple[List[HarnessFinding], List[Dict[str, Any]]]:
+def _audit_env_issues(root: Path) -> tuple[list[HarnessFinding], list[dict[str, Any]]]:
     issues = eir.load_issues(root)
     if not issues:
         return [], []
-    counts: Counter[Tuple[str, str]] = Counter(
+    counts: Counter[tuple[str, str]] = Counter(
         (str(item.get("category", "unknown")), str(item.get("summary", ""))[:80])
         for item in issues
     )
-    recurring: List[Dict[str, Any]] = []
-    findings: List[HarnessFinding] = []
+    recurring: list[dict[str, Any]] = []
+    findings: list[HarnessFinding] = []
     for (category, summary), count in counts.most_common():
         if count >= 2:
             recurring.append({"category": category, "summary": summary, "count": count})
@@ -453,9 +454,9 @@ def _audit_env_issues(root: Path) -> Tuple[List[HarnessFinding], List[Dict[str, 
     return findings, recurring
 
 
-def audit_harness(repo_root: Path) -> Dict[str, Any]:
+def audit_harness(repo_root: Path) -> dict[str, Any]:
     root = Path(repo_root).resolve()
-    findings: List[HarnessFinding] = []
+    findings: list[HarnessFinding] = []
     findings.extend(_audit_hooks_file(root / "aecb-agy" / "hooks.json", "aecb-agy/hooks.json", is_claude=False))
     findings.extend(_audit_hooks_file(root / "aecb-cc" / "hooks" / "hooks.json", "aecb-cc/hooks/hooks.json", is_claude=True))
     findings.extend(_audit_budgets(root))
@@ -483,7 +484,7 @@ def audit_harness(repo_root: Path) -> Dict[str, Any]:
     }
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Audita arquitectura y guardarraíles del harness (RF-06).")
     parser.add_argument("--repo", default=".", help="Raíz del repositorio.")
     parser.add_argument("--check", action="store_true", help="Devuelve 1 si existen hallazgos HIGH.")

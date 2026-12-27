@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
-from typing import List, Optional, Tuple
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -39,14 +38,14 @@ REMOVERS = frozenset({"rm", "rmdir", "remove-item", "ri", "del", "erase", "rd"})
 MERGE_METHODS = frozenset({"put", "post"})
 
 
-def _git_subcommand(words: List[str]) -> Tuple[str, List[str]]:
+def _git_subcommand(words: list[str]) -> tuple[str, list[str]]:
     index = 1
     while index < len(words) and words[index].startswith("-"):
         index += 2 if words[index] in GIT_OPTS_WITH_VALUE else 1
     return (words[index].lower(), words[index + 1:]) if index < len(words) else ("", [])
 
 
-def _git_kind(words: List[str]) -> str:
+def _git_kind(words: list[str]) -> str:
     sub, rest = _git_subcommand(words)
     flags = {w.lower() for w in rest if w.startswith("-")}
     if sub == "commit":
@@ -63,7 +62,7 @@ def _git_kind(words: List[str]) -> str:
     return ""
 
 
-def _gh_kind(words: List[str]) -> str:
+def _gh_kind(words: list[str]) -> str:
     lowered = [w.lower() for w in words[1:]]
     if lowered[:2] == ["pr", "create"]:
         return KIND_PUBLISH
@@ -90,7 +89,7 @@ def classify(segment: str) -> str:
     return ""
 
 
-def decide(command: str, mode: str) -> Optional[Tuple[str, str]]:
+def decide(command: str, mode: str) -> tuple[str, str] | None:
     """``(ask, motivo)`` si el modo pide confirmar alguna acción del comando; ``None`` si no."""
     for segment in hook_safety.SEGMENT_SPLIT.split(command or ""):
         kind = classify(segment)
@@ -101,5 +100,5 @@ def decide(command: str, mode: str) -> Optional[Tuple[str, str]]:
     return None
 
 
-def guard(command: str, start: Optional[Path] = None) -> Optional[Tuple[str, str]]:
+def guard(command: str, start: Path | None = None) -> tuple[str, str] | None:
     return decide(command, workflow_mode.resolve(start)) if command else None

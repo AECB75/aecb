@@ -16,7 +16,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any
+from collections.abc import Callable, Iterator
 
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
@@ -98,7 +99,7 @@ LOCK_FILE_NAME = "state.lock"
 WORKTREE_SUFFIX = ".wt"
 STORE_JSON = "json"
 STORE_SQLITE = "sqlite"
-VALID_STORES: Tuple[str, ...] = (STORE_JSON, STORE_SQLITE)
+VALID_STORES: tuple[str, ...] = (STORE_JSON, STORE_SQLITE)
 ENV_STORE = "AECB_BACKLOG_STORE"
 ENV_SQLITE_WAL = "AECB_BACKLOG_SQLITE_WAL"
 CFG_STORE_KEY = "backlog.store"
@@ -126,7 +127,7 @@ class JsonStateStore:
     def __init__(self, state_dir: Path) -> None:
         self.state_dir = state_dir
 
-    def load(self) -> Dict[str, Any]:
+    def load(self) -> dict[str, Any]:
         path = self.state_dir / STATE_FILE_NAME
         try:
             data = json.loads(path.read_text(encoding=ENCODING))
@@ -136,7 +137,7 @@ class JsonStateStore:
             return {"version": 1, "tasks": {}}
         return data
 
-    def save(self, state: Dict[str, Any]) -> None:
+    def save(self, state: dict[str, Any]) -> None:
         write_atomic(
             self.state_dir / STATE_FILE_NAME,
             json.dumps(state, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
@@ -155,10 +156,10 @@ class SqliteStateStore:
         self.state_dir = state_dir
         self.wal = wal
 
-    def load(self) -> Dict[str, Any]:
+    def load(self) -> dict[str, Any]:
         return backlog_sqlite.load_state(self.state_dir / DB_FILE_NAME, wal=self.wal)
 
-    def save(self, state: Dict[str, Any]) -> None:
+    def save(self, state: dict[str, Any]) -> None:
         backlog_sqlite.save_state(self.state_dir / DB_FILE_NAME, state, wal=self.wal)
 
     @contextmanager
@@ -173,7 +174,7 @@ class SubprocessGitRunner:
     def __init__(self, timeout: float = 10.0) -> None:
         self.timeout = timeout
 
-    def run(self, cwd: Path, *args: str) -> Optional[str]:
+    def run(self, cwd: Path, *args: str) -> str | None:
         try:
             proc = subprocess.run(
                 ["git", *args],
@@ -196,7 +197,7 @@ class SubprocessGitHubGateway:
     def __init__(self, timeout: float = 15.0) -> None:
         self.timeout = timeout
 
-    def run_result(self, cwd: Path, *args: str) -> Tuple[int, str, str]:
+    def run_result(self, cwd: Path, *args: str) -> tuple[int, str, str]:
         """Código de salida, stdout y stderr; 127 si ``gh`` no se pudo ejecutar."""
         try:
             proc = subprocess.run(["gh", *args], cwd=str(cwd), capture_output=True, text=True, check=False, timeout=self.timeout)
@@ -204,11 +205,11 @@ class SubprocessGitHubGateway:
             return 127, "", str(exc)
         return proc.returncode, (proc.stdout or "").strip(), (proc.stderr or "").strip()
 
-    def run(self, cwd: Path, *args: str) -> Optional[str]:
+    def run(self, cwd: Path, *args: str) -> str | None:
         code, out, _err = self.run_result(cwd, *args)
         return out if code == 0 else None
 
-    def fetch_issues(self, cwd: Path) -> Optional[List[Dict[str, Any]]]:
+    def fetch_issues(self, cwd: Path) -> list[dict[str, Any]] | None:
         """Todas las issues, o ``None`` si ``gh`` falta, no tiene sesión o no hay red."""
         raw = self.run(cwd, "issue", "list", "--state", "all", "--limit", "500", "--json", "number,title,state,url,body")
         if raw is None:
@@ -231,7 +232,7 @@ class DiskHandoffStore:
     def _path(self, task_id: str) -> Path:
         return self.quick_dir / f"HANDOFF_{task_id}.md"
 
-    def read(self, task_id: str) -> Optional[str]:
+    def read(self, task_id: str) -> str | None:
         path = self._path(task_id)
         if not path.is_file():
             return None
@@ -251,15 +252,15 @@ _DEFAULT_GIT = SubprocessGitRunner()
 _DEFAULT_GH = SubprocessGitHubGateway()
 
 
-def run_git(cwd: Path, *args: str) -> Optional[str]:
+def run_git(cwd: Path, *args: str) -> str | None:
     return _DEFAULT_GIT.run(cwd, *args)
 
 
-def run_gh_result(cwd: Path, *args: str) -> Tuple[int, str, str]:
+def run_gh_result(cwd: Path, *args: str) -> tuple[int, str, str]:
     return _DEFAULT_GH.run_result(cwd, *args)
 
 
-def run_gh(cwd: Path, *args: str) -> Optional[str]:
+def run_gh(cwd: Path, *args: str) -> str | None:
     return _DEFAULT_GH.run(cwd, *args)
 
 
@@ -268,7 +269,7 @@ class Repo:
     root: Path
     state_dir: Path
     is_git: bool
-    store: Optional[str] = None
+    store: str | None = None
 
     @property
     def todo_path(self) -> Path:
@@ -296,7 +297,7 @@ def _sqlite_wal_enabled() -> bool:
     return os.environ.get(ENV_SQLITE_WAL, "1").strip().lower() not in ("0", "false", "no")
 
 
-_STORE_FACTORIES: Dict[str, Callable[[Repo], BacklogStateStore]] = {
+_STORE_FACTORIES: dict[str, Callable[[Repo], BacklogStateStore]] = {
     STORE_JSON: lambda repo: JsonStateStore(repo.state_dir),
     STORE_SQLITE: lambda repo: SqliteStateStore(repo.state_dir, wal=_sqlite_wal_enabled()),
 }
@@ -311,7 +312,7 @@ def create_store(repo: Repo) -> BacklogStateStore:
     return factory(repo)
 
 
-def locate_repo(start: Path, store: Optional[str] = None, git: Optional[GitRunner] = None) -> Repo:
+def locate_repo(start: Path, store: str | None = None, git: GitRunner | None = None) -> Repo:
     runner = git or _DEFAULT_GIT
     start = start.resolve()
     top = runner.run(start, GIT_REV_PARSE, "--show-toplevel")
@@ -325,11 +326,11 @@ def locate_repo(start: Path, store: Optional[str] = None, git: Optional[GitRunne
     return Repo(root=root, state_dir=common_path / STATE_DIR_NAME, is_git=True, store=store)
 
 
-def load_state(repo: Repo) -> Dict[str, Any]:
+def load_state(repo: Repo) -> dict[str, Any]:
     return create_store(repo).load()
 
 
-def save_state(repo: Repo, state: Dict[str, Any]) -> None:
+def save_state(repo: Repo, state: dict[str, Any]) -> None:
     create_store(repo).save(state)
 
 
@@ -340,13 +341,13 @@ def state_lock(repo: Repo) -> Iterator[None]:
         yield
 
 
-def git_snapshot(cwd: Path, git: Optional[GitRunner] = None) -> Dict[str, Any]:
+def git_snapshot(cwd: Path, git: GitRunner | None = None) -> dict[str, Any]:
     runner = git or _DEFAULT_GIT
     branch = runner.run(cwd, GIT_REV_PARSE, "--abbrev-ref", "HEAD")
     head = runner.run(cwd, "log", "-1", "--format=%h %s")
     porcelain = runner.run(cwd, "status", "--porcelain") or ""
     dirty = [line[3:] for line in porcelain.splitlines() if len(line) > 3][:30]
-    snap: Dict[str, Any] = {"dirty": dirty}
+    snap: dict[str, Any] = {"dirty": dirty}
     if branch:
         snap["current_branch"] = branch
     if head:
@@ -354,7 +355,7 @@ def git_snapshot(cwd: Path, git: Optional[GitRunner] = None) -> Dict[str, Any]:
     return snap
 
 
-def apply_snapshot(entry: Dict[str, Any], cwd: Path, git: Optional[GitRunner] = None) -> None:
+def apply_snapshot(entry: dict[str, Any], cwd: Path, git: GitRunner | None = None) -> None:
     """Guarda el estado git; si el agente trabaja en otra rama de tarea, esa pasa a ser la rama de la tarea."""
     snap = git_snapshot(cwd, git=git)
     entry.update(snap)
@@ -370,10 +371,10 @@ class Context:
         self,
         repo: Repo,
         cwd: Path,
-        store: Optional[BacklogStateStore] = None,
-        gh: Optional[GitHubGateway] = None,
-        git: Optional[GitRunner] = None,
-        handoffs: Optional[HandoffStore] = None,
+        store: BacklogStateStore | None = None,
+        gh: GitHubGateway | None = None,
+        git: GitRunner | None = None,
+        handoffs: HandoffStore | None = None,
     ) -> None:
         self.repo = repo
         self.cwd = cwd

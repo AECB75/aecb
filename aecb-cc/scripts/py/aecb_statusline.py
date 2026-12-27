@@ -40,7 +40,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 import urllib.parse
 
 _HERE = Path(__file__).resolve().parent
@@ -78,7 +79,7 @@ _TRUE, _FALSE = ("1", "true", "on", "yes", "si", "sí"), ("0", "false", "off", "
 @dataclass(frozen=True)
 class UiSettings:
     enabled: bool
-    segments: Tuple[str, ...]
+    segments: tuple[str, ...]
     warn_pct: int
     crit_pct: int
     ccusage: bool
@@ -101,7 +102,7 @@ def _as_int(value: Any, default: int) -> int:
         return default
 
 
-def load_ui(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> UiSettings:
+def load_ui(start: Path | None = None, environ: Mapping[str, str] | None = None) -> UiSettings:
     cfg = aecb_config.load(start, environ)
     env = cfg.environ
     raw_segments = cfg.get("ui.segments", None)
@@ -140,7 +141,7 @@ def is_safe_osc8_url(url: str) -> bool:
     return bool(parsed.netloc)
 
 
-def osc8_link(label: str, url: Optional[str], enabled: bool) -> str:
+def osc8_link(label: str, url: str | None, enabled: bool) -> str:
     """Envuelve ``label`` en un enlace OSC 8 si ``enabled`` y la URL pasa validación."""
     if not enabled or not url or not is_safe_osc8_url(url):
         return label
@@ -154,7 +155,7 @@ def _usage_tokens(usage: Mapping[str, Any]) -> int:
     return sum(_as_int(usage.get(k), 0) for k in keys)
 
 
-def tail_entries(path: Optional[str]) -> List[Dict[str, Any]]:
+def tail_entries(path: str | None) -> list[dict[str, Any]]:
     """Entradas JSON del final de un transcript .jsonl, de la más nueva a la más vieja."""
     try:
         with open(str(path), "rb") as handle:
@@ -174,7 +175,7 @@ def tail_entries(path: Optional[str]) -> List[Dict[str, Any]]:
     return entries
 
 
-def transcript_tokens(path: Optional[str]) -> Optional[int]:
+def transcript_tokens(path: str | None) -> int | None:
     """Tokens de contexto del último mensaje del asistente con ``usage`` en el transcript."""
     for entry in tail_entries(path) if path else []:
         usage = (entry.get("message") or {}).get("usage")
@@ -183,12 +184,12 @@ def transcript_tokens(path: Optional[str]) -> Optional[int]:
     return None
 
 
-def context_usage(data: Mapping[str, Any]) -> Optional[Tuple[int, int, float]]:
+def context_usage(data: Mapping[str, Any]) -> tuple[int, int, float] | None:
     """(tokens usados, tamaño de la ventana, %) o None si no se sabe."""
     window = _section(data, KEY_CONTEXT_WINDOW)
     size = _as_int(window.get(KEY_WINDOW_SIZE), 0) or DEFAULT_CONTEXT_SIZE
     current = window.get("current_usage")
-    used: Optional[int] = _usage_tokens(current) if isinstance(current, dict) else None
+    used: int | None = _usage_tokens(current) if isinstance(current, dict) else None
     if used is None:
         used = transcript_tokens(data.get(KEY_TRANSCRIPT_PATH))
     pct_raw = window.get("used_percentage")
@@ -206,7 +207,7 @@ def _kilo(n: int) -> str:
     return f"{n / 1000:.0f}k" if n >= 1000 else str(n)
 
 
-def _transcript_uri(path: Optional[str]) -> Optional[str]:
+def _transcript_uri(path: str | None) -> str | None:
     if not path:
         return None
     candidate = Path(str(path))
@@ -216,7 +217,7 @@ def _transcript_uri(path: Optional[str]) -> Optional[str]:
         return None
 
 
-def segment_context(data: Mapping[str, Any], ui: UiSettings) -> Optional[str]:
+def segment_context(data: Mapping[str, Any], ui: UiSettings) -> str | None:
     found = context_usage(data)
     if found is None:
         return None
@@ -231,7 +232,7 @@ def segment_context(data: Mapping[str, Any], ui: UiSettings) -> Optional[str]:
 
 # --------------------------------------------------------------------------- git y backlog
 
-def git_info(cwd: Path) -> Tuple[Optional[str], Optional[Path]]:
+def git_info(cwd: Path) -> tuple[str | None, Path | None]:
     """(rama, git-common-dir) con una sola llamada a git."""
     try:
         out = subprocess.run(
@@ -247,7 +248,7 @@ def git_info(cwd: Path) -> Tuple[Optional[str], Optional[Path]]:
     return lines[0], common if common.is_absolute() else (cwd / common).resolve()
 
 
-def active_task(common_dir: Optional[Path], repo_root: Path, agent: str) -> Optional[str]:
+def active_task(common_dir: Path | None, repo_root: Path, agent: str) -> str | None:
     """``#<épica> <tarea>`` de la tarea en curso del agente, o None."""
     if common_dir is None:
         return None
@@ -269,7 +270,7 @@ def active_task(common_dir: Optional[Path], repo_root: Path, agent: str) -> Opti
     return label + (f" +{len(mine) - 1}" if len(mine) > 1 else "")
 
 
-def _task_epic(backlog: Any, repo_root: Path, task_id: str) -> Optional[str]:
+def _task_epic(backlog: Any, repo_root: Path, task_id: str) -> str | None:
     try:
         todo = backlog.resolve_doc_path(repo_root, "todo")
         task = backlog.parse_backlog(todo.read_text(encoding=ENCODING)).find(task_id)
@@ -281,7 +282,7 @@ def _task_epic(backlog: Any, repo_root: Path, task_id: str) -> Optional[str]:
     return f"#{match.group(1)}" if match else task.epic
 
 
-def llm_mode(start: Path, environ: Optional[Mapping[str, str]] = None) -> Optional[str]:
+def llm_mode(start: Path, environ: Mapping[str, str] | None = None) -> str | None:
     """``llm.mode`` (``auto`` por defecto) si el addon llm está instalado; ``None`` si no."""
     try:
         import aecb_config  # noqa: WPS433
@@ -296,7 +297,7 @@ def llm_mode(start: Path, environ: Optional[Mapping[str, str]] = None) -> Option
 
 # --------------------------------------------------------------------------- ccusage
 
-def segment_usage(ui: UiSettings, path: Optional[Path] = None, spawn: bool = True) -> Optional[str]:
+def segment_usage(ui: UiSettings, path: Path | None = None, spawn: bool = True) -> str | None:
     if not ui.ccusage or shutil.which("ccusage") is None:
         return None
     import aecb_ccusage as cu  # noqa: WPS433 (solo con ui.ccusage)
@@ -316,9 +317,9 @@ class _Ctx:
     ui: UiSettings
     agent: str
     folder: Path
-    branch: Optional[str]
-    common: Optional[Path]
-    repo_url: Optional[str] = None
+    branch: str | None
+    common: Path | None
+    repo_url: str | None = None
 
 
 def _section(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
@@ -326,7 +327,7 @@ def _section(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _normalize_remote_url(raw: str) -> Optional[str]:
+def _normalize_remote_url(raw: str) -> str | None:
     cleaned = raw.strip()
     if not cleaned:
         return None
@@ -342,7 +343,7 @@ def _normalize_remote_url(raw: str) -> Optional[str]:
     return cleaned
 
 
-def _repo_https_url(common_dir: Optional[Path], data: Mapping[str, Any]) -> Optional[str]:
+def _repo_https_url(common_dir: Path | None, data: Mapping[str, Any]) -> str | None:
     explicit = data.get("repository_url") or _section(data, "workspace").get("repository_url")
     if isinstance(explicit, str):
         norm = _normalize_remote_url(explicit)
@@ -362,13 +363,13 @@ def _repo_https_url(common_dir: Optional[Path], data: Mapping[str, Any]) -> Opti
     return _normalize_remote_url(raw)
 
 
-def _seg_model(ctx: _Ctx) -> Optional[str]:
+def _seg_model(ctx: _Ctx) -> str | None:
     model = _section(ctx.data, "model")
     text = model.get("display_name") or model.get("id")
     return paint(text, "cyan", ctx.ui.color) if text else None
 
 
-def _seg_branch(ctx: _Ctx) -> Optional[str]:
+def _seg_branch(ctx: _Ctx) -> str | None:
     if not ctx.branch:
         return None
     if ctx.ui.osc8 and ctx.repo_url and ctx.branch != "HEAD":
@@ -377,7 +378,7 @@ def _seg_branch(ctx: _Ctx) -> Optional[str]:
     return ctx.branch
 
 
-def _seg_task(ctx: _Ctx) -> Optional[str]:
+def _seg_task(ctx: _Ctx) -> str | None:
     label = active_task(ctx.common, ctx.folder, ctx.agent)
     if not label:
         return None
@@ -388,13 +389,13 @@ def _seg_task(ctx: _Ctx) -> Optional[str]:
     return label
 
 
-def _seg_cost(ctx: _Ctx) -> Optional[str]:
+def _seg_cost(ctx: _Ctx) -> str | None:
     section = _section(ctx.data, "cost")
     cost = section.get("total_cost_usd", section.get("total_usd"))  # Claude Code / CLI de Antigravity
     return f"${float(cost):.2f}" if isinstance(cost, (int, float)) and cost > 0 else None
 
 
-def _seg_llm(ctx: _Ctx) -> Optional[str]:
+def _seg_llm(ctx: _Ctx) -> str | None:
     mode = llm_mode(ctx.folder)
     return f"llm:{mode}" if mode else None
 
@@ -410,7 +411,7 @@ SEGMENTS = {
 }
 
 
-def render(data: Mapping[str, Any], ui: UiSettings, agent: str = "claude", cwd: Optional[Path] = None) -> str:
+def render(data: Mapping[str, Any], ui: UiSettings, agent: str = "claude", cwd: Path | None = None) -> str:
     if not ui.enabled:
         return ""
     workspace = _section(data, "workspace")
@@ -422,7 +423,7 @@ def render(data: Mapping[str, Any], ui: UiSettings, agent: str = "claude", cwd: 
     return SEP.join(part for part in parts if part)
 
 
-def session_cache_path(session_id: str, cache_dir: Optional[Path] = None) -> Path:
+def session_cache_path(session_id: str, cache_dir: Path | None = None) -> Path:
     """Ruta segura (hash SHA-256) para la caché por ``session_id``."""
     base = cache_dir if cache_dir is not None else Path(tempfile.gettempdir()) / CACHE_DIR_NAME
     digest = hashlib.sha256(session_id.encode(ENCODING)).hexdigest()[:16]
@@ -432,11 +433,11 @@ def session_cache_path(session_id: str, cache_dir: Optional[Path] = None) -> Pat
 def read_session_cache(
     path: Path,
     ttl_s: float,
-    now: Optional[float] = None,
+    now: float | None = None,
     *,
     color: bool = False,
     osc8: bool = False,
-) -> Optional[str]:
+) -> str | None:
     """Devuelve la línea cacheada si no expiró y coincide con ``(color, osc8)``."""
     if ttl_s <= 0:
         return None
@@ -460,7 +461,7 @@ def read_session_cache(
 def write_session_cache(
     path: Path,
     line: str,
-    now: Optional[float] = None,
+    now: float | None = None,
     *,
     color: bool = False,
     osc8: bool = False,
@@ -478,10 +479,10 @@ def render_with_cache(
     data: Mapping[str, Any],
     ui: UiSettings,
     agent: str = "claude",
-    cwd: Optional[Path] = None,
+    cwd: Path | None = None,
     *,
-    cache_dir: Optional[Path] = None,
-    now: Optional[float] = None,
+    cache_dir: Path | None = None,
+    now: float | None = None,
 ) -> str:
     """Renderiza usando caché por ``session_id`` cuando ``ui.refresh_interval > 0``."""
     if not ui.enabled:
@@ -498,7 +499,7 @@ def render_with_cache(
     return render(data, ui, agent, cwd)
 
 
-def agy_context(transcript: Optional[str] = None) -> Dict[str, Any]:
+def agy_context(transcript: str | None = None) -> dict[str, Any]:
     """Contexto de Antigravity estimado por session_token_monitor (tokens frente a su umbral de /compact)."""
     try:
         import session_token_monitor as stm  # noqa: WPS433 (solo existe en aecb)
@@ -511,7 +512,7 @@ def agy_context(transcript: Optional[str] = None) -> Dict[str, Any]:
                                KEY_WINDOW_SIZE: report.threshold}}
 
 
-def agy_cli_data(data: Dict[str, Any]) -> Dict[str, Any]:
+def agy_cli_data(data: dict[str, Any]) -> dict[str, Any]:
     """Status line del CLI de Antigravity: avisos por cambio de estado y contexto estimado si falta."""
     import aecb_notify  # noqa: WPS433 (importa este módulo; aquí no hay ciclo)
 
@@ -521,7 +522,7 @@ def agy_cli_data(data: Dict[str, Any]) -> Dict[str, Any]:
     return data
 
 
-def read_stdin() -> Dict[str, Any]:
+def read_stdin() -> dict[str, Any]:
     if sys.stdin is None or sys.stdin.isatty():
         return {}
     try:
@@ -531,7 +532,7 @@ def read_stdin() -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Status line de aecb (Claude Code) y estado en una línea (Antigravity).")
     parser.add_argument("--plain", action="store_true", help="Sin JSON por stdin ni colores/OSC 8 (Antigravity).")
     parser.add_argument("--agent", default="claude", help="Agente del backlog (claude o agy).")
@@ -541,7 +542,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         ui = load_ui()

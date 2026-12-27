@@ -31,7 +31,8 @@ from __future__ import annotations
 import json
 import os
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any
+from collections.abc import Callable, Mapping
 
 import aecb_llm_policy as policy
 from mcp_audit import (AuditEvent, AuditLog, OUTCOME_DENIED, OUTCOME_ERROR, OUTCOME_NOT_CONFIRMED,
@@ -57,7 +58,7 @@ K_CONFIRM = "confirm"
 K_DEFER_LOADING = "defer_loading"
 
 
-def _annotations(read_only: bool) -> Dict[str, bool]:
+def _annotations(read_only: bool) -> dict[str, bool]:
     return {"readOnlyHint": read_only, "destructiveHint": not read_only, "openWorldHint": True}
 
 
@@ -67,23 +68,23 @@ CONFIRM_INSTRUCTION = (
     "y, solo después, vuelve a llamar con confirmed: true."
 )
 
-Elicit = Callable[[str, Dict[str, Any]], Optional[Dict[str, Any]]]
+Elicit = Callable[[str, dict[str, Any]], dict[str, Any] | None]
 
 
-def _prop(kind: str, description: str) -> Dict[str, Any]:
+def _prop(kind: str, description: str) -> dict[str, Any]:
     return {"type": kind, "description": description}
 
 
-def _tool(name: str, description: str, properties: Dict[str, Any], required: List[str],
-          read_only: bool = True, defer_loading: bool = False) -> Dict[str, Any]:
-    schema: Dict[str, Any] = {"type": "object", "properties": properties}
+def _tool(name: str, description: str, properties: dict[str, Any], required: list[str],
+          read_only: bool = True, defer_loading: bool = False) -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
         schema["required"] = required
     return {"name": name, "description": description, "inputSchema": schema,
             "annotations": _annotations(read_only), K_DEFER_LOADING: defer_loading}
 
 
-def definitions() -> List[Dict[str, Any]]:
+def definitions() -> list[dict[str, Any]]:
     """Las 4 meta-tools. Iguales en los dos harness (CA-16)."""
     server = _prop(T_STRING, "Id del servidor (de list_servers).")
     tool = _prop(T_STRING, "Nombre de la herramienta (de search_tools).")
@@ -118,7 +119,7 @@ def is_destructive(tool: ToolMetadata) -> bool:
 
 
 def _content_text(result: Mapping[str, Any]) -> str:
-    parts: List[str] = []
+    parts: list[str] = []
     for item in result.get(K_CONTENT) or []:
         if isinstance(item, Mapping) and item.get("type") == "text":
             parts.append(str(item.get("text") or ""))
@@ -133,20 +134,20 @@ class ProxyTools:
     """Meta-tools sobre un registry, un pool y una caché. ``call`` nunca lanza."""
 
     def __init__(self, registry: MCPRegistry, pool: MCPPool, cache: CatalogCache, audit: AuditLog,
-                 environ: Optional[Mapping[str, str]] = None) -> None:
+                 environ: Mapping[str, str] | None = None) -> None:
         self.registry = registry
         self.pool = pool
         self.cache = cache
         self.audit = audit
         self._environ = os.environ if environ is None else environ
 
-    def names(self) -> Tuple[str, ...]:
+    def names(self) -> tuple[str, ...]:
         return (LIST_SERVERS, SEARCH_TOOLS, DESCRIBE_TOOL, CALL_TOOL)
 
-    def _refresh(self, server_ids: List[str]) -> List[str]:
+    def _refresh(self, server_ids: list[str]) -> list[str]:
         """Pide ``tools/list`` a los servidores sin entrada fresca. Devuelve los que fallan."""
         fresh = self.cache.fresh(server_ids)
-        unavailable: List[str] = []
+        unavailable: list[str] = []
         for server_id in server_ids:
             if server_id in fresh:
                 continue
@@ -164,7 +165,7 @@ class ProxyTools:
                 return item
         raise AccessDeniedError(f"{NOT_AVAILABLE}: {server_id}.{tool}")
 
-    def call(self, name: str, args: Mapping[str, Any], role: str, elicit: Optional[Elicit] = None) -> Dict[str, Any]:
+    def call(self, name: str, args: Mapping[str, Any], role: str, elicit: Elicit | None = None) -> dict[str, Any]:
         start = time.monotonic()
         server = str(args.get(K_SERVER) or "").strip()
         tool = str(args.get(K_TOOL) or "").strip()
@@ -184,7 +185,7 @@ class ProxyTools:
         return payload
 
     def _dispatch(self, name: str, args: Mapping[str, Any], role: str,
-                  elicit: Optional[Elicit]) -> Tuple[Dict[str, Any], str]:
+                  elicit: Elicit | None) -> tuple[dict[str, Any], str]:
         if name == LIST_SERVERS:
             return {"servers": [s.public_dict() for s in self.registry.visible_servers(role)]}, ""
         if name == SEARCH_TOOLS:
@@ -197,7 +198,7 @@ class ProxyTools:
             return self._call_tool(args, role, elicit)
         raise ValueError(f"Meta-tool desconocida: {name}")
 
-    def _search(self, args: Mapping[str, Any], role: str) -> Dict[str, Any]:
+    def _search(self, args: Mapping[str, Any], role: str) -> dict[str, Any]:
         query = str(args.get("query") or "").strip()
         if not query or len(query) > MAX_QUERY_CHARS:
             raise ValueError(f"query es obligatoria y de hasta {MAX_QUERY_CHARS} caracteres.")
@@ -212,7 +213,7 @@ class ProxyTools:
         hits = mcp_search.search_tools(self.registry, self.cache, query, role, limit, server)
         return {"results": [h.to_dict() for h in hits], "unavailable": unavailable, K_UNTRUSTED: True}
 
-    def _confirm(self, tool: ToolMetadata, args: Mapping[str, Any], elicit: Optional[Elicit]) -> str:
+    def _confirm(self, tool: ToolMetadata, args: Mapping[str, Any], elicit: Elicit | None) -> str:
         """Cómo se confirmó la llamada destructiva, o ``""`` si no se confirmó."""
         if (self._environ.get(ALLOW_DESTRUCTIVE_VAR) or "").strip() == "1":
             return "env"
@@ -226,7 +227,7 @@ class ProxyTools:
         return "agent" if args.get("confirmed") is True else ""
 
     def _call_tool(self, args: Mapping[str, Any], role: str,
-                   elicit: Optional[Elicit]) -> Tuple[Dict[str, Any], str]:
+                   elicit: Elicit | None) -> tuple[dict[str, Any], str]:
         server = str(args.get(K_SERVER) or "").strip()
         tool = self._find(server, str(args.get(K_TOOL) or "").strip(), role)
         arguments = args.get("arguments") or {}

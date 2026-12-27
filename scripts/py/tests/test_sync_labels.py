@@ -6,7 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import List, Sequence
+from collections.abc import Sequence
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "py"))
@@ -17,7 +17,7 @@ import sync_labels  # noqa: E402
 MANIFEST = json.loads((ROOT / ".github" / "labels.json").read_text(encoding="utf-8"))
 
 
-def _names(actions: Sequence[sync_labels.Action], kind: str) -> List[str]:
+def _names(actions: Sequence[sync_labels.Action], kind: str) -> list[str]:
     return [a.target for a in actions if a.kind == kind]
 
 
@@ -55,7 +55,7 @@ def test_plan_renames_alias_creates_missing_and_prunes_only_on_request() -> None
 
 
 def test_main_apply_issues_expected_gh_calls() -> None:
-    calls: List[Sequence[str]] = []
+    calls: list[Sequence[str]] = []
 
     def fake_gh(args: Sequence[str]) -> str:
         calls.append(list(args))
@@ -71,7 +71,7 @@ def test_main_apply_issues_expected_gh_calls() -> None:
 
 
 def test_check_reports_drift_without_changes() -> None:
-    calls: List[Sequence[str]] = []
+    calls: list[Sequence[str]] = []
 
     def fake_gh(args: Sequence[str]) -> str:
         calls.append(list(args))
@@ -91,7 +91,7 @@ def test_issue_templates_use_only_standard_labels() -> None:
 
 
 def test_backlog_gh_status_labels() -> None:
-    calls: List[tuple] = []
+    calls: list[tuple] = []
 
     class FakeGitHubGateway:
         def run(self, _cwd: Path, *args: str) -> str:

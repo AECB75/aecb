@@ -13,7 +13,7 @@ import argparse
 from pathlib import Path
 import re
 import sys
-from typing import Dict, List, Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -24,7 +24,7 @@ import secdev_core_bridge as bridge  # noqa: E402
 KIND_ROLLBACK = "rollback"
 CMD_SCAFFOLD = "scaffold"
 TEMPLATES_DIR = _HERE.parent.parent / "templates"
-TEMPLATE_FILES: Dict[str, str] = {
+TEMPLATE_FILES: dict[str, str] = {
     "scope": "TEMPLATE_SECURITY_REQUIREMENT_AND_SCOPE.md",
     "risk": "TEMPLATE_RISK_AND_PRIVACY_INVENTORY.md",
     KIND_ROLLBACK: "TEMPLATE_FIX_RECORD_AND_ROLLBACK.md",
@@ -62,7 +62,7 @@ def _load_template(kind: str) -> str:
 
 
 def scaffold_template(kind: str, dest_dir: Path, filename: str,
-                      replacements: Optional[Mapping[str, str]] = None) -> Path:
+                      replacements: Mapping[str, str] | None = None) -> Path:
     resolved_kind = KIND_ROLLBACK if kind == "fix" else kind
     content = _load_template(resolved_kind)
     for key, raw_val in (replacements or {}).items():
@@ -75,14 +75,14 @@ def scaffold_template(kind: str, dest_dir: Path, filename: str,
     return target
 
 
-def find_pending_placeholders(text: str) -> List[str]:
+def find_pending_placeholders(text: str) -> list[str]:
     """Devuelve los placeholders ``{{...}}`` pendientes de rellenar en ``text``."""
     return sorted(set(_PLACEHOLDER_RE.findall(text or "")))
 
 
-def validate_rollback_markdown(text: str) -> List[str]:
+def validate_rollback_markdown(text: str) -> list[str]:
     """Comprueba que un rollback de vulnerabilidad declara contención previa real sin placeholders pendientes."""
-    issues: List[str] = []
+    issues: list[str] = []
     raw = text or ""
     reopens_line = _REINTRODUCE_LINE_RE.search(raw)
     if reopens_line is not None and _PLACEHOLDER_RE.search(reopens_line.group(1)):
@@ -99,7 +99,7 @@ def validate_rollback_markdown(text: str) -> List[str]:
     return issues
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     bridge.configure_stdout()
     parser = argparse.ArgumentParser(description="Generador/validador de plantillas y rollback (aecb-secdev).")
     sub = parser.add_subparsers(dest="cmd", required=True)

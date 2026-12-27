@@ -15,7 +15,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from typing import Mapping, Optional, Sequence
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -30,7 +30,7 @@ EVENT_SESSION_START = "session-start"
 EVENT_STOP = "stop"
 
 
-def notice(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = None) -> str:
+def notice(start: Path | None = None, environ: Mapping[str, str] | None = None) -> str:
     settings = core.load_settings(start, environ)
     message = ""
     if settings.env_error:
@@ -43,14 +43,14 @@ def notice(start: Optional[Path] = None, environ: Optional[Mapping[str, str]] = 
     return flat if len(flat) <= MAX_NOTICE else flat[:MAX_NOTICE - 3].rstrip() + "..."
 
 
-def _read_cwd() -> Optional[Path]:
+def _read_cwd() -> Path | None:
     raw = sys.stdin.read() if not sys.stdin.isatty() else ""
     data = json.loads(raw) if raw.strip() else {}
     cwd = data.get("cwd") if isinstance(data, dict) else None
     return Path(str(cwd)) if cwd else None
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Hooks del addon llm.")
     parser.add_argument("event", choices=(EVENT_SESSION_START, EVENT_STOP))
     args = parser.parse_args(argv)

@@ -14,7 +14,8 @@ import re
 import shlex
 import subprocess
 import sys
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Callable, Sequence
 
 ENCODING = "utf-8"
 PROJECT_CONFIG_REL = Path(".governance") / "aecb.json"
@@ -44,7 +45,7 @@ BRANCH_REGEX_WITH_PATCH = re.compile(
 CASE_SENSITIVE_EXCLUDED = frozenset({"fix", "patch"})
 
 
-def _find_project_config(start: Path) -> Optional[Path]:
+def _find_project_config(start: Path) -> Path | None:
     resolved = start.resolve()
     for folder in (resolved, *resolved.parents):
         candidate = folder / PROJECT_CONFIG_REL
@@ -53,7 +54,7 @@ def _find_project_config(start: Path) -> Optional[Path]:
     return None
 
 
-def _load_git_policy(repo_root: Optional[Path] = None) -> Dict[str, Any]:
+def _load_git_policy(repo_root: Path | None = None) -> dict[str, Any]:
     """Lee la sección `git` de `.governance/aecb.json` (stdlib puro, fail-open)."""
     cfg_path = _find_project_config(repo_root or Path.cwd())
     if cfg_path is None and repo_root is None:
@@ -68,7 +69,7 @@ def _load_git_policy(repo_root: Optional[Path] = None) -> Dict[str, Any]:
     return git_cfg if isinstance(git_cfg, dict) else {}
 
 
-def resolve_reserved_branches(repo_root: Optional[Path] = None) -> frozenset[str]:
+def resolve_reserved_branches(repo_root: Path | None = None) -> frozenset[str]:
     """Ramas persistentes/reservadas del repositorio (mínimo main y master)."""
     policy = _load_git_policy(repo_root)
     raw = policy.get("protected_branches")
@@ -76,7 +77,7 @@ def resolve_reserved_branches(repo_root: Optional[Path] = None) -> frozenset[str
     return DEFAULT_RESERVED | frozenset(extra)
 
 
-def resolve_allow_patch(repo_root: Optional[Path] = None) -> bool:
+def resolve_allow_patch(repo_root: Path | None = None) -> bool:
     """True si el repositorio habilita ramas `patch/*` en `.governance/aecb.json`."""
     return bool(_load_git_policy(repo_root).get("allow_patch", False))
 
@@ -94,10 +95,10 @@ def is_patch_branch(branch_name: str) -> bool:
 def validate_branch_name(
     branch_name: str,
     allow_main: bool = False,
-    allow_patch: Optional[bool] = None,
-    reserved: Optional[Sequence[str]] = None,
-    repo_root: Optional[Path] = None,
-) -> Tuple[bool, str]:
+    allow_patch: bool | None = None,
+    reserved: Sequence[str] | None = None,
+    repo_root: Path | None = None,
+) -> tuple[bool, str]:
     """
     Valida si el nombre de rama cumple la política estricta de gobernanza Git.
     Retorna tupla (es_valido, mensaje_error).
@@ -153,7 +154,7 @@ def is_local_tag(name: str) -> bool:
     return res.returncode == 0
 
 
-def _git_subcommand(tokens: List[str]) -> Tuple[str, List[str]]:
+def _git_subcommand(tokens: list[str]) -> tuple[str, list[str]]:
     """Devuelve (subcomando, argumentos) si los tokens son una llamada a git; ('', []) si no."""
     if not tokens or _exe_name(tokens[0]) not in ("git", "git.exe"):
         return "", []
@@ -170,7 +171,7 @@ def _exe_name(token: str) -> str:
     return re.split(r"[\\/]", token)[-1].lower()
 
 
-def _flag_value(args: List[str], flags: set) -> List[str]:
+def _flag_value(args: list[str], flags: set) -> list[str]:
     found = []
     for i, arg in enumerate(args):
         if arg in flags and i + 1 < len(args):
@@ -182,7 +183,7 @@ def _flag_value(args: List[str], flags: set) -> List[str]:
     return found
 
 
-def _branch_targets(args: List[str]) -> List[str]:
+def _branch_targets(args: list[str]) -> list[str]:
     positional = [a for a in args if not a.startswith("-")]
     flags = [a for a in args if a.startswith("-")]
     if any(f in _BRANCH_RENAME_FLAGS for f in flags):
@@ -192,9 +193,9 @@ def _branch_targets(args: List[str]) -> List[str]:
     return positional[:1]
 
 
-def _push_positional(args: List[str]) -> List[str]:
+def _push_positional(args: list[str]) -> list[str]:
     """Argumentos posicionales de git push (remoto y refspecs), sin opciones ni sus valores."""
-    positional: List[str] = []
+    positional: list[str] = []
     skip_next = False
     for arg in args:
         if skip_next:
@@ -221,7 +222,7 @@ def _refspec_target(spec: str, current_branch: Callable[[], str]) -> str:
     return "" if is_local_tag(dst) else dst
 
 
-def _push_targets(args: List[str], current_branch: Callable[[], str]) -> List[str]:
+def _push_targets(args: list[str], current_branch: Callable[[], str]) -> list[str]:
     if any(a in _PUSH_SKIP_FLAGS for a in args):
         return []
     refspecs = _push_positional(args)[1:]
@@ -232,11 +233,11 @@ def _push_targets(args: List[str], current_branch: Callable[[], str]) -> List[st
 
 def _command_branch_entries(
     command: str,
-    current_branch: Optional[Callable[[], str]] = None,
-) -> List[Tuple[bool, str]]:
+    current_branch: Callable[[], str] | None = None,
+) -> list[tuple[bool, str]]:
     """Lista de (es_push, nombre_rama) extraída de los segmentos de un comando de shell."""
     resolve = current_branch or get_current_git_branch
-    found: List[Tuple[bool, str]] = []
+    found: list[tuple[bool, str]] = []
     for segment in _SEGMENT_SPLIT.split(command or ""):
         try:
             tokens = shlex.split(segment, posix=True)
@@ -252,7 +253,7 @@ def _command_branch_entries(
     return [(is_push, b) for is_push, b in found if b]
 
 
-def branches_in_command(command: str, current_branch: Optional[Callable[[], str]] = None) -> List[str]:
+def branches_in_command(command: str, current_branch: Callable[[], str] | None = None) -> list[str]:
     """
     Ramas que un comando de shell crea, renombra o publica con git
     (checkout -b, switch -c, branch, branch -m, push). Ignora borrados, tags y listados.
@@ -262,11 +263,11 @@ def branches_in_command(command: str, current_branch: Optional[Callable[[], str]
 
 def invalid_branches_in_command(
     command: str,
-    current_branch: Optional[Callable[[], str]] = None,
-    repo_root: Optional[Path] = None,
-) -> List[str]:
+    current_branch: Callable[[], str] | None = None,
+    repo_root: Path | None = None,
+) -> list[str]:
     """Ramas de `branches_in_command` que no cumplen la convención (reservadas permitidas en push; dependabot/* solo en push)."""
-    invalid: List[str] = []
+    invalid: list[str] = []
     for is_push, branch in _command_branch_entries(command, current_branch):
         if is_push and branch.startswith(DEPENDABOT_PREFIX):
             continue
@@ -289,7 +290,7 @@ def get_current_git_branch() -> str:
         return ""
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parsea argumentos de línea de comandos."""
     parser = argparse.ArgumentParser(description="Validador canónico de nombres de rama Git en AECB.")
     parser.add_argument("--branch", type=str, default="", help="Nombre de la rama a validar (por defecto la activa).")
@@ -303,7 +304,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def command_rejection(command: str, current_branch: Optional[Callable[[], str]] = None) -> str:
+def command_rejection(command: str, current_branch: Callable[[], str] | None = None) -> str:
     """Mensaje de rechazo para un comando que crea o publica ramas fuera de convención, o '' si es válido."""
     try:
         invalid = invalid_branches_in_command(command, current_branch)
@@ -320,7 +321,7 @@ def command_rejection(command: str, current_branch: Optional[Callable[[], str]] 
     )
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """Punto de entrada CLI."""
     args = parse_args(argv)
     if args.git_command is not None:

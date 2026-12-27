@@ -13,7 +13,7 @@ import logging
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 logger: logging.Logger = logging.getLogger("toggle-gemini-mcp")
 
@@ -67,7 +67,7 @@ def toggle(config_path: Path, enable: bool) -> bool:
 
     server_cfg = servers.setdefault(SERVER_NAME, {
         "command": "npx",
-        "args": ["-y", "@rlabs/gemini-mcp"],
+        "args": ["-y", "@rlabs/gemini-mcp@1.0.0"],
         "env": {"GEMINI_API_KEY": "${GEMINI_API_KEY}"},
     })
 
@@ -87,7 +87,7 @@ def toggle(config_path: Path, enable: bool) -> bool:
         return False
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Alterna gemini-mcp en mcp_config.json.")
     parser.add_argument("--config", type=Path, default=None, help="Ruta a mcp_config.json.")
     parser.add_argument("--enable", action="store_true", help="Habilita gemini-mcp.")
@@ -96,7 +96,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout, force=True)
 

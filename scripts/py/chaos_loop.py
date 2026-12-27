@@ -16,7 +16,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 import subprocess
 import sys
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any
+from collections.abc import Mapping, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -32,7 +33,7 @@ MAX_SNIPPET_CHARS = 240
 
 MODE_STANDARD = "standard"
 MODE_CHAOS = "chaos"
-VALID_MODES: Tuple[str, ...] = (MODE_STANDARD, MODE_CHAOS)
+VALID_MODES: tuple[str, ...] = (MODE_STANDARD, MODE_CHAOS)
 
 STOP_ALL_PASSED = "all_passed"
 STOP_SECURITY = "security_violation"
@@ -50,10 +51,10 @@ _MSG_RB_SEC_SKIP = "Rollback automático omitido tras violación de seguridad."
 
 @dataclass(frozen=True)
 class ChaosOptions:
-    chaos_cmd: Tuple[str, ...] = ()
-    probe_urls: Tuple[str, ...] = ()
-    probe_logs: Tuple[Path, ...] = ()
-    rollback_cmd: Tuple[str, ...] = ()
+    chaos_cmd: tuple[str, ...] = ()
+    probe_urls: tuple[str, ...] = ()
+    probe_logs: tuple[Path, ...] = ()
+    rollback_cmd: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -69,23 +70,23 @@ class RollbackOutcome:
     recommended: bool
     cmd: str
     executed: bool
-    returncode: Optional[int]
+    returncode: int | None
     blocked_reason: str
     detail: str
 
 
 @dataclass
 class ChaosState:
-    stress_events: List[StressEvent] = field(default_factory=list)
-    probes: List[Dict[str, Any]] = field(default_factory=list)
+    stress_events: list[StressEvent] = field(default_factory=list)
+    probes: list[dict[str, Any]] = field(default_factory=list)
     last_probe_compact: str = ""
     last_probe_status: str = ""
-    last_breaches: Tuple[str, ...] = ()
-    rollback: Optional[RollbackOutcome] = None
+    last_breaches: tuple[str, ...] = ()
+    rollback: RollbackOutcome | None = None
 
 
-def expand_tokens(template: Sequence[str], mapping: Mapping[str, str]) -> List[str]:
-    expanded: List[str] = []
+def expand_tokens(template: Sequence[str], mapping: Mapping[str, str]) -> list[str]:
+    expanded: list[str] = []
     for token in template:
         out = token
         for placeholder, value in mapping.items():
@@ -107,7 +108,7 @@ def _run_safe_cmd(
     root: Path,
     timeout_s: float,
     env: Mapping[str, str],
-) -> Tuple[Optional[int], str, str]:
+) -> tuple[int | None, str, str]:
     rejected = hook_safety.deny_reason(" ".join(cmd))
     if rejected:
         return None, "", rejected
@@ -138,7 +139,7 @@ def run_stress_step(
     timeout_s: float,
     env: Mapping[str, str],
     state: ChaosState,
-) -> Optional[str]:
+) -> str | None:
     if not opts.chaos_cmd:
         return None
     cmd = expand_tokens(opts.chaos_cmd, mapping)
@@ -158,7 +159,7 @@ def run_stress_step(
 def collect_probe(
     opts: ChaosOptions,
     root: Path,
-    environ: Optional[Mapping[str, str]],
+    environ: Mapping[str, str] | None,
     state: ChaosState,
 ) -> rp.ProbeReport:
     report = rp.probe(root, urls=opts.probe_urls, log_files=opts.probe_logs, environ=environ)
@@ -169,14 +170,14 @@ def collect_probe(
     return report
 
 
-def probe_breach_evidence(state: ChaosState) -> Optional[str]:
+def probe_breach_evidence(state: ChaosState) -> str | None:
     if state.last_probe_status != rp.STATUS_BREACHED:
         return None
     detail = "; ".join(state.last_breaches) or state.last_probe_compact
     return _redact_snippet(f"runtime-probe BREACH: {detail}", limit=400)
 
 
-def build_chaos_env(base_env: Mapping[str, str], state: ChaosState) -> Dict[str, str]:
+def build_chaos_env(base_env: Mapping[str, str], state: ChaosState) -> dict[str, str]:
     env = dict(base_env)
     env[ENV_CHAOS_MODE] = "1"
     env[ENV_PROBE_STATUS] = state.last_probe_status or rp.STATUS_SKIP
@@ -226,7 +227,7 @@ def format_chaos_note(state: ChaosState) -> str:
     return " | ".join(parts)
 
 
-def build_report(state: ChaosState) -> Dict[str, Any]:
+def build_report(state: ChaosState) -> dict[str, Any]:
     rb = state.rollback
     return {
         "mode": MODE_CHAOS,

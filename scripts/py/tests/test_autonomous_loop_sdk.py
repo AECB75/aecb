@@ -6,7 +6,7 @@ import builtins
 import json
 from pathlib import Path
 import sys
-from typing import Any, List
+from typing import Any
 
 import pytest
 
@@ -23,7 +23,7 @@ import task_graph as tg  # noqa: E402
 
 
 class _LoopFakeAgent(fakes.FakeAgent):
-    prompts: List[str] = []
+    prompts: list[str] = []
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config=config, sandbox_status={"enabled": True})

@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
-from typing import Dict, List, Optional, Sequence
+from collections.abc import Sequence
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -17,7 +17,7 @@ import supply_chain_audit as sca  # noqa: E402
 SHA = "0123456789abcdef0123456789abcdef01234567"
 
 
-def _repo(tmp_path: Path, files: Dict[str, str], policy: Optional[Dict] = None) -> Path:
+def _repo(tmp_path: Path, files: dict[str, str], policy: dict | None = None) -> Path:
     root = tmp_path / "repo"
     (root / ".git").mkdir(parents=True)
     for rel, text in files.items():
@@ -31,11 +31,11 @@ def _repo(tmp_path: Path, files: Dict[str, str], policy: Optional[Dict] = None) 
     return root
 
 
-def _controls(findings: List[sca.Finding]) -> List[str]:
+def _controls(findings: list[sca.Finding]) -> list[str]:
     return sorted(f.control for f in findings)
 
 
-def _no_tools(_name: str) -> Optional[str]:
+def _no_tools(_name: str) -> str | None:
     return None
 
 
@@ -121,7 +121,7 @@ def test_sca_vulnerabilities_block_in_enforce(tmp_path: Path) -> None:
 
 def test_optional_sca_only_with_flag(tmp_path: Path) -> None:
     root = _repo(tmp_path, {"requirements.txt": "a==1\n"})
-    called: List[str] = []
+    called: list[str] = []
 
     def runner(argv: Sequence[str], _cwd: Path, _timeout: int) -> sca.ToolRun:
         called.append(argv[0])
@@ -175,3 +175,44 @@ def test_cve_waiver_without_vex_fails_when_policy_requires_vex(tmp_path: Path) -
     _loaded, findings = _audit(root)
     assert any(f.control == sca.C_EXCEPTIONS and f.status == sca.STATUS_FAIL and "VEX" in f.message for f in findings)
     assert sca.exit_code(findings) == sca.EXIT_FAIL
+
+
+def test_registry_text_findings_and_manifest_guard_flag_url_bypasses() -> None:
+    import hook_manifest_guard as mg  # noqa: PLC0415
+    import security_policy as sp  # noqa: PLC0415
+
+    policy = sp.SecurityPolicy(mode=sp.MODE_ENFORCE)
+    bypass_cases = [
+        ("requirements.txt", "--index-url https://pypi.org/simple.evil.example/\n"),
+        ("requirements.txt", "--extra-index-url https://files.pythonhosted.org.evil.example/simple\n"),
+        (".npmrc", "registry=https://registry.npmjs.org.evil.example/\n"),
+        (".npmrc", "registry=https://registry.npmjs.org@evil.example/\n"),
+        ("pip.conf", "index-url = https://pypi.org:8443/simple\n"),
+        ("requirements.txt", "--index-url https://pypi.org/simple/../evil\n"),
+        ("requirements.txt", "--index-url https://pypi.org/simple/%2e%2e/evil\n"),
+    ]
+    for path, text in bypass_cases:
+        audit_findings = sca.registry_text_findings(path, text, policy.allowed_registries)
+        assert len(audit_findings) == 1 and audit_findings[0].control == sca.C_REGISTRY, (path, text)
+        manifest_findings = mg.findings_for(path, text, policy)
+        assert len(manifest_findings) == 1 and manifest_findings[0].control == sca.C_REGISTRY, (path, text)
+
+    valid_cases = [
+        ("requirements.txt", "--index-url https://pypi.org/simple\n"),
+        ("requirements.txt", "--index-url https://pypi.org/simple/\n"),
+        ("requirements.txt", "--index-url https://pypi.org:443/simple/pkg/\n"),
+        (".npmrc", "registry=https://registry.npmjs.org/\n"),
+    ]
+    for path, text in valid_cases:
+        assert sca.registry_text_findings(path, text, policy.allowed_registries) == [], (path, text)
+        assert mg.findings_for(path, text, policy) == [], (path, text)
+def test_non_sca_required_tools_do_not_fail_supply_chain(tmp_path: Path) -> None:
+    root = _repo(
+        tmp_path,
+        {"requirements.txt": "requests==2.32.3\n"},
+        {"mode": "enforce", "fail_closed_on_missing": True, "required_tools": {"any": ["gitleaks", "semgrep"], "python": ["pytest", "bandit"]}},
+    )
+    _loaded, findings = _audit(root)
+    assert findings == []
+    assert sca.exit_code(findings) == sca.EXIT_OK
+
