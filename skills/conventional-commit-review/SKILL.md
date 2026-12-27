@@ -52,7 +52,7 @@ feat-[cluster]: implement tenant storage manager and quota enforcement
 
 Introduce isolated storage telemetry and directory quotas per tenant.
 - Package cluster/internal/storage with multi-OS support (Linux/Windows).
-- Enforce hermetic environments (LOCAL, SANDBOX, LIVE) in cluster inventory.
+- Enforce hermetic environments (DEBUG, SANDBOX, LIVE) in cluster inventory.
 - Tests: 100% unit tests passing in manager_test.go and storage_test.go.
 ```
 
