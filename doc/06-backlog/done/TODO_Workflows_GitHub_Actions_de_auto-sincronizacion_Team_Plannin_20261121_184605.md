@@ -14,7 +14,7 @@ completed_at: "2026-11-21 18:46:05"
 ### Detalle Original
 
   <!-- aecb-task: id=gh-62 epic=flujo-github-issues-y-projects-v2 -->
-  GitHub Issue: <https://github.com/ACB75/aecb/issues/62> | Labels: enhancement, harness:both, area:infra | Milestone: v4.2.0
+  GitHub Issue: <https://github.com/AECB75/aecb/issues/62> | Labels: enhancement, harness:both, area:infra | Milestone: v4.2.0
 
 ## 2. Verificación y Criterios de Aceptación
 
