@@ -77,7 +77,7 @@ EXIT_INVALID = 2
 # nada, pero el doctor avisa (suele ser una errata).
 PROJECT_KEYS = frozenset({"projects", "sdk", "quality_gates", "ingress", "ci", "llm", "budget",
                           "consumer_refs", "ui", "session", "github", "workflow", "runtime",
-                          "autonomous_loop", "pr_steward", "backlog", "tracker", "design"})
+                          "autonomous_loop", "pr_steward", "backlog", "tracker", "design", "git"})
 ENV_KEYS = frozenset({"hosts", "domains", "paths", "llm", "mcp_proxy", "secrets_env", "budget",
                       "consumer_refs", "ui", "session", "security", "workflow", "runtime",
                       "autonomous_loop", "pr_steward", "backlog", "tracker", "design"})
