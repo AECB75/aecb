@@ -259,6 +259,76 @@ def test_core_tools_workspace_extends_roots(tmp_path: Path, fake) -> None:
     assert "error" not in core_tools.call(tools.LLM_STATUS, {"root": str(workspace / "other")})
 
 
+def test_core_tools_workspace_accepts_list_and_pathsep_and_gives_actionable_error(
+    tmp_path: Path, fake
+) -> None:
+    import os  # noqa: PLC0415
+
+    _, url = fake
+    ws_a = tmp_path / "ws_a"
+    ws_b = tmp_path / "ws_b"
+    outside = tmp_path / "outside"
+    for folder in (ws_a / "p1", ws_b / "p2", outside):
+        folder.mkdir(parents=True)
+
+    repo_list, env_list = make_repo(
+        tmp_path / "r_list", None,
+        {"llm": {"url": url, "tool": MODEL}, "paths": {"workspace": [str(ws_a), str(ws_b)]}},
+    )
+    ct_list = tools.CoreTools(repo_list, env_list)
+    assert "error" not in ct_list.call(tools.LLM_STATUS, {"root": str(ws_a / "p1")})
+    assert "error" not in ct_list.call(tools.LLM_STATUS, {"root": str(ws_b / "p2")})
+    err = ct_list.call(tools.LLM_STATUS, {"root": str(outside)})["error"]
+    assert "fuera" in err and "paths.workspace" in err
+
+    repo_sep, env_sep = make_repo(
+        tmp_path / "r_sep", None,
+        {"llm": {"url": url, "tool": MODEL}, "paths": {"workspace": os.pathsep.join((str(ws_a), str(ws_b)))}},
+    )
+    ct_sep = tools.CoreTools(repo_sep, env_sep)
+    assert "error" not in ct_sep.call(tools.LLM_STATUS, {"root": str(ws_b / "p2")})
+
+
+def test_write_env_workspace_and_setup_cli_preserve_llm(tmp_path: Path, fake, monkeypatch, capsys) -> None:
+    _, url = fake
+    env_dir = tmp_path / "env"
+    env_path = env_dir / "aecb" / "env.json"
+    env_path.parent.mkdir(parents=True)
+    env_path.write_text(json.dumps({"llm": {"url": url, "tool": MODEL}}), encoding="utf-8")
+    workspace = tmp_path / "projects"
+    workspace.mkdir()
+
+    assert ops.write_env_workspace(env_path, str(workspace)) is True
+    assert ops.write_env_workspace(env_path, str(workspace)) is False
+    data = json.loads(env_path.read_text(encoding="utf-8"))
+    assert data["llm"] == {"url": url, "tool": MODEL}
+    assert data["paths"]["workspace"] == str(workspace)
+
+    workspace2 = tmp_path / "projects2"
+    workspace2.mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AECB_ENV_DIR", raising=False)
+    code = ops.main(["setup", "--env-dir", str(env_dir), "--workspace", str(workspace2), "--no-agy"])
+    assert code == 0
+    capsys.readouterr()
+    updated = json.loads(env_path.read_text(encoding="utf-8"))
+    assert updated["llm"] == {"url": url, "tool": MODEL}
+    assert updated["paths"]["workspace"] == str(workspace2)
+
+
+def test_within_normalizes_case_and_relative_paths(tmp_path: Path, monkeypatch) -> None:
+    import os  # noqa: PLC0415
+    import aecb_private  # noqa: PLC0415
+
+    root = tmp_path / "Workspace"
+    child = root / "Repo"
+    child.mkdir(parents=True)
+    orig_normcase = os.path.normcase
+    monkeypatch.setattr(os.path, "normcase", lambda s: orig_normcase(s).lower())
+    upper_root = Path(str(root).upper())
+    assert aecb_private.within(child, upper_root) is True
+
+
 # --------------------------------------------------------------------------- telemetría
 
 class _Sink(BaseHTTPRequestHandler):

@@ -11,6 +11,9 @@
 
 ## 1. Backlog Activo
 
+- [ ] **Fix raíces autorizadas (paths.workspace) y setup --workspace en aecb-llm**
+  <!-- aecb-task: id=fix-aecb-llm-workspace-roots issue=347 -->
+
 - [ ] **Addon opcional aecb-factory de Software Factory ($0)**
   <!-- aecb-task: id=aecb-factory issue=344 -->
 

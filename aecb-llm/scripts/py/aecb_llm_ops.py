@@ -46,6 +46,8 @@ BENCH_FILE = Path(".governance") / "llm-bench.json"
 BENCH_LABELS = {".py": "python", ".md": "markdown", ".json": "json", ".sh": "shell", ".ps1": "powershell"}
 BENCH_SAMPLE = 12
 SETUP_KEYS = ("url", "token_env", "tool", "code", "only", "fim")
+KEY_PATHS = "paths"
+KEY_WORKSPACE = "workspace"
 STATUS_PASS = "PASS"
 STATUS_WARN = "WARN"
 STATUS_FAIL = "FAIL"
@@ -113,6 +115,23 @@ def write_env_settings(env_path: Path, values: Mapping[str, Any]) -> bool:
     if all(section.get(k) == v for k, v in wanted.items()):
         return False
     section.update(wanted)
+    _write_json(env_path, data)
+    return True
+
+
+def write_env_workspace(env_path: Path, workspace: str) -> bool:
+    """Actualiza ``paths.workspace`` en ``env.json`` sin tocar ``llm`` ni otras secciones."""
+    cleaned = str(workspace or "").strip()
+    if not cleaned:
+        return False
+    data = _read_json(env_path)
+    section = data.setdefault(KEY_PATHS, {})
+    if not isinstance(section, dict):
+        section = {}
+        data[KEY_PATHS] = section
+    if section.get(KEY_WORKSPACE) == cleaned:
+        return False
+    section[KEY_WORKSPACE] = cleaned
     _write_json(env_path, data)
     return True
 
@@ -344,6 +363,8 @@ def _cmd_setup(args: argparse.Namespace, _settings: core.Settings) -> int:
             "define HOME/XDG_CONFIG_HOME/APPDATA o pasa --env-dir."
         )
     changed = write_env_settings(env_path, {k: getattr(args, k) for k in SETUP_KEYS})
+    if getattr(args, KEY_WORKSPACE, ""):
+        changed = write_env_workspace(env_path, getattr(args, KEY_WORKSPACE)) or changed
     print(f"{TAG} {'actualizado' if changed else 'sin cambios'}: {env_path}")
     settings = core.load_settings(environ={**os.environ, aecb_config.ENV_DIR_VAR: str(env_path.parent.parent)})
     status = core.get_status(settings)
@@ -380,6 +401,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     reg.add_argument("--python", default=sys.executable or "python")
     setup = sub.add_parser("setup", help="Guarda endpoint y modelos en env.json estándar (o --env-dir) y registra Antigravity.")
     setup.add_argument("--env-dir", default="", help="Override opcional de la carpeta base para aecb/env.json.")
+    setup.add_argument("--workspace", default="", help="Ruta (o rutas separadas por pathsep) para paths.workspace.")
     for key in SETUP_KEYS:
         setup.add_argument(f"--{key.replace('_', '-')}", dest=key, default="")
     setup.add_argument("--no-agy", action="store_true")
