@@ -1,0 +1,22 @@
+# Plantilla de promoción fast-forward en Woodpecker (aecb-factory)
+# Promueve exactamente el commit probado de main hacia sandbox sin force-push.
+when:
+  - event: [push, manual]
+    branch: main
+
+variables:
+  - &tools ${CI_TOOLS_IMAGE}
+
+steps:
+  - name: ci-local
+    image: *tools
+    commands:
+      - python3 scripts/py/ci_local.py run
+
+  - name: promote-fast-forward
+    image: *tools
+    environment:
+      PROMOTE_KEY:
+        from_secret: promote_deploy_key
+    commands:
+      - python3 aecb-factory/scripts/py/factory_promote.py promote --repo . --source main --target sandbox --commit "${CI_COMMIT_SHA}" --skip-docs-only --apply

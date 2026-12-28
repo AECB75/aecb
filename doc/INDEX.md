@@ -47,7 +47,7 @@
   - **[`DGRM_aecb_llm_connector_target_b.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_target_b.mmd)**: Arquitectura objetivo `llm` (estrategia B): plugin fino con API OpenAI y gateway fuera del plugin.
   - **[`DGRM_aecb_llm_connector_scaling_path.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_scaling_path.mmd)**: Camino de escalado del conector, de una máquina a empresa.
   - **[`DGRM_aecb_llm_connector_lazy_proxy_signals.mmd`](01-architecture/dgrms/DGRM_aecb_llm_connector_lazy_proxy_signals.mmd)**: Cuándo activar el módulo proxy MCP de `llm` y cuándo pasar a búsqueda híbrida.
-  - **[`DGRM_aecb_multi_plugin_architecture.mmd`](01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd)**: Motor agnóstico `aecb` gestionando los 4 plugins autocontenidos `aecb-agy`, `aecb-cc` (+ 7 packs `aecb-*`), `aecb-llm` y `aecb-secdev`.
+  - **[`DGRM_aecb_multi_plugin_architecture.mmd`](01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd)**: Motor agnóstico `aecb` gestionando los 5 plugins autocontenidos `aecb-agy`, `aecb-cc` (+ 7 packs `aecb-*`), `aecb-llm`, `aecb-secdev` y `aecb-factory`.
   - **[`DGRM_aecb_secdev_frontier_and_flow.mmd`](01-architecture/dgrms/DGRM_aecb_secdev_frontier_and_flow.mmd)**: Frontera `search-first` de `aecb-secdev` frente a `DOC-18` y modo autónomo degradado sin core.
   - **[`DGRM_aecb_secdev_verification_gate_sequence.mmd`](01-architecture/dgrms/DGRM_aecb_secdev_verification_gate_sequence.mmd)**: Secuencia E2E de verificación, privacidad, logging, custodia SHA-256, `Acta` y rollback seguro.
 
@@ -66,6 +66,8 @@
   - **[`ADR-0008`](02-adr/ADR_aecb_0008_aecb_llm_connector.md)**: Conector LLM genérico como addon opcional `aecb-llm` (opción C).
   - **[`ADR-0009`](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)**: Nomenclatura canónica `aecb-*` para los 4 plugins, distribución propia y contrato multi-addon (`accepted`).
   - **[`ADR-0010`](02-adr/ADR_aecb_0010_branching_strategy_archetypes.md)**: Arquetipos de estrategia de ramas Git (`tbd-tags` / `tbd-env-ff`) y promoción fast-forward (`accepted`).
+  - **[`ADR-0011`](02-adr/ADR_aecb_0011_tracker_abstraction_stitch_loop_and_design_md.md)**: Abstracción opcional de tracker (`$0`), bucle Stitch `untrusted` y gobernanza `DESIGN.md` (`accepted`).
+  - **[`ADR-0012`](02-adr/ADR_aecb_0012_aecb_factory_software_factory_addon.md)**: Addon opcional `aecb-factory` de Software Factory agnóstica (`$0`, `accepted`).
 
 ---
 
@@ -88,6 +90,7 @@
 - 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..21`, manifiesto `.aecb-install.json` y `--fix` con confirmación.
 - 🌳 **[`MANUAL_agent_worktrees.md`](04-operations/runbooks/MANUAL_agent_worktrees.md)**: Un worktree fijo por agente (`agent_worktree.py`), reciclado tras el merge y aislamiento entre Claude Code y Antigravity.
 - 🛡️ **[`MANUAL_aecb_secdev.md`](04-operations/runbooks/MANUAL_aecb_secdev.md)**: Addon opcional de desarrollo seguro `aecb-secdev` (frontera `search-first`, catálogo, scripts stdlib `$0`, modo autónomo y rollback seguro).
+- 🏭 **[`MANUAL_aecb_factory.md`](04-operations/runbooks/MANUAL_aecb_factory.md)**: Addon opcional de Software Factory `aecb-factory` (Woodpecker `$0`, promoción *fast-forward*, CalVer *forward-only*, deploy card gate y auditoría LLM `untrusted`).
 - 🧬 **[`MANUAL_unified_self_improvement.md`](04-operations/runbooks/MANUAL_unified_self_improvement.md)**: Motor unificado de autodescubrimiento, hook `Stop` pasivo, instintos a doble nivel y promoción con *budget gate*.
 
 ### Guías de Configuración (`doc/04-operations/setup-guides/`)

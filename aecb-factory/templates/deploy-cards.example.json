@@ -1,0 +1,21 @@
+{
+  "environment": "sandbox",
+  "timeout_s": 5,
+  "cards": [
+    {
+      "id": "health",
+      "url": "https://app.example.test/health",
+      "method": "GET",
+      "expected_status": 200,
+      "contains": "ok",
+      "required": true
+    },
+    {
+      "id": "landing",
+      "url": "https://app.example.test/",
+      "method": "GET",
+      "expected_status": 200,
+      "required": true
+    }
+  ]
+}

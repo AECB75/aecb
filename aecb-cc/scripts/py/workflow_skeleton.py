@@ -65,6 +65,10 @@ OWN_WORKFLOWS = frozenset({
     "aecb-secdev/agents/secdev-appsec-reviewer", "aecb-secdev/agents/secdev-privacy-architect",
     "aecb-secdev/agents/secdev-qa-evaluator", "aecb-secdev/agents/secdev-quarantine-reader",
     "aecb-secdev/commands/secdev-check", "aecb-secdev/commands/secdev-triage", "aecb-secdev/commands/secdev-gate",
+    "aecb-factory/skills/factory-pipeline-ci", "aecb-factory/skills/factory-promote-calver",
+    "aecb-factory/skills/factory-deploy-and-llm-gate", "aecb-factory/skills/factory-e2e-orchestrator",
+    "aecb-factory/agents/factory-pipeline-reviewer", "aecb-factory/agents/factory-release-evaluator",
+    "aecb-factory/commands/factory-check", "aecb-factory/commands/factory-promote", "aecb-factory/commands/factory-gate",
     "skills/agent-worktrees", "skills/shared-backlog",
     "skills/engineering-lifecycle", "skills/todo-lifecycle", "skills/gemini-deep-ops",
     "skills/stitch-loop", "skills/stitch-loop-optimize", "skills/design-md", "skills/enhance-prompt",
@@ -124,7 +128,7 @@ def check_text(text: str, own: bool) -> list[str]:
 
 def _addon_dirs(repo_root: Path) -> tuple[str, ...]:
     if not (repo_root / "harnesses.json").is_file():
-        return ("aecb-llm", "aecb-secdev")
+        return ("aecb-llm", "aecb-secdev", "aecb-factory")
     try:
         here = str(Path(__file__).resolve().parent)
         if here not in sys.path:
@@ -132,7 +136,7 @@ def _addon_dirs(repo_root: Path) -> tuple[str, ...]:
         import harness_registry  # noqa: PLC0415
         return tuple(a.dir for a in harness_registry.load(repo_root).addons.values())
     except (ImportError, ValueError):
-        return ("aecb-llm", "aecb-secdev")
+        return ("aecb-llm", "aecb-secdev", "aecb-factory")
 
 
 def workflow_files(repo_root: Path) -> Iterator[tuple[str, Path]]:

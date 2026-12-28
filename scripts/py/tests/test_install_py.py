@@ -397,13 +397,14 @@ def test_install_multi_target_and_status(tmp_path: Path, monkeypatch: pytest.Mon
     assert "aecb-cc" in status_out
     assert "aecb-llm" in status_out
     assert "aecb-secdev" in status_out
+    assert "aecb-factory" in status_out
     assert not (tmp_path / ".gemini").exists()
 
 
 def test_install_all_installs_full_plugin_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     invoked: list[str] = []
-    all_targets = ["aecb-agy", "aecb-cc", "aecb-llm", "aecb-secdev"]
+    all_targets = ["aecb-agy", "aecb-cc", "aecb-llm", "aecb-secdev", "aecb-factory"]
 
     def fake_install_target(spec: installer.TargetSpec, ctx: installer.InstallContext) -> int:
         invoked.append(spec.canonical)
@@ -426,6 +427,25 @@ def test_install_all_installs_full_plugin_set(tmp_path: Path, monkeypatch: pytes
     assert "[OK] aecb-agy" in status_out
     assert "[OK] aecb-llm" in status_out
     assert "[OK] aecb-secdev" in status_out
+    assert "[OK] aecb-factory" in status_out
+
+
+def test_install_factory_addon_and_clean_preserves_data(tmp_path: Path) -> None:
+    dest = tmp_path / "aecb-factory"
+    stale = dest / "skills" / "obsolete-skill"
+    stale.mkdir(parents=True)
+    (stale / "SKILL.md").write_text("old\n", encoding="utf-8")
+    user_data = dest / ".data" / "state.json"
+    user_data.parent.mkdir(parents=True)
+    user_data.write_text('{"keep": true}\n', encoding="utf-8")
+
+    rc = installer.main(["factory", "--destination", str(dest), "--clean", "--no-plugin"])
+    assert rc == 0
+    assert (dest / "plugin.json").is_file()
+    assert not stale.exists()
+    assert user_data.read_text(encoding="utf-8") == '{"keep": true}\n'
+    assert not list(dest.rglob("__pycache__"))
+    assert not list(dest.rglob("tests"))
 def test_install_agy_and_llm_substitute_custom_python_and_rewrite_mcp(tmp_path: Path) -> None:
     import json  # noqa: PLC0415
 

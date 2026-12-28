@@ -1,0 +1,27 @@
+{
+  "name": "aecb-factory",
+  "owner": {
+    "name": "AECB75",
+    "url": "https://github.com/AECB75"
+  },
+  "metadata": {
+    "description": "Marketplace local del addon opcional aecb-factory para Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "aecb-factory",
+      "source": "./",
+      "description": "Addon opcional agnóstico de Software Factory ($0) para aecb: CI Woodpecker, promoción fast-forward, CalVer forward-only, deploy card gate, auditoría de borradores LLM y orquestación E2E.",
+      "version": "0.1.0",
+      "author": {
+        "name": "AECB75",
+        "url": "https://github.com/AECB75"
+      },
+      "homepage": "https://github.com/AECB75/aecb",
+      "repository": "https://github.com/AECB75/aecb",
+      "license": "MIT",
+      "category": "workflow",
+      "strict": false
+    }
+  ]
+}

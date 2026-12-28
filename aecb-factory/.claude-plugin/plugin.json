@@ -1,0 +1,22 @@
+{
+  "name": "aecb-factory",
+  "version": "0.1.0",
+  "description": "Addon opcional agnóstico de Software Factory ($0) para aecb: plantillas Woodpecker de solo lectura y promoción, promoción fast-forward atómica, CalVer forward-only, gate de tarjetas post-despliegue, auditoría de borradores LLM y orquestación E2E.",
+  "author": {
+    "name": "AECB75",
+    "url": "https://github.com/AECB75"
+  },
+  "homepage": "https://github.com/AECB75/aecb",
+  "repository": "https://github.com/AECB75/aecb",
+  "license": "MIT",
+  "icon": "./.claude-plugin/icon.png",
+  "keywords": [
+    "aecb",
+    "factory",
+    "cicd",
+    "woodpecker",
+    "calver",
+    "deploy-gate",
+    "orchestration"
+  ]
+}

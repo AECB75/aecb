@@ -1,6 +1,6 @@
 # Anything Everything Can Believe (`aecb`)
 
-> **Motor agnóstico multi-harness que gestiona 4 plugins autocontenidos (`aecb-agy`, `aecb-cc`, `aecb-llm`, `aecb-secdev`) con paridad entre hermanos**  
+> **Motor agnóstico multi-harness que gestiona 5 plugins autocontenidos (`aecb-agy`, `aecb-cc`, `aecb-llm`, `aecb-secdev`, `aecb-factory`) con paridad entre hermanos**  
 > Repositorio Canónico: [`AECB75/aecb`](https://github.com/AECB75/aecb) | Versión: `6.0.0` | Licencia: [`MIT`](LICENSE)
 
 ---
@@ -15,6 +15,7 @@
 | **Core Claude Code** | `aecb-cc` (+ 7 packs `aecb-<perfil>`) | [`aecb-cc/`](aecb-cc/README.md) | Harness Claude Code CLI | Marketplace `aecb` (`aecb-cc` + packs `aecb-*`) |
 | **Addon LLM** | `aecb-llm` (MCP `aecb-llm`) | [`aecb-llm/`](aecb-llm/) | Conector `/v1` + proxy MCP opcional | `~/.gemini/config/plugins/aecb-llm` + `aecb-llm@aecb-llm` |
 | **Addon SecDev** | `aecb-secdev` | [`aecb-secdev/`](aecb-secdev/README.md) | Desarrollo seguro E2E, privacidad RGPD y QA | `~/.gemini/config/plugins/aecb-secdev` + autónomo sin core |
+| **Addon Factory** | `aecb-factory` | [`aecb-factory/`](aecb-factory/README.md) | Software Factory `$0`: Woodpecker, FF, CalVer y gates | `~/.gemini/config/plugins/aecb-factory` + autónomo sin core |
 
 Los harnesses y addons se declaran en [`harnesses.json`](harnesses.json) (carpeta, manifiestos duales, hooks y capacidades comunes). [`audit_plugin_parity.py`](scripts/py/audit_plugin_parity.py) exige paridad entre hermanos o declaración explícita de asimetrías. Diagrama estructural ampliado en [`DGRM_aecb_multi_plugin_architecture.mmd`](doc/01-architecture/dgrms/DGRM_aecb_multi_plugin_architecture.mmd).
 
@@ -96,6 +97,7 @@ flowchart LR
 | **[`aecb-cc`](aecb-cc/README.md)** | Adaptador de Claude Code (`.claude-plugin/`, `hooks/`, `commands/`, [`project-template/`](aecb-cc/project-template/CLAUDE.md)) y espejo generado ([`sync_harness.py`](scripts/py/sync_harness.py)). | Marketplace `aecb`; 7 packs de stack `aecb-<perfil>` (`ADR-0009`). |
 | **[`aecb-llm`](aecb-llm/)** | Addon opcional de conector LLM y proxy MCP: servidor único [`aecb_llm_mcp.py`](aecb-llm/scripts/py/aecb_llm_mcp.py) (`aecb-llm`), conector HTTP remoto y telemetría. | Opcional (`python install.py aecb-llm`); los cores funcionan sin él. |
 | **[`aecb-secdev`](aecb-secdev/)** *([manual](doc/04-operations/runbooks/MANUAL_aecb_secdev.md))* | Addon opcional de desarrollo seguro E2E (`6` skills, `3` subagentes de solo lectura, `3` comandos `/secdev-*`, `6` módulos stdlib `$0`, `5` plantillas). | Opcional y autónomo incluso sin core instalado; integra `DOC-18` cuando el núcleo está presente. |
+| **[`aecb-factory`](aecb-factory/)** *([manual](doc/04-operations/runbooks/MANUAL_aecb_factory.md))* | Addon opcional de Software Factory `$0` (`4` skills, `2` subagentes de solo lectura, `3` comandos `/factory-*`, `6` módulos stdlib `$0`, `4` plantillas). | Opcional y autónomo sin core; compone `tracker_adapter`, `stitch-loop`, `ci_local` y `pr_steward` cuando existen. |
 
 Descripciones de skills (`<= 140c`) y agentes (`<= 120c`) comprobadas en CI ([`MANUAL_scripts_and_token_optimization.md`](doc/04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)).
 

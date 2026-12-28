@@ -7,7 +7,7 @@
 Cubre:
 
 - Plugins de harness `aecb-cc` (Claude Code) y `aecb-agy` (Antigravity): hooks, reglas, skills, agentes y comandos.
-- Addons opcionales `aecb-llm` y `aecb-secdev`.
+- Addons opcionales `aecb-llm`, `aecb-secdev` y `aecb-factory`.
 - Motor 100 % Python 3.12+ en `scripts/py/`, instalador `install.py`, `pyproject.toml` y scripts Python en `skills/*/scripts/`.
 - Plantillas de gobernanza y de ciclo de vida que se copian a otros repos.
 
@@ -50,6 +50,7 @@ Los plazos son orientativos: el proyecto lo mantiene una sola persona. Cada hall
 | `aecb-cc / aecb-agy` | No escucha en red: hooks que se ejecutan en la máquina del desarrollador en cada sesión de agente | No aplica (permisos del usuario local) | Estado del backlog en `.git/aecb-backlog/state.json` (o respaldo SQLite opt-in `state.db`), trazas redactadas en `.agents/` e instintos en el directorio de datos del usuario |
 | `aecb-llm` | Servidor MCP por stdio hacia un endpoint compatible con OpenAI (por defecto Ollama en `127.0.0.1`); proxy MCP opcional apagado por defecto | Token del endpoint si lo exige (variable configurable) | Benchmarks y resultados de delegación en local |
 | `aecb-secdev` | No escucha en red: skills y plantillas de desarrollo seguro | No aplica | Evidencias sanitizadas en el repo que lo usa |
+| `aecb-factory` | No escucha en red salvo ejecución explícita de `factory_deploy_gate.py` contra URLs HTTP/HTTPS declaradas por el usuario (timeout 1..10s) | No aplica (secretos delegados en `from_secret:` dentro de plantillas CI) | Manifiestos de tarjetas, resultados de auditoría de borradores untrusted y refs locales Git |
 | `scripts e instaladores` | No escucha en red; Python 3.12+ stdlib pura sin dependencias obligatorias de npm ni PyPI (solo adaptador opcional `google-antigravity`) | `gh` autenticado del usuario para issues y PR | Ninguno propio |
 
 ## 6. Secretos

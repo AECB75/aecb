@@ -1,5 +1,5 @@
 {
-  "projects": ["aecb", "aecb-agy", "aecb-cc", "aecb-llm", "aecb-secdev", "scripts", "doc", "docs", "infra", "all"],
+  "projects": ["aecb", "aecb-agy", "aecb-cc", "aecb-llm", "aecb-secdev", "aecb-factory", "scripts", "doc", "docs", "infra", "all"],
   "git": {
     "model": "tbd-tags",
     "protected_branches": ["main", "master"],

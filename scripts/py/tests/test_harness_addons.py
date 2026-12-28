@@ -63,3 +63,11 @@ def test_addon_missing_folder_manifest_or_script(tmp_path: Path) -> None:
     assert any("paridad" in p for p in _problems(root))
     shutil.rmtree(root / "aecb-llm")
     assert _problems(root) == ["[addon aecb-llm] falta la carpeta 'aecb-llm/'."]
+
+
+def test_real_registry_declares_factory_addon() -> None:
+    registry = reg.load(_REPO_ROOT)
+    addon = registry.addons["aecb-factory"]
+    assert addon.plugin_id == "aecb-factory"
+    assert set(addon.manifests) == set(registry.harnesses)
+    assert reg.check_addon(_REPO_ROOT, registry, addon) == []

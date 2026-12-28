@@ -107,6 +107,15 @@
       "capabilities": ["secdev", "privacy_audit", "passive_http_audit", "log_schema_check", "quarantine_reader"],
       "adr": "doc/02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md",
       "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-secdev"}
+    },
+    "aecb-factory": {
+      "name": "Software Factory opcional (aecb-factory)",
+      "dir": "aecb-factory",
+      "plugin_id": "aecb-factory",
+      "manifests": {"agy": "plugin.json", "claude": ".claude-plugin/plugin.json"},
+      "capabilities": ["factory_ci", "promote_ff", "calver", "deploy_gate", "llm_draft_audit", "e2e_orchestration"],
+      "adr": "doc/02-adr/ADR_aecb_0012_aecb_factory_software_factory_addon.md",
+      "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-factory"}
     }
   },
   "asymmetries": {

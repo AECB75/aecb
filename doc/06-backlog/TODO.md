@@ -11,6 +11,9 @@
 
 ## 1. Backlog Activo
 
+- [ ] **Addon opcional aecb-factory de Software Factory ($0)**
+  <!-- aecb-task: id=aecb-factory issue=344 -->
+
 ## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`) (cerrada 2026-12-27)
 
 > `#324` entregada: plantilla global de Git, `DOC-22` en `aecb-doctor`, aviso en `SessionStart` y bloqueo en `PreToolUse`. Google Stitch Loops (`#332`) entregada el mismo día: [`PLAN_google_stitch_loops.md`](plans/PLAN_google_stitch_loops.md).
