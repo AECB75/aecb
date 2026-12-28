@@ -11,9 +11,6 @@
 
 ## 1. Backlog Activo
 
-- [ ] **Tests de ci_local en verde en Windows**
-  <!-- aecb-task: id=windows-tests issue=349 -->
-
 - [ ] **DOC-17 acepta la clave `git` de `.governance/aecb.json`**
   <!-- aecb-task: id=doc17-git-key issue=346 -->
 
