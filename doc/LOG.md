@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-29: Fix de raíces autorizadas (`paths.workspace`) y `setup --workspace` en `aecb-llm`
+
+1. **Qué se corrige**: `aecb_private.within()` normaliza con `resolve()` y `os.path.normcase()`; `CoreTools.allowed_roots()` acepta `paths.workspace` como lista o cadena separada por `os.pathsep` y emite error accionable; `aecb_llm_ops.py setup` añade `--workspace` sin tocar `llm.*`.
+2. **Post-Mortem**: [`PM_fix_aecb_llm_workspace_roots_20261229.md`](05-post-mortems/PM_fix_aecb_llm_workspace_roots_20261229.md).
+3. **Rollback (`< 2 min`)**: `git revert` del squash, `python scripts/py/sync_harness.py` y `python install.py aecb-llm --clean --no-plugin`.
+
+---
+
 ## 2026-12-27: Nuevo addon opcional `aecb-factory` de Software Factory agnóstica (`ADR-0012`)
 
 1. **Qué se añade**: 5º plugin autocontenido [`aecb-factory/`](../aecb-factory/README.md) (`4` skills lazy, `2` subagentes de solo lectura, `3` comandos `/factory-*`, `4` plantillas y `6` módulos Python `3.12+` stdlib `$0`) con pruebas TDD offline y guía en [`MANUAL_aecb_factory.md`](04-operations/runbooks/MANUAL_aecb_factory.md).

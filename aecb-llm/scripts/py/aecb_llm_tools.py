@@ -13,6 +13,7 @@ Herramientas del núcleo de llm: ``llm_status`` y ``llm_run`` (aecb_llm_tools.py
 from __future__ import annotations
 
 from dataclasses import asdict
+import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -67,6 +68,17 @@ def definitions() -> list[dict[str, Any]]:
 _within = aecb_private.within
 
 
+def _parse_workspaces(raw: Any) -> list[Path]:
+    """Convierte ``paths.workspace`` (cadena, lista o separada por ``os.pathsep``) en rutas resueltas."""
+    if isinstance(raw, (list, tuple)):
+        items = [str(item).strip() for item in raw]
+    elif isinstance(raw, str):
+        items = [part.strip() for part in raw.split(os.pathsep)]
+    else:
+        return []
+    return [Path(item).expanduser().resolve() for item in items if item]
+
+
 class CoreTools:
     """``llm_status`` y ``llm_run``. La configuración se relee en cada llamada."""
 
@@ -80,11 +92,8 @@ class CoreTools:
         return (LLM_STATUS, LLM_RUN)
 
     def allowed_roots(self) -> list[Path]:
-        allowed = [self.root]
-        workspace = str(aecb_config.load(self.root, self._environ).get("paths.workspace") or "").strip()
-        if workspace:
-            allowed.append(Path(workspace).expanduser().resolve())
-        return allowed
+        raw = aecb_config.load(self.root, self._environ).get("paths.workspace")
+        return list(dict.fromkeys([self.root, *_parse_workspaces(raw)]))
 
     def effective_root(self, args: Mapping[str, Any]) -> Path:
         raw = str(args.get(K_ROOT) or "").strip()
@@ -94,7 +103,10 @@ class CoreTools:
         if not candidate.is_dir():
             raise core.LLMError(f"Raíz de proyecto inexistente: {raw}")
         if not any(_within(candidate, allowed) for allowed in self.allowed_roots()):
-            raise core.LLMError(f"Raíz fuera del workspace autorizado: {raw}")
+            raise core.LLMError(
+                f"Raíz fuera del workspace autorizado: {raw} "
+                "(configura paths.workspace en env.json o AECB_PATHS_WORKSPACE)."
+            )
         return candidate
 
     def call(self, name: str, args: Mapping[str, Any], role: str = "", elicit: Any = None) -> dict[str, Any]:

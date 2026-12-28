@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import fnmatch
 import ipaddress
+import os
 from pathlib import Path
 import re
 from typing import Any
@@ -33,7 +34,9 @@ _TRUE = ("1", "true", "yes", "si", "sí")
 
 def within(path: Path, root: Path) -> bool:
     try:
-        path.relative_to(root)
+        resolved_path = Path(os.path.normcase(str(path.resolve())))
+        resolved_root = Path(os.path.normcase(str(root.resolve())))
+        resolved_path.relative_to(resolved_root)
     except ValueError:
         return False
     return True
