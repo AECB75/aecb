@@ -104,6 +104,13 @@ def test_doctor_warns_on_broken_or_unknown(tmp_path: Path):
     assert status == cfg.STATUS_WARN and "projetcs" in message
 
 
+def test_doctor_accepts_git_key(tmp_path: Path):
+    git_cfg = {"model": "tbd-tags", "protected_branches": ["main", "master"], "allow_patch": False}
+    repo = _project(tmp_path, {"projects": ["api"], "git": git_cfg})
+    _, message, _ = cfg.doctor_findings(repo, {})
+    assert "Claves desconocidas" not in message
+
+
 def test_doctor_warns_on_missing_env_dir(tmp_path: Path):
     (tmp_path / ".git").mkdir()
     status, message, _ = cfg.doctor_findings(tmp_path, {cfg.ENV_DIR_VAR: str(tmp_path / "nada")})
