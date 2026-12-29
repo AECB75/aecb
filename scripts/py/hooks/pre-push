@@ -140,6 +140,31 @@ def _validate_updates(repo_root: Path, scripts_dir: Optional[Path], updates: Lis
     return 0
 
 
+# Variables que Git exporta a los hooks y que atan cualquier `git` hijo a este repo (`git rev-parse
+# --local-env-vars`). Si llegan a la CI, los tests que crean repos temporales escriben en el repo real.
+FALLBACK_GIT_LOCAL_VARS = (
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_INTERNAL_SUPER_PREFIX",
+    "GIT_SHALLOW_FILE", "GIT_COMMON_DIR", "GIT_QUARANTINE_PATH",
+)
+
+
+def _ci_env(environ: Optional[dict] = None) -> dict:
+    """Entorno para la CI local sin las variables de Git que apuntan a este repo."""
+    env = dict(os.environ if environ is None else environ)
+    names: List[str] = list(FALLBACK_GIT_LOCAL_VARS)
+    try:
+        proc = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True,
+                              encoding=ENCODING, check=False)
+        names += proc.stdout.split() if proc.returncode == 0 else []
+    except OSError:
+        pass
+    for name in names:
+        env.pop(name, None)
+    return env
+
+
 def main() -> int:
     repo_root = _repo_root()
     scripts_dir = _scripts_dir(repo_root)
@@ -157,7 +182,7 @@ def main() -> int:
         return 0
 
     print("[PRE-PUSH] CI local (scripts/py/ci_local.py run)...")
-    proc = subprocess.run([sys.executable, str(ci_script), "run"], check=False)
+    proc = subprocess.run([sys.executable, str(ci_script), "run"], check=False, env=_ci_env(), cwd=str(repo_root))
     if proc.returncode != 0:
         print("[PRE-PUSH] La CI local falla: push cancelado. Corrige los fallos (bypass solo en emergencias).")
         return 1
