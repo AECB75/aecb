@@ -184,10 +184,11 @@ def test_stop_needs_long_turn(tmp_path: Path) -> None:
     assert nt.should_notify("notification", {"message": "permiso"}, cfg, {}, "linux")
 
 
-def test_commands_keep_text_out_of_code(capsys: pytest.CaptureFixture[str]) -> None:
+def test_commands_keep_text_out_of_code(capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
     evil = "\"; rm -rf / #'$(x)"
     which = lambda name: f"/usr/bin/{name}"  # noqa: E731
     assert nt.build_command("aecb", evil, "win32", which) is None
+    monkeypatch.setattr(nt.ctypes, "windll", None, raising=False)  # en Windows abriría un MessageBox real
     assert nt.notify_windows("aecb", "hola") is True
     assert "[aecb] hola" in capsys.readouterr().err
     argv, env = nt.build_command("aecb", evil, "darwin", which)

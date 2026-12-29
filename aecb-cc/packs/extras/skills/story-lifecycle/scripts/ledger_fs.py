@@ -125,6 +125,23 @@ def remove_owned(path: Path, owner: Mapping[str, int]) -> None:
         path.unlink()
 
 
+def release_owned(path: Path, owner: Mapping[str, int] | None, fd: int | None) -> None:
+    """Borra `path` si sigue siendo nuestro y cierra `fd`.
+
+    En POSIX se borra con el fd abierto para que la identidad no se pueda reutilizar entre la comprobación y el
+    borrado. Windows no deja borrar un fichero abierto, así que allí se cierra antes.
+    """
+    if fd is not None and os.name == "nt":
+        os.close(fd)
+        fd = None
+    try:
+        if owner:
+            remove_owned(path, owner)
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
 def pid_alive(pid: int) -> bool:
     if _shared_pid_alive is not None:
         return _shared_pid_alive(pid)
@@ -173,13 +190,14 @@ def require_hardlinks(ledger_dir: Path) -> None:
             "no ledger write or recovery attempted."
         ) from exc
     finally:
+        # Cerrar antes de borrar: Windows no deja borrar un fichero abierto.
+        if fd is not None:
+            os.close(fd)
         try:
             if owner and target and source:
                 remove_owned(target, owner)
                 remove_owned(source, owner)
         finally:
-            if fd is not None:
-                os.close(fd)
             if probe and probe_owner and probe.exists():
                 st = probe.lstat()
                 if probe.is_dir() and st.st_dev == probe_owner[KEY_DEV] and st.st_ino == probe_owner[KEY_INO]:
@@ -264,14 +282,12 @@ def _break_stale_lock(ledger_dir: Path) -> bool:
     try:
         holder = read_lock(ledger_dir, keep_open=True)
         if holder and is_stale(holder):
-            remove_owned(ledger_dir / LOCK_NAME, holder[KEY_OWNER])
+            release_owned(ledger_dir / LOCK_NAME, holder[KEY_OWNER], holder[KEY_OWNER].pop("fd", None))
         return True
     finally:
         try:
-            remove_owned(brk, owner)
+            release_owned(brk, owner, brk_fd)
         finally:
-            if brk_fd is not None:
-                os.close(brk_fd)
             if holder and "fd" in holder[KEY_OWNER]:
                 os.close(holder[KEY_OWNER]["fd"])
 
@@ -301,9 +317,4 @@ def owner_lock(ledger_dir: Path, wait_ms: int) -> Iterator[None]:
     try:
         yield
     finally:
-        try:
-            if owner:
-                remove_owned(lock, owner)
-        finally:
-            if lock_fd is not None:
-                os.close(lock_fd)
+        release_owned(lock, owner, lock_fd)

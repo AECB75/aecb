@@ -11,11 +11,11 @@
 
 ## 1. Backlog Activo
 
-- [ ] **Fix raíces autorizadas (paths.workspace) y setup --workspace en aecb-llm**
-  <!-- aecb-task: id=fix-aecb-llm-workspace-roots issue=347 -->
+- [ ] **Tests de ci_local en verde en Windows**
+  <!-- aecb-task: id=windows-tests issue=349 -->
 
-- [ ] **Addon opcional aecb-factory de Software Factory ($0)**
-  <!-- aecb-task: id=aecb-factory issue=344 -->
+- [ ] **DOC-17 acepta la clave `git` de `.governance/aecb.json`**
+  <!-- aecb-task: id=doc17-git-key issue=346 -->
 
 ## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`) (cerrada 2026-12-27)
 

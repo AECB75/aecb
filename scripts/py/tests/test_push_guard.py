@@ -122,7 +122,10 @@ def test_shim_runs_python_hooks(tmp_path: Path) -> None:
         encoding="utf-8")
     assert igh.main(["--shim", "--repo", str(repo)]) == 0
     env = {**os.environ, "PATH": os.pathsep.join([str(Path(sys.executable).parent), os.environ.get("PATH", "")])}
-    proc = subprocess.run(["sh", str(repo / ".git" / "hooks" / "pre-push"), "origin"], cwd=repo, env=env,
+    sh = doctor_core.posix_shell("sh")  # En Windows, el sh de Git no suele estar en el PATH.
+    if sh is None:
+        pytest.skip("sin sh POSIX")
+    proc = subprocess.run([sh, str(repo / ".git" / "hooks" / "pre-push"), "origin"], cwd=repo, env=env,
                           input="refs", capture_output=True, text=True, check=False)
     assert proc.returncode == 7 and proc.stdout.strip() == "PY refs origin"
 

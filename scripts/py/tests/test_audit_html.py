@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
 import sys
@@ -91,13 +92,15 @@ def test_harness_audit_html_cli_stdout_and_file(tmp_path: Path, capsys: pytest.C
 
 
 def test_workspace_audit_html_cli_stdout_and_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / "skills" / "orphan-<script>").mkdir(parents=True)
+    # Windows no admite < ni > en nombres de fichero: allí se comprueba el escape de &.
+    name, escaped = ("orphan-&script&", "&amp;script&amp;") if os.name == "nt" else ("orphan-<script>", "&lt;script&gt;")
+    (tmp_path / "skills" / name).mkdir(parents=True)
     rc = workspace_audit.main(["--root", str(tmp_path), "--skip-sonar", "--skip-security", "--html"])
     assert rc == 1
     out = capsys.readouterr().out
     assert out.startswith("<!DOCTYPE html>")
     assert "<script" not in out.lower()
-    assert "&lt;script&gt;" in out
+    assert escaped in out
     assert security_audit.scan_html_xss("ws.html", out) == []
 
     dest = tmp_path / "workspace.html"

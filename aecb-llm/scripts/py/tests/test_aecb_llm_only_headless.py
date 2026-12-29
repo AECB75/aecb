@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -108,7 +109,8 @@ def test_resolve_delegate_script_precedence_and_fallback(tmp_path: Path, monkeyp
     expected_fallback = str(bench_dir / "gemma4" / "gemma_delegate.py")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(parents=True, exist_ok=True)
-    cmd_path = bin_dir / "gemma-delegate"
+    # En Windows, shutil.which solo encuentra ejecutables con una extensión de PATHEXT.
+    cmd_path = bin_dir / ("gemma-delegate.cmd" if os.name == "nt" else "gemma-delegate")
     cmd_path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     cmd_path.chmod(0o755)
     monkeypatch.setenv("AECB_BENCH_DIR", str(tmp_path / "ignored-env-bench"))
@@ -145,10 +147,11 @@ def test_resolve_delegate_script_precedence_and_fallback(tmp_path: Path, monkeyp
     ) == "/opt/xdg/delegate.py"
 
     # (b) Ejecutable gemma-delegate en PATH tiene precedencia sobre AECB_BENCH_DIR.
-    assert only.resolve_delegate_script(
+    found = only.resolve_delegate_script(
         start=tmp_path,
         environ={"PATH": str(bin_dir), "AECB_BENCH_DIR": str(bench_dir)},
-    ) == str(cmd_path)
+    )
+    assert os.path.normcase(found) == os.path.normcase(str(cmd_path))
 
     # (c) Fallback legado a AECB_BENCH_DIR/gemma4/gemma_delegate.py cuando llm.delegate_script y PATH no resuelven.
     assert only.resolve_delegate_script(start=tmp_path, environ={"AECB_BENCH_DIR": str(bench_dir)}) == expected_fallback
