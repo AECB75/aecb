@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-29: dos claves inventadas de los tests dejan de contar como secretos (home-lab#760)
+
+1. **Qué pasaba**: la primera CI de `aecb` en Woodpecker falló en `sast`: `gitleaks` marcaba tres líneas de tests con claves de ejemplo. El pre-push no lo veía si `gitleaks` no estaba instalado.
+2. **Arreglo**: los dos valores se permiten en `.gitleaks.toml` por valor exacto; un secreto real en esos ficheros sigue fallando.
+3. **Rollback (`< 2 min`)**: `git revert` del squash.
+
+---
+
 ## 2026-12-29: `DOC-17` reconoce la clave `git` de `aecb.json` (#346)
 
 1. **Qué pasaba**: tras `#338`, `.governance/aecb.json` declara `git.protected_branches` (lo usa `DOC-22`), pero `PROJECT_KEYS` de `aecb_config.py` no incluía `git` y `DOC-17` avisaba de una clave desconocida.
