@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-29: `ci_local.py run` en verde en Windows (#349)
+
+1. **Qué pasaba**: en Windows fallaban 6 tests y el pre-push bloqueaba todo push. Cinco suponían POSIX (`PATHEXT`, `<`/`>` en nombres, `sh` en el `PATH`, separador `/` y un MessageBox real); el sexto destapó un bug de `story-lifecycle/ledger_fs.py`, que borraba ficheros con el fd abierto.
+2. **Arreglo**: tests portables y `release_owned()` en el ledger, que en Windows cierra el fd antes de borrar y en POSIX conserva el borrado con el fd abierto. El hook `pre-push` lanza la CI sin las variables locales de Git (`git rev-parse --local-env-vars`): con `GIT_DIR` heredado, los tests que crean repos temporales escribían en el repo real (`core.bare`, `core.hooksPath`, `user.*` y commits en la rama). Salen de `TODO.md` las tareas cerradas de `#344` y `#347`.
+3. **Rollback (`< 2 min`)**: `git revert` del squash, `python scripts/py/sync_harness.py` y `python scripts/py/install_git_hooks.py --force`.
+
+---
+
 ## 2026-12-29: Fix de raíces autorizadas (`paths.workspace`) y `setup --workspace` en `aecb-llm`
 
 1. **Qué se corrige**: `aecb_private.within()` normaliza con `resolve()` y `os.path.normcase()`; `CoreTools.allowed_roots()` acepta `paths.workspace` como lista o cadena separada por `os.pathsep` y emite error accionable; `aecb_llm_ops.py setup` añade `--workspace` sin tocar `llm.*`.

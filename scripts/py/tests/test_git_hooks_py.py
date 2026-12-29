@@ -190,3 +190,17 @@ def test_pre_commit_checks_staged_python_syntax_and_security(tmp_path: Path) -> 
     res_ok = subprocess.run([sys.executable, str(hook)], cwd=repo, capture_output=True, text=True, check=False)
     assert res_ok.returncode == 0
 
+def test_pre_push_ci_env_drops_repo_bound_git_vars() -> None:
+    import importlib.machinery
+    import importlib.util
+
+    loader = importlib.machinery.SourceFileLoader("aecb_pre_push", str(_SCRIPTS_DIR / "hooks" / "pre-push"))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    assert spec is not None
+    hook = importlib.util.module_from_spec(spec)
+    loader.exec_module(hook)
+    environ = {"GIT_DIR": "/repo/.git", "GIT_INDEX_FILE": "/repo/.git/index", "GIT_WORK_TREE": "/repo",
+               "GIT_COMMON_DIR": "/repo/.git", "PATH": "/bin", "GIT_HOOKS_BYPASS": "0"}
+    env = hook._ci_env(environ)
+    assert not {"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_COMMON_DIR"} & env.keys()
+    assert env["PATH"] == "/bin" and env["GIT_HOOKS_BYPASS"] == "0"

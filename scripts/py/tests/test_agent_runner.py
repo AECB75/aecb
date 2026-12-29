@@ -72,7 +72,7 @@ def test_agy_sdk_runner_security_usage_and_persistence(tmp_path: Path) -> None:
     assert cfg.policies[0].kind == "workspace_only"
     assert cfg.policies[1].kind == "deny"
     assert cfg.capabilities.run_command_config.enable_sandbox is True
-    assert cfg.save_dir.endswith(".agents/sessions")
+    assert Path(cfg.save_dir).parts[-2:] == (".agents", "sessions")
 
 
 def test_agy_sdk_runner_rejects_short_conversation_id(tmp_path: Path) -> None:
