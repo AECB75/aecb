@@ -167,7 +167,8 @@
       "external_partner_plugins_linear_stitch": "Claude Code no incluye los plugins partner Antigravity de Linear/Stitch; usa tracker_adapter.py, backlog.py --linear y stitch-loop en aecb-factory con la misma gobernanza.",
       "hooks.PreInvocation": "Antigravity expone PreInvocation; Claude Code usa UserPromptSubmit / PreToolUse.",
       "hooks.PostInvocation": "Antigravity expone PostInvocation; Claude Code usa PostToolUse / Stop.",
-      "mcp_apps": "MCP Apps (com.google.antigravity/ui) es exclusivo de Antigravity; Claude Code usa texto/imágenes MCP."
+      "mcp_apps": "MCP Apps (com.google.antigravity/ui) es exclusivo de Antigravity; Claude Code usa texto/imágenes MCP.",
+      "session_archival": "Claude Code no expone una API de archivado de conversación equivalente a ConversationService/UpdateConversation (annotations.archived=true) de Antigravity; el archivado de trabajo completado se cumple con archive_todo.py, backlog.py done, agent_worktree.py recycle y cierre/limpieza de sesión (CLAUDE_CODE_TRANSCRIPT_LOCAL_GC)."
     }
   }
 }

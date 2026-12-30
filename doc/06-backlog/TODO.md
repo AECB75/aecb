@@ -11,9 +11,9 @@
 
 ## 1. Backlog Activo
 
-- [ ] **[refactor]-[aecb]: split de workflow a aecb-factory, scraping oficial, automejora y purga legacy**
-  <!-- aecb-task: id=factory-split-docs-scraping-self-improve issue=357 -->
-  Separacion del workflow de implementacion en ecb-factory, scraping oficial, automejora Agy/gemma4 y purga legacy (ADR-0013, PR #356).
+- [ ] **[docs]-[aecb]: regla transversal de archivado de trabajo y sesiones completadas (aecb-agy y aecb-cc)**
+  <!-- aecb-task: id=archive-completed-work-rule issue=358 -->
+  Añadir `Archive Completed Work` en `rules/AGENTS.md` (espejado a `aecb-cc/rules/AGENTS.md`), `aecb-factory/rules/WORKFLOW_RULES.md`, `aecb-factory/skills/todo-lifecycle/SKILL.md` y `asymmetries.claude.session_archival` en `harnesses.json`.
 
 ## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`) (cerrada 2026-12-27)
 

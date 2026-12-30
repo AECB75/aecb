@@ -94,3 +94,18 @@ def test_extract_gemma_log_signals_and_cli_ingest(tmp_path: Path) -> None:
 
     rc = si.main(["--repo-root", str(tmp_path), "--ingest-gemma-log", str(log_dir), "--dry-run", "--json"])
     assert rc == 0
+
+
+def test_archive_completed_work_rule_parity() -> None:
+    core_rules = (_REPO_ROOT / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+    cc_rules = (_REPO_ROOT / "aecb-cc" / "rules" / "AGENTS.md").read_text(encoding="utf-8")
+    wf_rules = (_REPO_ROOT / "aecb-factory" / "rules" / "WORKFLOW_RULES.md").read_text(encoding="utf-8")
+    todo_skill = (_REPO_ROOT / "aecb-factory" / "skills" / "todo-lifecycle" / "SKILL.md").read_text(encoding="utf-8")
+    harnesses = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
+
+    for text in (core_rules, cc_rules):
+        assert "Archive Completed Work" in text
+        assert "archived" in text
+    assert "ConversationService/UpdateConversation" in wf_rules
+    assert "ConversationService/UpdateConversation" in todo_skill
+    assert "session_archival" in harnesses["asymmetries"]["claude"]
