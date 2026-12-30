@@ -1,0 +1,34 @@
+{
+  "tracker": {
+    "provider": "dual",
+    "cost": "free",
+    "linear": {
+      "team_key": "AEC",
+      "issue_cap_warn": 200,
+      "issue_cap_hard": 250,
+      "auto_archive_done": true,
+      "factory": {
+        "label_prefix": "factory",
+        "create_bug_issues": false,
+        "project_id": "",
+        "outbox": ".agents/factory-linear-outbox.json",
+        "transitions": {
+          "branch_created": { "name": "In Progress", "type": "started" },
+          "pr_opened": { "name": "In Review", "type": "started" },
+          "deploy_gate_failed": { "name": "In Progress", "type": "started" },
+          "released": { "name": "Done", "type": "completed" }
+        },
+        "comment_events": [
+          "pr_opened",
+          "pr_merged",
+          "ci_failed",
+          "promoted",
+          "deploy_gate_failed",
+          "deploy_gate_passed",
+          "llm_audit_failed",
+          "released"
+        ]
+      }
+    }
+  }
+}

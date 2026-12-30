@@ -22,6 +22,7 @@ import factory_core_bridge as bridge  # noqa: E402
 TEMPLATES_DIR = _HERE.parent.parent / "templates"
 CARDS_FILENAME = "deploy-cards.json"
 KEY_TRACKER_PROVIDER = "tracker_provider"
+KEY_LINEAR_TEAM = "linear_team_key"
 KEY_DESIGN_MD = "design_md"
 KEY_PROTECTED_BRANCHES = "protected_branches"
 TEMPLATE_MAP: dict[str, tuple[str, str]] = {
@@ -29,6 +30,7 @@ TEMPLATE_MAP: dict[str, tuple[str, str]] = {
     "woodpecker-promote": ("woodpecker-promote.yaml.tmpl", ".woodpecker/promote.yaml"),
     "deploy-cards": ("deploy-cards.example.json", CARDS_FILENAME),
     "llm-audit": ("TEMPLATE_FACTORY_LLM_AUDIT.md", "TEMPLATE_FACTORY_LLM_AUDIT.md"),
+    "linear-config": ("factory-linear.example.json", ".governance/factory-linear.example.json"),
 }
 _CMD_INIT = "init"
 _CMD_VALIDATE = "validate"
@@ -79,7 +81,7 @@ def _check_woodpecker_file(path: Path, rel: str) -> list[ScaffoldIssue]:
 
 
 def _read_integration_info(repo: Path) -> dict[str, Any]:
-    empty = {KEY_TRACKER_PROVIDER: None, KEY_DESIGN_MD: None, KEY_PROTECTED_BRANCHES: None}
+    empty = {KEY_TRACKER_PROVIDER: None, KEY_LINEAR_TEAM: None, KEY_DESIGN_MD: None, KEY_PROTECTED_BRANCHES: None}
     cfg_path = repo / ".governance" / "aecb.json"
     if not cfg_path.is_file():
         return empty
@@ -90,10 +92,12 @@ def _read_integration_info(repo: Path) -> dict[str, Any]:
     if not isinstance(data, dict):
         return empty
     tracker = data.get("tracker") if isinstance(data.get("tracker"), dict) else {}
+    linear = tracker.get("linear") if isinstance(tracker.get("linear"), dict) else {}
     design = data.get("design") if isinstance(data.get("design"), dict) else {}
     git_cfg = data.get("git") if isinstance(data.get("git"), dict) else {}
     return {
         KEY_TRACKER_PROVIDER: tracker.get("provider"),
+        KEY_LINEAR_TEAM: linear.get("team_key"),
         KEY_DESIGN_MD: design.get(KEY_DESIGN_MD),
         KEY_PROTECTED_BRANCHES: git_cfg.get(KEY_PROTECTED_BRANCHES),
     }

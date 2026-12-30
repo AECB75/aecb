@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-30: integración Linear (`$0`, MCP-first + headless CI) en `aecb-factory`
+
+1. **Qué cambia**: se añaden `factory_linear*.py` (`config`, `events`, `outbox`, `client`, CLI), `5` ficheros de tests offline, skill `factory-linear-sync`, subagente solo lectura `factory-linear-triager`, comando `/factory-linear` y plantilla `factory-linear.example.json` sobre el addon `aecb-factory` post-`ADR-0013`.
+2. **Garantías**: compone `tracker_adapter.py` sin duplicarlo, respeta cuota gratuita `200/250`, blinda `token_env`/`api_url` como `ENV_ONLY` y redacta borradores LLM `untrusted`.
+3. **Rollback (`< 2 min`)**: `git revert` del squash en `main`.
+
+---
+
 ## 2026-12-30: ramas abiertas unificadas (#361)
 
 1. **Qué se hizo**: las 21 ramas `stitch/*` se compararon con `main`. Su contenido ya entró en #328, #329 y #330, así que no queda nada que fusionar. La tabla está en la issue #361.
