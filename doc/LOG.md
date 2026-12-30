@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-30: regla transversal «Archive Completed Work» (`aecb-agy`, `aecb-cc`, `aecb-factory`)
+
+1. **Qué cambia**: todo trabajo completado pasa al archivo: tareas `[x]` con `archive_todo.py`, claims con `backlog.py done`, worktrees fusionados con `agent_worktree.py recycle` y sesiones post-merge archivadas (Antigravity: `ConversationService/UpdateConversation` con `{"archived": true}`, nunca `DeleteConversation`; Claude Code: cierre/limpieza `CLAUDE_CODE_TRANSCRIPT_LOCAL_GC`).
+2. **Paridad**: `rules/AGENTS.md` (espejado a `aecb-cc/rules/AGENTS.md`), `aecb-factory/rules/WORKFLOW_RULES.md`, `aecb-factory/skills/todo-lifecycle/SKILL.md`, asimetría `session_archival` en `harnesses.json` y test `test_archive_completed_work_rule_parity()`.
+3. **Rollback (`< 2 min`)**: `git revert` del squash y `python scripts/py/sync_harness.py`.
+
+---
+
 ## 2026-12-29: dos claves inventadas de los tests dejan de contar como secretos (home-lab#760)
 
 1. **Qué pasaba**: la primera CI de `aecb` en Woodpecker falló en `sast`: `gitleaks` marcaba tres líneas de tests con claves de ejemplo. El pre-push no lo veía si `gitleaks` no estaba instalado.
