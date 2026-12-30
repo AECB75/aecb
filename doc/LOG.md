@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-30: ramas abiertas unificadas (#361)
+
+1. **Qué se hizo**: las 21 ramas `stitch/*` se compararon con `main`. Su contenido ya entró en #328, #329 y #330, así que no queda nada que fusionar. La tabla está en la issue #361.
+2. **Backlog**: se archiva la tarea de #358 (PR #359) y se añade la de #360. Con esas diferencias, `gh-sync --check` fallaba y el `pre-push` bloqueaba cualquier envío, también el borrado de ramas.
+3. **Rollback (`< 2 min`)**: `git revert` del squash. Una rama borrada se recupera con el commit de la tabla.
+
+---
+
 ## 2026-12-30: regla transversal «Archive Completed Work» (`aecb-agy`, `aecb-cc`, `aecb-factory`)
 
 1. **Qué cambia**: todo trabajo completado pasa al archivo: tareas `[x]` con `archive_todo.py`, claims con `backlog.py done`, worktrees fusionados con `agent_worktree.py recycle` y sesiones post-merge archivadas (Antigravity: `ConversationService/UpdateConversation` con `{"archived": true}`, nunca `DeleteConversation`; Claude Code: cierre/limpieza `CLAUDE_CODE_TRANSCRIPT_LOCAL_GC`).
