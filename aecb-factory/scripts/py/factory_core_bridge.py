@@ -185,6 +185,21 @@ def emit_degraded_notice(
     return status
 
 
+def ensure_core_on_path(start: Path | None = None, home: Path | None = None) -> Path | None:
+    """Añade ``scripts/py`` del núcleo aecb a ``sys.path`` si está presente (repo o plugin hermano)."""
+    origin = (start or Path(__file__).resolve().parent).resolve()
+    own_py = Path(__file__).resolve().parent
+    for cand in _candidate_script_dirs(origin, home):
+        if cand.resolve() == own_py:
+            continue
+        if (cand / "harness_registry.py").is_file() or (cand / "docs_map.py").is_file():
+            resolved = str(cand.resolve())
+            if resolved not in sys.path:
+                sys.path.append(resolved)
+            return cand.resolve()
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     configure_stdout()
     parser = argparse.ArgumentParser(description="Puente opcional de aecb-factory con el núcleo aecb.")

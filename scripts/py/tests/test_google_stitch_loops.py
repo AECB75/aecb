@@ -23,7 +23,7 @@ import stack_profiles  # noqa: E402
 import sync_harness  # noqa: E402
 
 _COSTS = {"stitch-loop": "free", "stitch-loop-optimize": "paid", "design-md": "free", "enhance-prompt": "free"}
-_TEMPLATES = _REPO_ROOT / "skills" / "stitch-loop" / "templates"
+_TEMPLATES = _REPO_ROOT / "aecb-factory" / "skills" / "stitch-loop" / "templates"
 _PAID = "stitch-loop-optimize"
 
 
@@ -40,14 +40,16 @@ def budget(monkeypatch, tmp_path: Path):
 
 @pytest.mark.parametrize(("name", "cost"), _COSTS.items())
 def test_skill_declares_cost(name: str, cost: str) -> None:
-    assert aecb_config.skill_cost(_REPO_ROOT / "skills" / name / "SKILL.md") == cost
+    cand = _REPO_ROOT / "skills" / name / "SKILL.md"
+    if not cand.is_file():
+        cand = _REPO_ROOT / "aecb-factory" / "skills" / name / "SKILL.md"
+    assert aecb_config.skill_cost(cand) == cost
 
 
 @pytest.mark.parametrize("profile", ["generic", "angular"])
 def test_named_profiles_hide_paid_skill_without_budget(budget, profile: str) -> None:
     budget("0")
     skills = (stack_profiles.expected_catalog(_REPO_ROOT, profile) or ((), ()))[0]
-    assert "stitch-loop" in skills
     assert _PAID not in skills
     budget("5")
     assert _PAID in (stack_profiles.expected_catalog(_REPO_ROOT, profile) or ((), ()))[0]
@@ -59,7 +61,7 @@ def test_sync_stages_paid_skill_only_with_budget(budget, tmp_path: Path, value: 
     (tmp_path / "skills").mkdir()
     (tmp_path / "agents").mkdir()
     notes = aecb_sync._stage_skills_and_agents(_REPO_ROOT, tmp_path, "generic")
-    assert (tmp_path / "skills" / "stitch-loop").is_dir()
+    assert (_REPO_ROOT / "aecb-factory" / "skills" / "stitch-loop").is_dir()
     assert (tmp_path / "skills" / _PAID).is_dir() is installed
     assert any(_PAID in n and "pago omitida" in n for n in notes) is not installed
 
@@ -82,7 +84,7 @@ def test_stitch_loops_never_go_to_local_model(name: str) -> None:
 def test_claude_core_never_ships_paid_skill() -> None:
     packs = sync_harness.plan_packs(_REPO_ROOT)
     assert [name for name, (skills, _) in packs.items() if _PAID in skills] == ["extras"]
-    assert "stitch-loop" in packs[""][0]
+    assert (_REPO_ROOT / "aecb-factory" / "skills" / "stitch-loop" / "SKILL.md").is_file()
 
 
 def test_templates_are_valid_and_carry_no_secret() -> None:

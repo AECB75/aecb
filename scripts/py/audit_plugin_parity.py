@@ -388,7 +388,9 @@ def _check_paid_skills(repo_root: Path, discrepancies: list[str]) -> None:
 # Eventos de Claude Code sin equivalente en Antigravity (asimetría documentada en
 # MANUAL_aecb_claude_parity_and_migration.md): se cubren con Stop + TTL y con `claim`. Notification
 # (avisos de permiso) lo suple la status line del CLI de Antigravity (MANUAL_ui.md §4.1).
-HOOK_ASYMMETRY_EVENTS = frozenset({"PreCompact", "SessionEnd", "Notification", "ConfigChange"})
+HOOK_ASYMMETRY_EVENTS = frozenset({
+    "PreCompact", "SessionEnd", "Notification", "ConfigChange", "StopFailure", "Interrupt",
+})
 # Scripts de hook exclusivos de Claude Code (asimetría documentada: Antigravity carga
 # rules/AGENTS.md de forma nativa; Claude Code inyecta un índice condensado en SessionStart).
 HOOK_ASYMMETRY_SCRIPTS: dict[str, frozenset[str]] = {
@@ -422,7 +424,7 @@ _HOOK_COMMAND = re.compile(r'"command":\s*("(?:[^"\\]|\\.)*")')
 
 
 def _agy_hook_commands(repo_root: Path) -> list[str]:
-    """Todos los `command` de antigravity/hooks.json (misma técnica que hook_coverage: JSON serializado)."""
+    """Todos los `command` de aecb-agy/hooks.json (misma técnica que hook_coverage: JSON serializado)."""
     raw = json.dumps(_load_json_file(repo_root / AGY_HOOKS) or {})
     return [json.loads(match) for match in _HOOK_COMMAND.findall(raw)]
 
@@ -473,7 +475,7 @@ AGY_ROOT_REF = re.compile(r"\$\{AECB_PLUGIN_ROOT\}/([A-Za-z0-9_./-]+)")
 
 
 def _check_agy_hook_targets(repo_root: Path, discrepancies: list[str]) -> None:
-    """H-13 (#122): cada script de antigravity/hooks.json debe existir (se instala desde la raíz genérica). Un hook
+    """H-13 (#122): cada script de aecb-agy/hooks.json debe existir (se instala desde la raíz genérica). Un hook
     que apunta a un script borrado hace que Python salga con 2, que en PreToolUse se lee como bloqueo."""
     agy_file = repo_root / AGY_HOOKS
     if not agy_file.is_file():
@@ -490,7 +492,8 @@ def _check_workflow_skeleton(repo_root: Path, discrepancies: list[str]) -> None:
 
 
 PLUGIN_TREES: tuple[str, ...] = (
-    "aecb-cc/", "aecb-agy/", "aecb-llm/", "aecb-secdev/", "skills/", "agents/", "rules/", DIR_SCRIPTS_PREFIX, "templates/"
+    "aecb-cc/", "aecb-agy/", "aecb-llm/", "aecb-secdev/", "aecb-factory/",
+    "skills/", "agents/", "rules/", DIR_SCRIPTS_PREFIX, "templates/",
 )
 
 

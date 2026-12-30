@@ -11,7 +11,7 @@
 
 | Capacidad | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |
 | :--- | :--- | :--- |
-| Skills | `skills/` (164) | `skills/` (perfil `generic`) + paquetes opcionales en `packs/` |
+| Skills | `skills/` (perfil `generic` + packs) | `skills/` (perfil `generic`, sin workflow de `aecb-factory`) + paquetes opcionales en `packs/` |
 | Subagentes | `agents/` | `agents/` (perfil `generic`) + paquetes opcionales en `packs/` |
 | Reglas Tier 1 | `rules/AGENTS.md` siempre cargado | índice de `rules/AGENTS.md` (espejo) inyectado por el hook `SessionStart`, con la ruta del texto completo |
 | Safety gate y guardas | `PreToolUse` `run_command` (y escrituras y lecturas) → `scripts/py/hook_pretool.py --format agy` | `PreToolUse` → `scripts/py/hook_pretool.py --format claude` (espejo; un solo proceso: `hook_safety`, guarda de worktree y `aecb_llm_private_guard`) |
@@ -28,7 +28,7 @@
 - **`packs/<perfil>/`**: paquetes opcionales generados (plugins `aecb-<perfil>`), uno por perfil de stack de `scripts/py/stack_profiles.py`, `shared` con lo que comparten dos o más stacks y `extras` con lo que no está en ningún perfil. Sus `commands/` sí se editan aquí.
 - **`skills/`, `agents/`, `rules/AGENTS.md`, `scripts/py/`**: espejos generados (el núcleo lleva el perfil `generic`). **No se editan aquí**; se editan en la raíz y se ejecuta `python3 scripts/py/aecb.py sync-harness`.
 - **`hooks/hooks.json`** y **`scripts/hooks/`**: hooks propios de Claude Code (ver [`hooks/README.md`](hooks/README.md)).
-- **`commands/`**: comandos slash (`/plan`, `/pr`, `/pr-steward`, `/prp-commit`, `/evolve`, `/promote`, `/aecb-doctor`, `/aecb-todo`, `/epic-*`, `/aecb-worktree`, `/aecb-ui`, `/security-scan`, `/test-coverage`...; `/aecb-llm` viene con [`aecb-llm`](../aecb-llm/), `/secdev-*` con [`aecb-secdev`](../aecb-secdev/) y `/factory-*` con [`aecb-factory`](../aecb-factory/)). Ver [`MANUAL_shared_backlog.md`](../doc/04-operations/runbooks/MANUAL_shared_backlog.md), [`MANUAL_agent_worktrees.md`](../doc/04-operations/runbooks/MANUAL_agent_worktrees.md), [`LLM_GOVERNANCE.md`](../doc/00-governance/LLM_GOVERNANCE.md) y [`MANUAL_aecb_llm.md`](../doc/04-operations/runbooks/MANUAL_aecb_llm.md).
+- **`commands/`**: comandos slash de harness y optimización (`/aecb-doctor`, `/aecb-ui`, `/evolve`, `/learn`, `/learn-eval`, `/promote`, `/security-scan`, `/test-coverage`...; el workflow de implementación vive en [`aecb-factory`](../aecb-factory/) — `/aecb-todo`, `/aecb-worktree`, `/epic-*`, `/plan`, `/pr`, `/pr-steward`, `/prp-commit`, `/update-docs`, `/factory-*`; `/aecb-llm` viene con [`aecb-llm`](../aecb-llm/) y `/secdev-*` con [`aecb-secdev`](../aecb-secdev/)). Ver [`MANUAL_shared_backlog.md`](../doc/04-operations/runbooks/MANUAL_shared_backlog.md), [`MANUAL_agent_worktrees.md`](../doc/04-operations/runbooks/MANUAL_agent_worktrees.md), [`LLM_GOVERNANCE.md`](../doc/00-governance/LLM_GOVERNANCE.md) y [`MANUAL_aecb_llm.md`](../doc/04-operations/runbooks/MANUAL_aecb_llm.md).
 - **`scripts/py/doctor_claude.py`**: motor de `/aecb-doctor` (fuente propia, no espejo). Ver [`MANUAL_aecb_doctor.md`](../doc/04-operations/runbooks/MANUAL_aecb_doctor.md).
 - **`project-template/`**: [`CLAUDE.md`](project-template/CLAUDE.md), [`REVIEW.md`](project-template/REVIEW.md) y `.claude/` (`rules/` con `paths:`, `skills/steward/SKILL.md`, [`loop.md`](project-template/.claude/loop.md) y `settings.json`) opcionales para copiar en un proyecto.
 
@@ -85,5 +85,5 @@ Instalar `aecb-cc` no afecta al plugin `aecb-agy` de Antigravity: cada uno vive 
 python3 ../scripts/py/aecb.py sync-harness --check   # espejo sin deriva
 python3 ../scripts/py/aecb.py audit-plugin-parity    # paridad aecb-agy <-> aecb-cc
 claude plugin validate --profile directory ./aecb-cc # manifiesto, skills, icono y hooks
-python3 ../scripts/py/aecb.py aecb-doctor            # diagnóstico (DOC-01..21, --harness claude)
+python3 ../scripts/py/aecb.py aecb-doctor            # diagnóstico (DOC-01..22, --harness claude)
 ```

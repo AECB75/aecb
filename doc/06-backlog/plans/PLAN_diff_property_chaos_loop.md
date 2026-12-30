@@ -11,8 +11,8 @@
 
 Se parte de un repositorio **100 % Python 3.12+ stdlib** (`0` dependencias externas, `0` archivos `.ps1`/`.sh`/`.js`/`.ts` nuevos):
 
-- [`skills/tdd-workflow/SKILL.md`](../../../skills/tdd-workflow/SKILL.md) (`627` L): cubre TDD RED-GREEN-REFACTOR, unit, integration y E2E, pero carece de guías y checklists de *differential tests* y *property-based testing*.
-- [`skills/verification-loop/SKILL.md`](../../../skills/verification-loop/SKILL.md) (`185` L): define Fases 0–6 y `Approved Fixtures`, sin checklist breve de tests diferenciales, property-based ni verificación con `--mode chaos`.
+- [`skills/tdd-workflow/SKILL.md`](../../../aecb-factory/skills/tdd-workflow/SKILL.md) (`627` L): cubre TDD RED-GREEN-REFACTOR, unit, integration y E2E, pero carece de guías y checklists de *differential tests* y *property-based testing*.
+- [`skills/verification-loop/SKILL.md`](../../../aecb-factory/skills/verification-loop/SKILL.md) (`185` L): define Fases 0–6 y `Approved Fixtures`, sin checklist breve de tests diferenciales, property-based ni verificación con `--mode chaos`.
 - [`scripts/py/autonomous_loop.py`](../../../scripts/py/autonomous_loop.py) (`451` L): ejecuta el loop estándar sobre `feature_list.json` sin modo chaos acotado ni integración con [`scripts/py/runtime_probe.py`](../../../scripts/py/runtime_probe.py) (`227` L).
 - [`scripts/py/runtime_probe.py`](../../../scripts/py/runtime_probe.py) ya lee `runtime.health_urls`, `runtime.log_paths` y `runtime.slo_budget` exclusivamente desde `ENV_ONLY_KEYS`, redacta secretos con `redact_secrets` y acota la salida a `<= 4 KB`.
 

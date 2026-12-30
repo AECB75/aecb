@@ -74,8 +74,9 @@ _REVIEW_IGNORED_DIRS = frozenset({
 })
 _HEADING = re.compile(r"^## (?:\d+\.\s*)?(?P<title>.+?)\s*$", re.MULTILINE)
 
-# Plantillas que trae el plugin: en aecb viven en doc/; en claude, en templates/lifecycle/.
+# Plantillas que trae el plugin: aecb-factory/templates/lifecycle (ADR-0013), doc/ y fallback espejo.
 PLUGIN_TEMPLATE_DIRS = (
+    _HERE.parent.parent / "aecb-factory" / _DIR_TEMPLATES / "lifecycle",
     _HERE.parent.parent / "doc" / _DIR_GOVERNANCE / _DIR_TEMPLATES,
     _HERE.parent.parent / _DIR_TEMPLATES / "lifecycle",
 )

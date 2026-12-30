@@ -234,8 +234,10 @@ def test_launchers_are_thin_and_generic():
 
 
 def test_engine_is_mirrored_in_aecb_claude():
-    for name in ("complete_task_pr.py", "generate_postmortem.py", "ci_local.py", "archive_todo.py", "validate_branch.py", "pr_steward.py", "pr_steward_ops.py"):
+    for name in ("complete_task_pr.py", "generate_postmortem.py", "ci_local.py", "validate_branch.py"):
         assert (REPO_ROOT / "aecb-cc" / "scripts" / "py" / name).is_file(), name
+    for name in ("archive_todo.py", "pr_steward.py", "pr_steward_ops.py"):
+        assert (REPO_ROOT / "aecb-factory" / "scripts" / "py" / name).is_file(), name
 
 
 def test_complete_task_pr_with_steward_flag_runs_post_pr_checks(tmp_path, monkeypatch):
@@ -412,3 +414,9 @@ def test_sync_gh_projects_batches_pr_and_issue_metadata_queries(tmp_path):
     assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "field-list"]) == 2
     assert sum(1 for c in run.calls if c[:3] == ["gh", "project", "item-add"]) == 4
     assert sum(1 for c in run.calls if c[:3] == ["gh", "api", "graphql"]) == 4
+
+
+def test_script_resolves_factory_archive_todo() -> None:
+    resolved = Path(ctp._script("archive_todo.py"))
+    assert resolved.is_file()
+    assert resolved.parts[-4:] == ("aecb-factory", "scripts", "py", "archive_todo.py")

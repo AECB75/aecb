@@ -38,8 +38,7 @@
         "post_write_lint": ["hook:PostToolUse"],
         "stop_self_improve": ["hook:Stop"],
         "doctor": ["file:skills/aecb-doctor/SKILL.md"],
-        "ui": ["file:skills/aecb-ui/SKILL.md"],
-        "pr_steward": ["file:skills/pr-steward/SKILL.md"]
+        "ui": ["file:skills/aecb-ui/SKILL.md"]
       }
     },
     "claude": {
@@ -63,18 +62,12 @@
         "harness_audit": ["file:scripts/py/harness_audit.py"],
         "unattended_env_report": ["file:scripts/py/env_issue_report.py"],
         "path_scoped_rules": ["file:project-template/.claude/rules/python-paths.md"],
-        "explicit_skills": ["file:commands/pr.md"],
+        "explicit_skills": ["file:commands/security-scan.md"],
         "module_review_contract": ["file:project-template/REVIEW.md", "file:scripts/py/doc_templates.py"],
         "pr_risk_classifier": ["file:scripts/py/complete_task_pr.py"],
         "incident_to_eval": ["file:scripts/py/generate_postmortem.py", "file:scripts/py/audit_eval.py"],
-        "pr_steward": [
-          "file:commands/pr-steward.md",
-          "file:scripts/py/pr_steward.py",
-          "file:project-template/.claude/skills/steward/SKILL.md"
-        ],
         "skill_overrides": [
-          "file:project-template/.claude/skills/steward/SKILL.md",
-          "file:commands/pr-steward.md"
+          "file:project-template/.claude/skills/steward/SKILL.md"
         ],
         "quarantine_reader": [
           "file:agents/quarantine-reader.md"
@@ -109,12 +102,24 @@
       "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-secdev"}
     },
     "aecb-factory": {
-      "name": "Software Factory opcional (aecb-factory)",
+      "name": "Software Factory y Workflow opcional (aecb-factory)",
       "dir": "aecb-factory",
       "plugin_id": "aecb-factory",
       "manifests": {"agy": "plugin.json", "claude": ".claude-plugin/plugin.json"},
-      "capabilities": ["factory_ci", "promote_ff", "calver", "deploy_gate", "llm_draft_audit", "e2e_orchestration"],
-      "adr": "doc/02-adr/ADR_aecb_0012_aecb_factory_software_factory_addon.md",
+      "capabilities": [
+        "factory_ci",
+        "promote_ff",
+        "calver",
+        "deploy_gate",
+        "llm_draft_audit",
+        "e2e_orchestration",
+        "lifecycle_workflow",
+        "shared_backlog",
+        "stitch_loop",
+        "docs_governance",
+        "pr_steward"
+      ],
+      "adr": "doc/02-adr/ADR_aecb_0013_factory_workflow_split_and_harness_refocus.md",
       "install_dirs": {"agy": "~/.gemini/config/plugins/aecb-factory"}
     }
   },
@@ -148,11 +153,21 @@
       "subagent_depth_and_memory": "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH, isolation: worktree y memory: project son directivas nativas de Claude Code; scripts/py/harness_audit.py aplica validaciones no bloqueantes (LOW/MEDIUM) compartidas para ambos harnesses.",
       "worktree_sparse_and_baseref": "worktree.sparsePaths y worktree.baseRef ('fresh'|'head') son claves de .claude/settings.json exclusivas de Claude Code; .worktreeinclude se soporta de forma compartida y segura en scripts/py/agent_worktree_provision.py.",
       "loop_and_plugin_validate_strict": "/loop (con .claude/loop.md / ~/.claude/loop.md), claude plugin validate --strict, claude plugin configure --values-stdin y CLAUDE_CONFIG_DIR + --setting-sources user son específicos de Claude Code; ambos harnesses comparten scripts/py/ci_local.py y scripts/py/mods_check.py con SKIP limpio cuando el CLI falta o no soporta el subcomando.",
-      "external_partner_plugins_linear_stitch": "Los plugins partner oficiales de Linear y Stitch (MCP) son exclusivos de Antigravity; ambos harnesses comparten la abstracción Python stdlib tracker_adapter.py, design/DESIGN.md.tmpl, doc_templates.py y el contrato $0/untrusted en skills."
+      "pr_steward": "Movido al addon dual opcional aecb-factory (ADR-0013): skill aecb-factory/skills/pr-steward/ y motor aecb-factory/scripts/py/pr_steward.py.",
+      "external_partner_plugins_linear_stitch": "Los plugins partner oficiales de Linear y Stitch (MCP) son exclusivos de Antigravity; ambos harnesses comparten tracker_adapter.py, design/DESIGN.md.tmpl y stitch-loop en aecb-factory con contrato $0/untrusted.",
+      "hooks.PreInvocation": "Evento nativo de Antigravity (hooks.json) sin equivalente en Claude Code; auditado por harness_audit.py.",
+      "hooks.PostInvocation": "Evento nativo de Antigravity (hooks.json) sin equivalente en Claude Code; auditado por harness_audit.py.",
+      "mcp_apps": "Antigravity soporta MCP Apps (io.modelcontextprotocol/ui SEP-1865 y com.google.antigravity/ui) para UI interactiva inline/panel; exclusivo de Antigravity.",
+      "hooks.StopFailure": "Antigravity no expone el evento StopFailure (error API en Claude Code); cubierto con Stop y registros de error locales.",
+      "hooks.Interrupt": "Antigravity no expone el evento Interrupt (interrupción explícita en Claude Code); cubierto con Stop + TTL y backlog claim."
     },
     "claude": {
+      "pr_steward": "Movido al addon dual opcional aecb-factory (ADR-0013): comando aecb-factory/commands/pr-steward.md y motor aecb-factory/scripts/py/pr_steward.py.",
       "programmatic_sdk_runner": "google-antigravity SDK (localharness) es específico del runtime Antigravity; aecb-cc usa hooks declarativos en aecb-cc/hooks/hooks.json y runners CLI stdlib.",
-      "external_partner_plugins_linear_stitch": "Claude Code no incluye los plugins partner Antigravity de Linear/Stitch; usa tracker_adapter.py, backlog.py --linear y DESIGN.md.tmpl con la misma gobernanza."
+      "external_partner_plugins_linear_stitch": "Claude Code no incluye los plugins partner Antigravity de Linear/Stitch; usa tracker_adapter.py, backlog.py --linear y stitch-loop en aecb-factory con la misma gobernanza.",
+      "hooks.PreInvocation": "Antigravity expone PreInvocation; Claude Code usa UserPromptSubmit / PreToolUse.",
+      "hooks.PostInvocation": "Antigravity expone PostInvocation; Claude Code usa PostToolUse / Stop.",
+      "mcp_apps": "MCP Apps (com.google.antigravity/ui) es exclusivo de Antigravity; Claude Code usa texto/imágenes MCP."
     }
   }
 }

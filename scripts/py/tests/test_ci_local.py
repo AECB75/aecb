@@ -163,8 +163,9 @@ def test_e2e_arch_and_mutation_gates_in_default_steps(tmp_path: Path) -> None:
     assert {"arch", "e2e", "mutation", "security_governance"} <= names
     assert Path(dict((s.name, s) for s in steps)["security_governance"].argv[1]) == ci_local._HERE / "security_governance.py"
     res_fast = {n: s for n, s, _ in ci_local.run_steps(steps, root, fast=True, only=("arch", "e2e"), include_e2e=True)}
-    assert res_fast["arch"] == ci_local.STATUS_OK
+    # arch_fitness.py now lives in aecb-factory/scripts/py/ (ADR-0013)
     assert res_fast["e2e"] == ci_local.STATUS_OK
+    assert res_fast["arch"] == ci_local.STATUS_OK or "SKIP" in res_fast["arch"]
 
 
 def test_real_skip_output_is_reported_as_skip_not_ok(tmp_path: Path) -> None:

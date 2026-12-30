@@ -6,7 +6,7 @@ Esta sección centraliza los contratos estructurales y de interfaz CLI del arné
 
 | Contrato | Archivo Fuente | Validador / Consumidor |
 | :--- | :--- | :--- |
-| **Mapa Documental v2 y Fallback** | [`.governance/docs-map.json`](../../../.governance/docs-map.json) | [`scripts/py/docs_map.py`](../../../scripts/py/docs_map.py) y [`map_docs.py`](../../../scripts/py/map_docs.py) |
+| **Mapa Documental v2 y Fallback** | [`.governance/docs-map.json`](../../../.governance/docs-map.json) | [`scripts/py/docs_map.py`](../../../scripts/py/docs_map.py) y [`map_docs.py`](../../../aecb-factory/scripts/py/map_docs.py) |
 | **Manifiesto del Plugin AGY** | [`antigravity/plugin.json`](../../../aecb-agy/plugin.json) | [`audit_plugin_parity.py`](../../../scripts/py/audit_plugin_parity.py) |
 | **Hooks Nativos de Sesión** | [`antigravity/hooks.json`](../../../aecb-agy/hooks.json) | [`security_audit.py`](../../../scripts/py/security_audit.py) |
 | **Reglas Markdown (DavidAnson)** | [`.markdownlint.json`](../../../.markdownlint.json) | [`markdown_lint.py`](../../../scripts/py/markdown_lint.py) |

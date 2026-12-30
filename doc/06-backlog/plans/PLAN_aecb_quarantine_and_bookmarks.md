@@ -12,7 +12,7 @@
 - **Se reutiliza**:
   - [`scripts/py/file_lock.py`](../../../scripts/py/file_lock.py): `file_lock`, `write_atomic`, `LockTimeout`.
   - [`scripts/py/instinct_manager.py`](../../../scripts/py/instinct_manager.py): `redact_secrets` para sanitizar cursores/metadatos antes de persistir.
-  - [`scripts/py/drift_gc.py`](../../../scripts/py/drift_gc.py) y [`scripts/py/backlog_gh.py`](../../../scripts/py/backlog_gh.py): fuentes reales para persistencia de cursores.
+  - [`scripts/py/drift_gc.py`](../../../scripts/py/drift_gc.py) y [`scripts/py/backlog_gh.py`](../../../aecb-factory/scripts/py/backlog_gh.py): fuentes reales para persistencia de cursores.
   - [`scripts/py/workspace_audit.py`](../../../scripts/py/workspace_audit.py), [`scripts/py/workflow_skeleton.py`](../../../scripts/py/workflow_skeleton.py), [`scripts/py/sync_harness.py`](../../../scripts/py/sync_harness.py) y [`harnesses.json`](../../../harnesses.json).
 - **Falta**:
   - Módulo `scripts/py/bookmarks.py` y su espejado en `aecb-cc/scripts/py/`.

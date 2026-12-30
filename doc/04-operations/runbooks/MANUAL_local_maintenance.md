@@ -50,16 +50,25 @@ en `WARN` mientras falten.
 Solo si usas el modelo local (Ollama). Ver [`MANUAL_aecb_llm.md`](MANUAL_aecb_llm.md).
 
 ```bash
-python llm/scripts/py/aecb_llm.py bench            # todos los modelos configurados
-python llm/scripts/py/aecb_llm.py bench --models <modelo>
+python aecb-llm/scripts/py/aecb_llm.py bench            # todos los modelos configurados
+python aecb-llm/scripts/py/aecb_llm.py bench --models <modelo>
 ```
 
-### 2.4. Comprobar
+### 2.4. Higiene de sesiones y conversaciones (`agy`)
+
+En sesiones de Antigravity con el CLI `agy` instalado, revisa y limpia el historial local cuando crezca (además de revisar la cola `pending` de `gemma4` con `self_improve.py --ingest-gemma-log <dir>`):
 
 ```bash
-python scripts/py/aecb_doctor.py                  # Antigravity
-python aecb-cc/scripts/py/doctor_claude.py     # Claude Code
+agy conversations list
+agy conversations clean --dry-run --older-than 30d
+```
+
+### 2.5. Comprobar
+
+```bash
+python scripts/py/aecb_doctor.py                  # Antigravity (DOC-01..22)
+python aecb-cc/scripts/py/doctor_claude.py        # Claude Code (DOC-01..22)
 ```
 
 Sin `FAIL` en la máquina de desarrollo con el plugin instalado. En un entorno limpio (CI, contenedor)
-`DOC-02` (plugin no instalado) y `DOC-10` (sin `pwsh`) fallan por diseño.
+`DOC-02` (plugin no instalado) falla por diseño. En Windows, si ves avisos de perfil de PowerShell (`Microsoft.PowerShell_profile.ps1`), ejecuta shells manuales con `pwsh -NoProfile`.

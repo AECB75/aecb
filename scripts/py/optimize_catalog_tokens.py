@@ -218,12 +218,15 @@ CATALOG_GLOBS = (
     "skills/*/SKILL.md", "agents/*.md",
     "aecb-cc/commands/*.md", "aecb-cc/packs/*/commands/*.md",
     "aecb-cc/packs/*/skills/*/SKILL.md", "aecb-cc/packs/*/agents/*.md",
+    "aecb-factory/skills/*/SKILL.md", "aecb-factory/agents/*.md",
+    "aecb-factory/commands/*.md",
 )
 SKILL_SOURCE_GLOBS = (
     "skills/*/SKILL.md",
     "aecb-agy/skills/*/SKILL.md",
     "aecb-llm/skills/*/SKILL.md",
     "aecb-secdev/skills/*/SKILL.md",
+    "aecb-factory/skills/*/SKILL.md",
 )
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---", re.DOTALL)
 _DESCRIPTION_RE = re.compile(r"^description:\s*(.+)$", re.MULTILINE)
@@ -251,12 +254,15 @@ def skill_description(frontmatter: str) -> str | None:
     return match.group(1).strip().strip("'\"") if match else None
 
 
+_SKILL_MD_GLOB = "*/SKILL.md"
+
+
 def eager_skill_descriptions(skills_dir: Path) -> list[tuple[str, str]]:
     """Lista ``(nombre_skill, description)`` excluyendo ``disable-model-invocation: true``."""
     if not skills_dir.is_dir():
         return []
     entries: list[tuple[str, str]] = []
-    for path in sorted(skills_dir.glob("*/SKILL.md")):
+    for path in sorted(skills_dir.glob(_SKILL_MD_GLOB)):
         fm = extract_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
         if has_disable_model_invocation(fm):
             continue
@@ -268,8 +274,12 @@ def eager_skill_descriptions(skills_dir: Path) -> list[tuple[str, str]]:
 
 def catalog_invocation_summary(repo_root: Path) -> dict[str, int]:
     """Cuenta skills y comandos totales frente a los marcados con ``disable-model-invocation: true``."""
-    skills_paths = sorted((repo_root / "skills").glob("*/SKILL.md"))
-    cmd_paths = sorted((repo_root / "aecb-cc" / "commands").glob("*.md"))
+    skills_paths = sorted((repo_root / "skills").glob(_SKILL_MD_GLOB)) + sorted(
+        (repo_root / "aecb-factory" / "skills").glob(_SKILL_MD_GLOB)
+    )
+    cmd_paths = sorted((repo_root / "aecb-cc" / "commands").glob("*.md")) + sorted(
+        (repo_root / "aecb-factory" / "commands").glob("*.md")
+    )
     disabled_skills = sum(
         1 for p in skills_paths
         if has_disable_model_invocation(extract_frontmatter(p.read_text(encoding="utf-8", errors="replace")))

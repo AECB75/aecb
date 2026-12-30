@@ -150,7 +150,7 @@ def render_catalog_block(snap: LiveSnapshot) -> str:
     ecc_hooks = ", ".join(f"`{e}`" for e in cat.ecc_hook_events) or NONE_LABEL
     lines = [
         MARKER_CATALOG_START,
-        f"> Última sincronización de catálogo: `{snap.generated_at}` | `aecb-agy` `{snap.version}` ↔ `aecb-cc` `{snap.ecc_version}` (+ addons `aecb-llm`, `aecb-secdev`)",
+        f"> Última sincronización de catálogo: `{snap.generated_at}` | `aecb-agy` `{snap.version}` ↔ `aecb-cc` `{snap.ecc_version}` (+ addons `aecb-llm`, `aecb-secdev`, `aecb-factory`)",
         "",
         "| Pieza | `aecb-agy` (Antigravity) | `aecb-cc` (Claude Code) |",
         "| :--- | :--- | :--- |",

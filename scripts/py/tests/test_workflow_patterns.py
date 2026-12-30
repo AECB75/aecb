@@ -28,7 +28,7 @@ EXPECTED_PATTERNS = (
 
 
 def test_mirrored_and_all_six_patterns_registered() -> None:
-    assert "workflow_patterns.py" in sh.MIRRORED_PY_MODULES
+    assert (Path(__file__).resolve().parents[3] / "aecb-factory" / "scripts" / "py" / "workflow_patterns.py").is_file()
     assert wp.VALID_PATTERNS == EXPECTED_PATTERNS
     assert tuple(spec.name for spec in wp.list_patterns()) == EXPECTED_PATTERNS
 

@@ -20,7 +20,7 @@ def test_install_agy_minimal_and_full(tmp_path: Path) -> None:
     dest = tmp_path / "agy-min"
     assert installer.main(["aecb-agy", "--destination", str(dest), "--profile", "minimal", "--no-plugin"]) == 0
     assert (dest / "plugin.json").is_file()
-    assert (dest / "skills" / "tdd-workflow" / "SKILL.md").is_file()
+    assert (dest / "skills" / "security-review" / "SKILL.md").is_file()
     assert "${AECB_PLUGIN_ROOT}" not in (dest / "hooks.json").read_text(encoding="utf-8")
 
     dest_full = tmp_path / "agy-full"

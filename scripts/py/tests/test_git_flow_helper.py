@@ -89,7 +89,7 @@ def test_complete_task_delegates_to_aecb_py(tmp_path: Path, monkeypatch) -> None
 def test_no_shell_true_or_hardcoded_hosts() -> None:
     import ast
 
-    tree = ast.parse((_SCRIPTS_DIR / "git_flow_helper.py").read_text(encoding="utf-8"))
+    tree = ast.parse((_REPO_ROOT / "aecb-factory" / "scripts" / "py" / "git_flow_helper.py").read_text(encoding="utf-8"))
     assert not any(
         isinstance(node, ast.keyword) and node.arg == "shell" and isinstance(node.value, ast.Constant) and node.value.value
         for node in ast.walk(tree)

@@ -1,6 +1,6 @@
 ---
 name: aecb-doctor
-description: "Diagnose aecb in Antigravity (DOC-01..21); --harness all checks every harness."
+description: "Diagnose aecb in Antigravity (DOC-01..22); --harness all checks every harness."
 metadata:
   origin: AECB
 ---
@@ -19,7 +19,7 @@ Diagnóstico de la instalación de `aecb` en Google Antigravity / Gemini.
 
 El plugin instalado no incluye `scripts/`. Usa el repo de origen que registra el manifiesto de instalación:
 
-1. Lee `~/.gemini/config/plugins/antigravity/.aecb-install.json` y toma `source_repo`.
+1. Lee `~/.gemini/config/plugins/aecb-agy/.aecb-install.json` y toma `source_repo`.
 2. Ejecuta, con salida JSON:
 
 ```bash

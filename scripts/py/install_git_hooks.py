@@ -174,8 +174,13 @@ def install_shim(repo_root: Path) -> int:
     return 0
 
 
+_FLAG_GLOBAL = "--global"
+_GIT_CMD = "git"
+_CFG_CMD = "config"
+
+
 def _global_template() -> str:
-    proc = subprocess.run(["git", "config", "--global", "--type=path", "--get", TEMPLATE_KEY],
+    proc = subprocess.run([_GIT_CMD, _CFG_CMD, _FLAG_GLOBAL, "--type=path", "--get", TEMPLATE_KEY],
                           capture_output=True, text=True, encoding=ENCODING, check=False)
     return proc.stdout.strip()
 
@@ -195,7 +200,7 @@ def install_global_template() -> int:
         print(f"[ERROR] {template} ya tiene un pre-push ajeno: no se toca.", file=sys.stderr)
         return 1
     if not configured:
-        proc = subprocess.run(["git", "config", "--global", TEMPLATE_KEY, template.as_posix()], check=False)
+        proc = subprocess.run([_GIT_CMD, _CFG_CMD, _FLAG_GLOBAL, TEMPLATE_KEY, template.as_posix()], check=False)
         if proc.returncode != 0:
             print(f"[ERROR] No se pudo escribir {TEMPLATE_KEY} en la configuración global.", file=sys.stderr)
             return 1
@@ -211,7 +216,7 @@ def uninstall_global_template() -> int:
     if _is_shim(shim):
         shim.unlink()
     if configured and template.resolve() == default_template_dir().resolve():
-        subprocess.run(["git", "config", "--global", "--unset", TEMPLATE_KEY], check=False)
+        subprocess.run([_GIT_CMD, _CFG_CMD, _FLAG_GLOBAL, "--unset", TEMPLATE_KEY], check=False)
     print("[OK] Plantilla global de aecb retirada. Los clones ya creados no cambian.")
     return 0
 

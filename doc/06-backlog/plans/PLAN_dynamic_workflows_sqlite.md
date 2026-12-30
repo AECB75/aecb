@@ -11,7 +11,7 @@
 
 Se parte de un repositorio **100 % Python 3.12+ stdlib** (`0` dependencias externas, `0` archivos `.ps1`/`.sh`/`.js`/`.ts`):
 
-- [`scripts/py/task_graph.py`](../../../scripts/py/task_graph.py) (`436` L): valida DAGs en `.agents/task_graph.json`, orden topológico, fan-out/fan-in sobre worktrees y ejecución opcional con `agent_runner.select_runner`, pero carece de plantillas para los 6 patrones de *Dynamic Workflows* y de presupuesto de tokens (`token_budget`).
+- [`scripts/py/task_graph.py`](../../../aecb-factory/scripts/py/task_graph.py) (`436` L): valida DAGs en `.agents/task_graph.json`, orden topológico, fan-out/fan-in sobre worktrees y ejecución opcional con `agent_runner.select_runner`, pero carece de plantillas para los 6 patrones de *Dynamic Workflows* y de presupuesto de tokens (`token_budget`).
 - [`skills/dynamic-workflow-mode/SKILL.md`](../../../skills/dynamic-workflow-mode/SKILL.md) (`137` L): define el contrato general de harnesses efímeros sin catálogo de los 6 patrones ni carpeta `references/`.
 - [`scripts/py/backlog_store.py`](../../../scripts/py/backlog_store.py) (`383` L): persiste el estado compartido en `.git/aecb-backlog/state.json` con `file_lock` + `write_atomic`, sin respaldo opcional SQLite (`sqlite3` stdlib).
 - [`scripts/py/aecb_config.py`](../../../scripts/py/aecb_config.py): resuelve configuración en 3 capas (`AECB_*` > `.governance/aecb.json` > `<AECB_ENV_DIR>/aecb/env.json`); aún no declara `backlog` en `PROJECT_KEYS`/`ENV_KEYS`.
@@ -36,13 +36,13 @@ flowchart LR
 ```
 
 - **CA-01 (6 patrones)**:
-  - Nuevo helper [`scripts/py/workflow_patterns.py`](../../../scripts/py/workflow_patterns.py) (`<= 260` L, espejado en `MIRRORED_PY_MODULES`) con `VALID_PATTERNS` (`classify-and-act`, `fan-out-and-synthesize`, `adversarial-verification`, `generate-and-filter`, `tournament`, `loop-until-done`), normalización de alias con espacios (`"adversarial verification"`, `"loop until done"`), `build_pattern_graph`, `build_workflow_source` y `validate_pattern_workflow` (compatible con `agent_runner.validate_workflow_source`).
+  - Nuevo helper [`scripts/py/workflow_patterns.py`](../../../aecb-factory/scripts/py/workflow_patterns.py) (`<= 260` L, espejado en `MIRRORED_PY_MODULES`) con `VALID_PATTERNS` (`classify-and-act`, `fan-out-and-synthesize`, `adversarial-verification`, `generate-and-filter`, `tournament`, `loop-until-done`), normalización de alias con espacios (`"adversarial verification"`, `"loop until done"`), `build_pattern_graph`, `build_workflow_source` y `validate_pattern_workflow` (compatible con `agent_runner.validate_workflow_source`).
   - `skills/dynamic-workflow-mode/SKILL.md` (`<= 250` L, con `## Gotchas` antes de `## Paridad`) resume los 6 patrones y delega las plantillas detalladas a `skills/dynamic-workflow-mode/references/patterns.md` (*progressive disclosure*).
 - **CA-02 (`token_budget`)**:
   - `TaskGraph` incorpora `pattern: str = ""` y `token_budget: Optional[int] = None`; `TaskNode` incorpora `estimated_tokens: int = 0` y `tokens_used: int = 0` (omitidos al serializar si valen `0`/`None` para preservar compatibilidad byte-a-byte con grafos heredados).
   - `validate`, `plan`, `status`, `verify` y `run_node_with_runner` validan el presupuesto antes y después de ejecutar nodos (extrayendo consumo tanto de `last_turn_usage` del SDK como de `total_tokens`/`input_tokens`/`output_tokens` de CLI), lanzando `TokenBudgetExceededError(TaskGraphError)`.
 - **CA-03 (SQLite opt-in)**:
-  - Nuevo helper [`scripts/py/backlog_sqlite.py`](../../../scripts/py/backlog_sqlite.py) (`<= 220` L, espejado en `MIRRORED_PY_MODULES`) usando `sqlite3` stdlib en `.git/aecb-backlog/state.db` con `BEGIN IMMEDIATE`, `timeout`/`busy_timeout` acotado, `PRAGMA journal_mode=WAL` opcional seguro con fallback si el FS lo rechaza, `migrate_json_to_sqlite` y `export_sqlite_to_json`.
+  - Nuevo helper [`scripts/py/backlog_sqlite.py`](../../../aecb-factory/scripts/py/backlog_sqlite.py) (`<= 220` L, espejado en `MIRRORED_PY_MODULES`) usando `sqlite3` stdlib en `.git/aecb-backlog/state.db` con `BEGIN IMMEDIATE`, `timeout`/`busy_timeout` acotado, `PRAGMA journal_mode=WAL` opcional seguro con fallback si el FS lo rechaza, `migrate_json_to_sqlite` y `export_sqlite_to_json`.
   - Activación estrictamente opt-in vía `AECB_BACKLOG_STORE=sqlite`, `--store sqlite` en `backlog.py` o `backlog.store = "sqlite"` en `aecb_config` (clave `"backlog"` registrada en `PROJECT_KEYS`/`ENV_KEYS`); por defecto sigue usando `state.json`.
 
 ## 3. Pasos (TDD)
@@ -97,6 +97,6 @@ flowchart LR
 ## 10. Referencias
 
 - [`DOCS_dynamic_workflows_sqlite.md`](../../05-changelog/DOCS_dynamic_workflows_sqlite.md)
-- [`scripts/py/workflow_patterns.py`](../../../scripts/py/workflow_patterns.py)
-- [`scripts/py/backlog_sqlite.py`](../../../scripts/py/backlog_sqlite.py)
+- [`scripts/py/workflow_patterns.py`](../../../aecb-factory/scripts/py/workflow_patterns.py)
+- [`scripts/py/backlog_sqlite.py`](../../../aecb-factory/scripts/py/backlog_sqlite.py)
 - Issue `#258`

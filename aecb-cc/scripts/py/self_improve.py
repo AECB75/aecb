@@ -87,6 +87,7 @@ from self_improve_capture import (  # noqa: E402, F401
     _read_transcript_tail,
     _tool_result_text,
     append_observation,
+    extract_gemma_log_signals,
     extract_transcript_signals,
     logger,
     record_observation,
@@ -266,6 +267,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="Máximo de candidatos a listar.")
     parser.add_argument("--min-occurrences", type=int, default=DEFAULT_MIN_OCCURRENCES, help="Ocurrencias mínimas.")
     parser.add_argument("--dry-run", action="store_true", help="Modo simulación sin escritura final.")
+    parser.add_argument("--ingest-gemma-log", type=Path, default=None, help="Analiza index.jsonl de gemma4 y registra fricciones sanitizadas.")
     parser.add_argument("--json", action="store_true", help="Produce salida en formato JSON.")
     return parser.parse_args(argv)
 
@@ -375,6 +377,24 @@ def _run_discover_cli(args: argparse.Namespace, repo_root: Path) -> int:
     return 0
 
 
+def _run_ingest_gemma_cli(args: argparse.Namespace, repo_root: Path) -> int:
+    stats = extract_gemma_log_signals(args.ingest_gemma_log)
+    if not args.dry_run:
+        for sig in stats["signals"]:
+            sig_id = sig.split(":", 1)[0]
+            record_observation(repo_root, sig_id, "gemma4 log audit", sig, "local-llm", SCOPE_PROJECT, args.plugin_data)
+    if args.json:
+        print(json.dumps(stats, indent=2, ensure_ascii=False))
+        return 0
+    logger.info(
+        "[gemma4] %d llamadas (%d pending, %d ok, %d partial, %d wrong, %d sin model)",
+        stats["total"], stats["pending"], stats["ok"], stats["partial"], stats["wrong"], stats["missing_model"],
+    )
+    for sig in stats["signals"]:
+        logger.info("  • %s", sig)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout, force=True)
@@ -382,6 +402,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.capture_stop:
         return _handle_capture_stop_cli(repo_root, args.plugin_data)
+
+    if args.ingest_gemma_log is not None:
+        return _run_ingest_gemma_cli(args, repo_root)
 
     if args.evaluate is not None:
         report = evaluate_agent_output(args.task, args.evaluate)

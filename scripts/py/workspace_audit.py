@@ -550,6 +550,11 @@ def _run_delegated_checks(root: Path, skip_sonar: bool, skip_security: bool, to_
     delegated_code = 0
     if not skip_sonar:
         sonar_script = script_dir / "sonar_audit.py"
+        if not sonar_script.is_file():
+            import harness_registry  # noqa: PLC0415
+
+            fac_dir = harness_registry.factory_scripts_dir(script_dir, repo_root)
+            sonar_script = (fac_dir / "sonar_audit.py") if fac_dir else sonar_script
         if sonar_script.is_file():
             logger.info("\n=== [4/4] AUDITORÍA SONARQUBE QUALITY GATE A ===")
             res = subprocess.run([sys.executable, str(sonar_script), "--root", str(root)], stdout=out, check=False)

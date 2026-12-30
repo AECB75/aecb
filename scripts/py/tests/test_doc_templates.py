@@ -105,7 +105,7 @@ def test_dafo_templates_and_plan_section(tmp_path):
     """Las plantillas DAFO y la sección DAFO en PLAN cumplen TEMPLATE_BASE y se instancian."""
     for name in ("TEMPLATE_DAFO_PROYECTO.md", "TEMPLATE_DAFO_PLAN.md"):
         assert (TEMPLATES / name).is_file(), name
-        assert (ECC_TEMPLATES / name).is_file(), name
+        assert (Path(__file__).resolve().parents[3] / "aecb-factory" / "templates" / "lifecycle" / name).is_file(), name
         assert dt.check_template((TEMPLATES / name).read_text(encoding="utf-8")) == []
 
     plan_tmpl = (TEMPLATES / "02_PLAN_ACCION_ARQUITECTURA.md").read_text(encoding="utf-8")
@@ -124,7 +124,7 @@ def test_dafo_templates_and_plan_section(tmp_path):
 def test_design_md_template_and_validator(tmp_path):
     tmpl_rel = Path("design") / "DESIGN.md.tmpl"
     assert (TEMPLATES / tmpl_rel).is_file()
-    assert (ECC_TEMPLATES / tmpl_rel).is_file()
+    assert (Path(__file__).resolve().parents[3] / "aecb-factory" / "templates" / "lifecycle" / tmpl_rel).is_file()
     tmpl_text = (TEMPLATES / tmpl_rel).read_text(encoding="utf-8").lower()
     assert not [w for w in FORBIDDEN if w in tmpl_text]
 

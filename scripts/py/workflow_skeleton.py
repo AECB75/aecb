@@ -58,7 +58,7 @@ SKILL_GLOB = "*/SKILL.md"
 
 # Workflows propios de aecb: deben cumplir el esqueleto exacto (en español y en orden).
 OWN_WORKFLOWS = frozenset({
-    "aecb-agy/skills/aecb-doctor", "aecb-agy/skills/pr-steward", "aecb-llm/skills/aecb-llm",
+    "aecb-agy/skills/aecb-doctor", "aecb-llm/skills/aecb-llm",
     "aecb-secdev/skills/secdev-requirements-risk", "aecb-secdev/skills/secdev-appsec-controls",
     "aecb-secdev/skills/secdev-code-dast-triage", "aecb-secdev/skills/secdev-supply-chain-ops",
     "aecb-secdev/skills/secdev-privacy-logging", "aecb-secdev/skills/secdev-qa-release-gate",
@@ -67,14 +67,17 @@ OWN_WORKFLOWS = frozenset({
     "aecb-secdev/commands/secdev-check", "aecb-secdev/commands/secdev-triage", "aecb-secdev/commands/secdev-gate",
     "aecb-factory/skills/factory-pipeline-ci", "aecb-factory/skills/factory-promote-calver",
     "aecb-factory/skills/factory-deploy-and-llm-gate", "aecb-factory/skills/factory-e2e-orchestrator",
+    "aecb-factory/skills/agent-worktrees", "aecb-factory/skills/shared-backlog",
+    "aecb-factory/skills/engineering-lifecycle", "aecb-factory/skills/todo-lifecycle",
+    "aecb-factory/skills/stitch-loop", "aecb-factory/skills/pr-steward",
     "aecb-factory/agents/factory-pipeline-reviewer", "aecb-factory/agents/factory-release-evaluator",
     "aecb-factory/commands/factory-check", "aecb-factory/commands/factory-promote", "aecb-factory/commands/factory-gate",
-    "skills/agent-worktrees", "skills/shared-backlog",
-    "skills/engineering-lifecycle", "skills/todo-lifecycle", "skills/gemini-deep-ops",
-    "skills/stitch-loop", "skills/stitch-loop-optimize", "skills/design-md", "skills/enhance-prompt",
-    "commands/aecb-doctor", "aecb-llm/commands/aecb-llm", "commands/aecb-todo", "commands/aecb-worktree",
-    "commands/epic-claim", "commands/epic-close", "commands/epic-decompose", "commands/epic-sync",
-    "commands/pr-steward",
+    "aecb-factory/commands/aecb-todo", "aecb-factory/commands/aecb-worktree",
+    "aecb-factory/commands/epic-claim", "aecb-factory/commands/epic-close",
+    "aecb-factory/commands/epic-decompose", "aecb-factory/commands/epic-sync",
+    "aecb-factory/commands/pr-steward",
+    "skills/gemini-deep-ops", "skills/stitch-loop-optimize", "skills/design-md", "skills/enhance-prompt",
+    "commands/aecb-doctor", "aecb-llm/commands/aecb-llm",
     "agents/lifecycle-coordinator", "agents/quarantine-reader", "agents/todo-archiver",
 })
 

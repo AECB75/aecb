@@ -1,38 +1,29 @@
 flowchart LR
     subgraph AECBMaster["Repositorio Maestro AECB (AECB75/aecb)"]
         direction TB
-        AECBR["plugin.json / install.ps1 / install.sh"]
+        AECBR["harnesses.json / install.py (Python 3.12+ stdlib)"]
     end
 
-    subgraph ClaudeHarness["Harness A: Anthropic Claude Code (claude)"]
+    subgraph ClaudeHarness["Harness A: Anthropic Claude Code (aecb-cc)"]
         direction TB
         C_ENTRY["CLI en Terminal (claude)"]
-        C_CONFIG["Configuracion: CLAUDE.md + .claude/"]
-        C_TOOLS["Herramientas CLI: Bash, Glob, Grep, Edit, Replace"]
-        C_HOOKS["Hooks de Ciclo de Vida: pre-commit, post-tool"]
-        C_COMM["Slash Commands (/prp-plan, /compact, /review)"]
+        C_CONFIG["Configuración: CLAUDE.md esbelto + .claude/settings.json"]
+        C_TOOLS["Herramientas CLI: Bash, PowerShell, Read, Edit, Write, Grep"]
+        C_HOOKS["Hooks: SessionStart, PreToolUse, PostToolUse, Stop, StopFailure, Interrupt"]
+        C_COMM["Slash Commands (doctor, ui, evolve, learn...) + aecb-factory"]
         C_COMM --> C_CONFIG --> C_ENTRY --> C_TOOLS --> C_HOOKS
     end
 
-    subgraph AGYHarness["Harness B: Google Antigravity & Gemini (aecb)"]
+    subgraph AGYHarness["Harness B: Google Antigravity & Gemini (aecb-agy)"]
         direction TB
-        A_ENTRY["IDE / Engine Antigravity (Local / Enterprise Platform)"]
-        A_CONFIG["Reglas Jerarquicas: rules/AGENTS.md + GEMINI.md"]
-        A_SKILLS["Skills On-Demand (315+ skills con metadata <=140c)"]
-        A_SUB["Subagentes Aislados (73+ agents en inherit/branch/share)"]
-        A_WAKEUP["Reactive Wakeup Event Loop (Sin Polling)"]
-        A_MCP["Protocolo MCP Eager + Lazy (gemini-docs, context7)"]
-        A_ARTIFACTS["Directorio de Artefactos Estructurados (.brain/<id>)"]
-        A_CONFIG --> A_ENTRY --> A_SKILLS --> A_SUB --> A_WAKEUP --> A_MCP --> A_ARTIFACTS
+        A_ENTRY["IDE / CLI Antigravity (agy)"]
+        A_CONFIG["Reglas Jerárquicas: rules/AGENTS.md esbelto + WORKFLOW_RULES.md"]
+        A_SKILLS["Skills On-Demand (<=140c) + subagentes (<=120c)"]
+        A_HOOKS["Hooks: SessionStart, UserPromptSubmit, Pre/PostInvocation, Pre/PostToolUse, Stop"]
+        A_MCP["Protocolo MCP + MCP Apps (com.google.antigravity/ui)"]
+        A_CONV["Conversation Management API (agy conversations list/clean)"]
+        A_CONFIG --> A_ENTRY --> A_SKILLS --> A_HOOKS --> A_MCP --> A_CONV
     end
 
-    AECBR -->|"Target: claude"| ClaudeHarness
-    AECBR -->|"Target: agy"| AGYHarness
-
-    classDef master fill:#f3e5f5,stroke:#4a148c,stroke-width:2px;
-    classDef claude fill:#fff3e0,stroke:#e65100,stroke-width:1px;
-    classDef agy fill:#e1f5fe,stroke:#0277bd,stroke-width:1px;
-
-    class AECBMaster,AECBR master;
-    class ClaudeHarness,C_ENTRY,C_CONFIG,C_TOOLS,C_HOOKS,C_COMM claude;
-    class AGYHarness,A_ENTRY,A_CONFIG,A_SKILLS,A_SUB,A_WAKEUP,A_MCP,A_ARTIFACTS agy;
+    AECBR -->|"Target: aecb-cc"| ClaudeHarness
+    AECBR -->|"Target: aecb-agy"| AGYHarness

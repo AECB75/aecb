@@ -1,7 +1,8 @@
 # Manual de Operaciones: análisis de logs con `gemini-deep-ops`
 
+> **Estado**: `gemini-mcp` **retirado** (`#343`, 2026-12-27, presupuesto `$0`). Usa `aecb-llm` para resúmenes locales.
 > **Referencia Operacional**: skill `gemini-deep-ops`
-> **Fecha**: `2026-11-20`, revisado el `2026-12-27`
+> **Fecha**: `2026-11-20`, revisado el `2026-12-30`
 
 ---
 
@@ -49,5 +50,5 @@ Recomendaciones SRE:
 Al ejecutar `aecb generate-postmortem` en cualquier rama `fix/*`, la sección diagnóstica de `gemini-deep-ops` puede insertarse automáticamente mediante:
 
 ```powershell
-python3 scripts/py/aecb.py gemini-deep-ops postmortem --issue fix/cluster/oom-timeout --file path/to/crash.log >> doc/post-mortem/PM_fix_cluster_oom_timeout.md
+python3 scripts/py/aecb.py gemini-deep-ops postmortem --issue fix/cluster/oom-timeout --file path/to/crash.log >> doc/05-post-mortems/PM_fix_cluster_oom_timeout.md
 ```

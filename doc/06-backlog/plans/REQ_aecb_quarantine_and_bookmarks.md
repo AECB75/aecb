@@ -14,7 +14,7 @@ Análisis de la línea base (`origin/main @ 5cd2340`, issue [#249](https://githu
 | Pieza | Dónde | Hoy | Problema |
 | :--- | :--- | :--- | :--- |
 | Subagentes lectores | [`agents/`](../../../agents/), [`aecb-secdev/agents/`](../../../aecb-secdev/agents/) | Existen revisores de solo lectura (`secdev-appsec-reviewer`, `code-explorer`), sin perfil dedicado de cuarentena con aislamiento explícito (`disallowedTools`) ni contrato de salida `untrusted`. | El triaje de issues, comentarios, feeds y logs externos puede mezclar lectura no confiable con permisos de escritura/shell o carece de frontera verificada por `workspace_audit.py`. |
-| Cursores persistentes | [`drift_gc.py`](../../../scripts/py/drift_gc.py), [`backlog_gh.py`](../../../scripts/py/backlog_gh.py) | `drift_gc.py` escribe `.agents/gc-report.json` en cada barrido; `backlog gh-sync` reexamina todas las issues en cada ejecución sin cursor persistente. | Sin *bookmarks* atómicos en `.agents/bookmarks.json`, las rutinas recurrentes y flujos de triaje reprocesan elementos ya vistos. |
+| Cursores persistentes | [`drift_gc.py`](../../../scripts/py/drift_gc.py), [`backlog_gh.py`](../../../aecb-factory/scripts/py/backlog_gh.py) | `drift_gc.py` escribe `.agents/gc-report.json` en cada barrido; `backlog gh-sync` reexamina todas las issues en cada ejecución sin cursor persistente. | Sin *bookmarks* atómicos en `.agents/bookmarks.json`, las rutinas recurrentes y flujos de triaje reprocesan elementos ya vistos. |
 | Documentación y paridad | [`rules/AGENTS.md`](../../../rules/AGENTS.md), [`secdev-appsec-controls`](../../../aecb-secdev/skills/secdev-appsec-controls/SKILL.md), [`harnesses.json`](../../../harnesses.json) | `rules/AGENTS.md` menciona `untrusted` para `llm_run`, sin formalizar Quarantine-then-Act ni `bookmarks.py`; `harnesses.json` no declara estas capacidades. | Falta guía unificada y declaración explícita de aislamiento y paridad `aecb-agy` ↔ `aecb-cc`. |
 
 ## 1. Contexto y objetivos
@@ -87,5 +87,5 @@ Análisis de la línea base (`origin/main @ 5cd2340`, issue [#249](https://githu
 
 - Issue [#249](https://github.com/AECB75/aecb/issues/249)
 - Fuentes: `https://claude.dev/blog/building-effective-agent-automations.md`, `https://code.claude.com/docs/en/routines.md`
-- [`scripts/py/file_lock.py`](../../../scripts/py/file_lock.py) | [`scripts/py/drift_gc.py`](../../../scripts/py/drift_gc.py) | [`scripts/py/backlog_gh.py`](../../../scripts/py/backlog_gh.py)
+- [`scripts/py/file_lock.py`](../../../scripts/py/file_lock.py) | [`scripts/py/drift_gc.py`](../../../scripts/py/drift_gc.py) | [`scripts/py/backlog_gh.py`](../../../aecb-factory/scripts/py/backlog_gh.py)
 - [`harnesses.json`](../../../harnesses.json) | [`rules/AGENTS.md`](../../../rules/AGENTS.md)

@@ -26,6 +26,8 @@ FAM_REF = "broken_reference"
 FAM_CONTRA = "contradiction"
 FAM_CACHE_HYGIENE = "prompt_cache_hygiene"
 FAM_SUBAGENT_MODEL = "subagent_model_tier"
+FAM_CLAUDE_MD_BLOAT = "claude_md_bloat"
+MAX_CLAUDE_MD_BYTES = 2_500
 LIGHTWEIGHT_MODELS = frozenset({
     "flash", "flash_lite", "flash-lite", "haiku", "mini", "nano", "lite", "small", "fast",
 })
@@ -380,6 +382,16 @@ def audit_file(path: Path, repo_root: Path) -> list[PromptFinding]:
         is_target = rel in TARGET_PY_FILES or path.name == _SESSION_RULES_NAME
         return _audit_python_prefix(text, rel) if is_target else []
     findings = _audit_markdown(text, rel, repo_root, path.name in TARGET_ROOT_FILES)
+    if path.name == "CLAUDE.md" and len(text.encode(_UTF8)) > MAX_CLAUDE_MD_BYTES:
+        size = len(text.encode(_UTF8))
+        findings.append(PromptFinding(
+            FAM_CLAUDE_MD_BLOAT,
+            SEV_MEDIUM,
+            rel,
+            1,
+            f"{size} bytes (> {MAX_CLAUDE_MD_BYTES})",
+            "CLAUDE.md supera el presupuesto recomendado (~500 tokens); mueve reglas detalladas a skills o @AGENTS.md.",
+        ))
     findings.extend(_scan_agent_model(text, rel, path))
     return findings
 

@@ -61,6 +61,8 @@ STATUS_SKIP = "SKIP"
 STATUS_DEGRADED = "DEGRADED"
 EXIT_DEGRADED = 75
 EXIT_SKIP = 77
+_DIR_SCRIPTS = "scripts"
+_DIR_FACTORY = "aecb-factory"
 _SKIP_LINE_RE = re.compile(r"^\[[^\]]+\]\s+SKIP(?:\b|:)")
 
 
@@ -81,13 +83,21 @@ def repo_root(start: Path | None = None) -> Path:
 
 
 def _script(root: Path, name: str) -> str:
-    return str(root / "scripts" / "py" / name)
+    return str(root / _DIR_SCRIPTS / "py" / name)
 
 
 def _plugin_script(root: Path, name: str) -> str:
-    """El script del repo si existe; si no, el del plugin (repos consumidores)."""
-    local = root / "scripts" / "py" / name
-    return str(local if local.is_file() else _HERE / name)
+    """Resuelve el script en el repo, aecb-factory/scripts/py/ o en el plugin."""
+    local = root / _DIR_SCRIPTS / "py" / name
+    if local.is_file():
+        return str(local)
+    factory_local = root / _DIR_FACTORY / _DIR_SCRIPTS / "py" / name
+    if factory_local.is_file():
+        return str(factory_local)
+    sibling = _HERE.parent.parent / _DIR_FACTORY / _DIR_SCRIPTS / "py" / name
+    if sibling.is_file():
+        return str(sibling)
+    return str(_HERE / name)
 
 
 MD_LINT = "markdownlint"
@@ -282,7 +292,7 @@ def default_steps(root: Path) -> list[Step]:
         Step("pytest", (PY, "-m", "pytest", "-q", "-rs", *tests), fast=False, needs=tuple(tests[:1])),
         Step("workspace_audit", (PY, _script(root, "workspace_audit.py"), "--skip-sonar", "--skip-security"),
              needs=("scripts/py/workspace_audit.py",)),
-        Step("sonar", (PY, _script(root, "sonar_audit.py")), needs=("scripts/py/sonar_audit.py",)),
+        Step("sonar", (PY, _plugin_script(root, "sonar_audit.py")), needs=(_plugin_script(root, "sonar_audit.py"),)),
         Step("security", (PY, _plugin_script(root, "security_audit.py"), "--root", str(root)),
              needs=(_plugin_script(root, "security_audit.py"),)),
         Step("supply_chain", (PY, _plugin_script(root, "supply_chain_audit.py"), "--repo", str(root)),
@@ -305,8 +315,8 @@ def default_steps(root: Path) -> list[Step]:
              needs=(_plugin_script(root, "pr_metadata_check.py"),)),
         Step("harness_audit", (PY, _script(root, "harness_audit.py"), "--repo", str(root), FLAG_CHECK),
              needs=("scripts/py/harness_audit.py",)),
-        Step("map_docs", (PY, _script(root, "map_docs.py"), "--repo-root", str(root), "--check-docs-map"),
-             needs=("scripts/py/map_docs.py",)),
+        Step("map_docs", (PY, _plugin_script(root, "map_docs.py"), "--repo-root", str(root), "--check-docs-map"),
+             needs=(_plugin_script(root, "map_docs.py"),)),
         Step("language_purity", (PY, _plugin_script(root, "language_purity.py"), "--repo", str(root)),
              needs=(_plugin_script(root, "language_purity.py"),)),
         Step("plugin_validate", _plugin_validate_cmd(root)),
