@@ -683,7 +683,7 @@ def test_context_di_with_fake_store_handoffs_and_git_ports(repo: Path):
 
 
 def test_backlog_domain_is_pure_without_io_imports():
-    domain_src = (Path(__file__).resolve().parent.parent / "backlog_domain.py").read_text(encoding="utf-8")
+    domain_src = (Path(__file__).resolve().parents[3] / "aecb-factory" / "scripts" / "py" / "backlog_domain.py").read_text(encoding="utf-8")
     assert "import subprocess" not in domain_src
     assert "import sqlite3" not in domain_src
     assert "import json" not in domain_src

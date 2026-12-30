@@ -20,7 +20,7 @@ import sync_harness as sh  # noqa: E402
 
 
 def test_mirrored_and_load_missing_does_not_create_db(tmp_path: Path) -> None:
-    assert "backlog_sqlite.py" in sh.MIRRORED_PY_MODULES
+    assert (Path(__file__).resolve().parents[3] / "aecb-factory" / "scripts" / "py" / "backlog_sqlite.py").is_file()
     db_path = tmp_path / "state.db"
     state = bsql.load_state(db_path)
     assert state == {"version": 1, "tasks": {}}

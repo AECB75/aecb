@@ -64,7 +64,7 @@ PRESERVED_TEMPLATE_FILES = frozenset({
 })
 DEFAULT_PLUGINS_HOME = Path(".gemini", "config", "plugins")
 CLEANUP_DIRS = frozenset({"__pycache__", "tests"})
-ADDON_MANAGED_DIRS: tuple[str, ...] = ("skills", "agents", "commands", "scripts", "templates", "hooks", ".claude-plugin")
+ADDON_MANAGED_DIRS: tuple[str, ...] = ("skills", "agents", "commands", "rules", "scripts", "templates", "hooks", ".claude-plugin")
 ENV_NO_PLUGIN = "AECB_NO_PLUGIN"
 ENV_NO_REGISTER_MCP = "AECB_NO_REGISTER_MCP"
 MODE_MIRROR_HARNESS = "mirror_harness"

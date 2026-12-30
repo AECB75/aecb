@@ -46,7 +46,14 @@ STATUS_IN_SYNC = "IN_SYNC"
 STATUS_DRIFT = "DRIFT"
 STATUS_SYNCED = "SYNCED"
 
-# Motores Python que necesitan los hooks y comandos de claude (con sus dependencias).
+_MOD_AECB_CONFIG = "aecb_config.py"
+_MOD_AECB_PRIVATE = "aecb_private.py"
+_MOD_FILE_LOCK = "file_lock.py"
+_DIR_SCRIPTS = "scripts"
+_DIR_PY = "py"
+
+# Motores Python del núcleo que necesitan los hooks y comandos de aecb-cc (con sus dependencias).
+# Los 26 motores de workflow desacoplados viven en aecb-factory/scripts/py/ (ADR-0013).
 MIRRORED_PY_MODULES: tuple[str, ...] = (
     "self_improve.py",
     "self_improve_capture.py",
@@ -54,14 +61,14 @@ MIRRORED_PY_MODULES: tuple[str, ...] = (
     "self_improve_score.py",
     "harness_registry.py",
     "aecb_doctor.py",
-    "aecb_config.py",
+    _MOD_AECB_CONFIG,
     "aecb_statusline.py",
     "aecb_notify.py",
     "aecb_python.py",
     "aecb_ui.py",
     "aecb_ccusage.py",
     "ci_local.py",
-    "aecb_private.py",
+    _MOD_AECB_PRIVATE,
     "aecb_llm_locate.py",
     "aecb_llm_private_guard.py",
     "instinct_manager.py",
@@ -89,27 +96,13 @@ MIRRORED_PY_MODULES: tuple[str, ...] = (
     "doctor_checks.py",
     "install_manifest.py",
     "backlog.py",
-    "backlog_domain.py",
-    "backlog_ports.py",
     "backlog_store.py",
-    "backlog_sqlite.py",
-    "backlog_worktree.py",
     "backlog_ops.py",
-    "backlog_gh.py",
-    "backlog_issue_body.py",
-    "file_lock.py",
+    _MOD_FILE_LOCK,
     "bookmarks.py",
-    "tracker_adapter.py",
-    "gh_projects_sync.py",
-    "archive_todo.py",
-    "sync_ideas_todo.py",
-    "new_lifecycle_task.py",
     "validate_branch.py",
     "push_guard.py",
     "complete_task_pr.py",
-    "pr_metadata_check.py",
-    "pr_steward.py",
-    "pr_steward_ops.py",
     "generate_postmortem.py",
     "agent_worktree.py",
     "agent_worktree_base.py",
@@ -122,15 +115,10 @@ MIRRORED_PY_MODULES: tuple[str, ...] = (
     "feature_list.py",
     "session_init.py",
     "session_gate.py",
-    "mutation_gate.py",
-    "arch_fitness.py",
-    "codemod_gate.py",
     "runtime_probe.py",
     "drift_gc.py",
     "autonomous_loop.py",
     "chaos_loop.py",
-    "task_graph.py",
-    "workflow_patterns.py",
     "prompt_audit.py",
     "harness_audit.py",
     "env_issue_report.py",
@@ -144,7 +132,6 @@ MIRRORED_PY_MODULES: tuple[str, ...] = (
     "aecb_registry.py",
     "markdown_lint.py",
     "install_git_hooks.py",
-    "git_flow_helper.py",
     "language_purity.py",
     "agy_sdk_adapter.py",
     "agy_sdk_hooks.py",
@@ -153,21 +140,11 @@ MIRRORED_PY_MODULES: tuple[str, ...] = (
     "next_steps.py",
 )
 
-# Plantillas del lifecycle: el plugin las trae por si el repo consumidor no tiene las suyas.
+# Plantillas de seguridad base que conserva aecb-cc; las plantillas de workflow
+# (01..04, ADR, DAFO, Postmortem, DESIGN.md.tmpl) se distribuyen en aecb-factory/templates/lifecycle/ (ADR-0013).
 LIFECYCLE_TEMPLATES_SRC = "doc/00-governance/templates"
 LIFECYCLE_TEMPLATES_DST = "templates/lifecycle"
 LIFECYCLE_TEMPLATES: tuple[str, ...] = (
-    "TEMPLATE_BASE.md",
-    "01_TOMA_REQUISITOS_E_IMPACTO.md",
-    "02_PLAN_ACCION_ARQUITECTURA.md",
-    "03_DOCUMENTACION_Y_RELEASE_NOTES.md",
-    "04_PROPUESTA_COMMITS_PR.md",
-    "TEMPLATE_ADR.md",
-    "TEMPLATE_POSTMORTEM.md",
-    "TEMPLATE_DAFO_PROYECTO.md",
-    "TEMPLATE_DAFO_PLAN.md",
-    "design/DESIGN.md.tmpl",
-    "extensions/EXAMPLE_impact_matrix.md",
     "security/README.md",
     "security/EXCEPTIONS.md",
     "security/SECURITY.md.tmpl",
@@ -188,7 +165,8 @@ MIRRORED_FILES: tuple[tuple[str, str], ...] = tuple(
 # Addons con código propio que necesitan módulos genéricos de la raíz (sin depender de
 # los plugins de harness): se copian a <addon>/scripts/py/ y --check vigila la deriva.
 ADDON_MIRRORS: dict[str, tuple[str, ...]] = {
-    "aecb-llm": ("aecb_config.py", "aecb_private.py"),
+    "aecb-llm": (_MOD_AECB_CONFIG, _MOD_AECB_PRIVATE),
+    "aecb-factory": (_MOD_AECB_CONFIG, _MOD_AECB_PRIVATE, _MOD_FILE_LOCK),
 }
 
 CORE_PROFILE = "generic"
@@ -202,8 +180,8 @@ FILE_PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
 FILE_MARKETPLACE = ".claude-plugin/marketplace.json"
 FILE_ICON = ".claude-plugin/icon.png"
 FILE_README = "README.md"
-PY_DIR = Path("scripts", "py")
-PROFILES_MODULE = Path("scripts", "py", "stack_profiles.py")
+PY_DIR = Path(_DIR_SCRIPTS, _DIR_PY)
+PROFILES_MODULE = Path(_DIR_SCRIPTS, _DIR_PY, "stack_profiles.py")
 MANIFEST_SHARED_KEYS = ("author", "homepage", "repository", "license", "icon")
 
 Source = Path | bytes
@@ -389,6 +367,7 @@ def build_mapping(repo_root: Path, harness_id: str = DEFAULT_HARNESS) -> tuple[d
         src = repo_root / src_rel
         if src.is_file():
             mapping[dst_rel] = src
+    managed_dirs.append(LIFECYCLE_TEMPLATES_DST)
     _add_pack_manifests(repo_root, _harness(repo_root, harness_id), [p for p in packs if p], mapping)
     return mapping, managed_dirs
 

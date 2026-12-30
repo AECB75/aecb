@@ -292,7 +292,7 @@ def _first_line(text: str) -> str:
 
 
 def _tool_result_text(block: dict[str, Any]) -> str:
-    content = block.get("content")
+    content = block.get(_KEY_CONTENT)
     if isinstance(content, list):
         content = " ".join(str(c.get("text") or "") for c in content if isinstance(c, dict))
     return _first_line(str(content or ""))
@@ -321,8 +321,53 @@ def _collect_from_block(block: dict[str, Any], commands: list[str], errors: list
             errors.append(err)
 
 
+_KEY_CONTENT = "content"
+_ST_PENDING = "pending"
+_ST_PARTIAL = "partial"
+_ST_OK = "ok"
+_ST_WRONG = "wrong"
+_GEMMA_STATUSES = (_ST_PENDING, _ST_PARTIAL, _ST_OK, _ST_WRONG)
+_KEY_MISSING_MODEL = "missing_model"
+_KEY_PROMPT_TOKENS = "prompt_tokens"
+_KEY_RESPONSE_TOKENS = "response_tokens"
+
+
+def _extract_tc_command(tc: Any) -> str:
+    if not isinstance(tc, dict):
+        return ""
+    args = tc.get("args") or tc.get("arguments") or tc.get("input") or {}
+    if not isinstance(args, dict):
+        return ""
+    return _first_line(str(args.get("CommandLine") or args.get(KEY_COMMAND) or ""))
+
+
+def _collect_agy_record(record: dict[str, Any], commands: list[str], errors: list[str]) -> None:
+    """Extrae comandos y errores de un registro JSONL nativo de Antigravity (sin persistir contenido crudo)."""
+    tcalls = record.get("tool_calls") or record.get("toolCalls")
+    if isinstance(tcalls, list):
+        commands.extend(cmd for tc in tcalls if (cmd := _extract_tc_command(tc)))
+    if record.get("error"):
+        err_text = _first_line(str(record.get("error")))
+        if err_text:
+            errors.append(redact_secrets(err_text)[0])
+    raw_content = record.get(_KEY_CONTENT) or record.get("output") or ""
+    if isinstance(raw_content, str) and "command exited with code 1" in raw_content.lower():
+        errors.append(redact_secrets(_first_line(raw_content))[0])
+
+
+def _process_transcript_record(record: dict[str, Any], commands: list[str], errors: list[str]) -> None:
+    message = record.get("message")
+    content = message.get(_KEY_CONTENT) if isinstance(message, dict) else None
+    if isinstance(content, list):
+        for block in content:
+            if isinstance(block, dict):
+                _collect_from_block(block, commands, errors)
+    else:
+        _collect_agy_record(record, commands, errors)
+
+
 def extract_transcript_signals(transcript_path: str) -> tuple[list[str], list[str]]:
-    """Extrae comandos de shell y errores de herramientas del transcript JSONL (Claude Code)."""
+    """Extrae comandos de shell y errores de transcripts JSONL (Claude Code y Antigravity)."""
     commands: list[str] = []
     errors: list[str] = []
     path = Path(transcript_path).expanduser() if transcript_path else None
@@ -333,13 +378,68 @@ def extract_transcript_signals(transcript_path: str) -> tuple[list[str], list[st
             record = json.loads(line)
         except json.JSONDecodeError:
             continue
-        message = record.get("message") if isinstance(record, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if isinstance(content, list):
-            for block in content:
-                if isinstance(block, dict):
-                    _collect_from_block(block, commands, errors)
+        if isinstance(record, dict):
+            _process_transcript_record(record, commands, errors)
     return commands, errors
+
+
+def _update_gemma_stats(stats: dict[str, Any], obj: dict[str, Any]) -> float:
+    stats["total"] += 1
+    st = str(obj.get("status") or "unknown").lower()
+    if st in _GEMMA_STATUSES:
+        stats[st] += 1
+    if not str(obj.get("model") or "").strip():
+        stats[_KEY_MISSING_MODEL] += 1
+    stats[_KEY_PROMPT_TOKENS] += int(obj.get(_KEY_PROMPT_TOKENS) or 0)
+    stats[_KEY_RESPONSE_TOKENS] += int(obj.get(_KEY_RESPONSE_TOKENS) or obj.get("completion_tokens") or 0)
+    tps = obj.get("tokens_per_s")
+    return float(tps) if isinstance(tps, (int, float)) and tps > 0 else 0.0
+
+
+def _build_gemma_signals(stats: dict[str, Any]) -> list[str]:
+    signals: list[str] = []
+    total = stats["total"]
+    if stats[_ST_PENDING] >= 2:
+        signals.append(f"gemma4-pending-backlog: {stats[_ST_PENDING]}/{total} llamadas siguen {_ST_PENDING}")
+    if stats[_KEY_MISSING_MODEL] >= 2:
+        signals.append(f"gemma4-missing-model: {stats[_KEY_MISSING_MODEL]}/{total} entradas sin campo 'model'")
+    audited = stats[_ST_OK] + stats[_ST_PARTIAL] + stats[_ST_WRONG]
+    if audited >= 2 and (stats[_ST_PARTIAL] + stats[_ST_WRONG]) > stats[_ST_OK]:
+        signals.append(
+            f"gemma4-low-ok-rate: {stats[_ST_OK]}/{audited} auditadas ok "
+            f"({stats[_ST_PARTIAL]} {_ST_PARTIAL}, {stats[_ST_WRONG]} {_ST_WRONG})"
+        )
+    return signals
+
+
+def extract_gemma_log_signals(log_dir: Path) -> dict[str, Any]:
+    """Resume métricas y fricciones de un directorio log/ de gemma4 (solo lectura, redactado)."""
+    idx = Path(log_dir) / "index.jsonl"
+    stats: dict[str, Any] = {
+        "total": 0, _ST_PENDING: 0, _ST_PARTIAL: 0, _ST_OK: 0, _ST_WRONG: 0,
+        _KEY_MISSING_MODEL: 0, _KEY_PROMPT_TOKENS: 0, _KEY_RESPONSE_TOKENS: 0,
+        "avg_tokens_per_s": 0.0, "signals": [],
+    }
+    if not idx.is_file():
+        return stats
+    tps_sum = 0.0
+    tps_count = 0
+    for line in idx.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            tps = _update_gemma_stats(stats, obj)
+            if tps > 0:
+                tps_sum += tps
+                tps_count += 1
+    if tps_count:
+        stats["avg_tokens_per_s"] = round(tps_sum / tps_count, 2)
+    stats["signals"] = _build_gemma_signals(stats)
+    return stats
 
 
 def _payload_signals(data: dict[str, Any]) -> tuple[Any, Any]:

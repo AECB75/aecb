@@ -74,7 +74,7 @@ def test_parse_todo_file_and_process_archive(tmp_path):
 
 def test_cli_resolves_v2_docs_map_and_legacy_fallback(tmp_path):
     """CLI de archive_todo.py resuelve tanto v2 vía docs-map.json como fallback clásico."""
-    script_path = Path(__file__).resolve().parent.parent / "archive_todo.py"
+    script_path = Path(__file__).resolve().parents[3] / "aecb-factory" / "scripts" / "py" / "archive_todo.py"
 
     # 1. Caso v2 con docs-map.json
     v2_root = tmp_path / "repo_v2"

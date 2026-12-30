@@ -69,7 +69,9 @@ def main() -> int:
     if not msg_file.is_file():
         return 0
 
-    formatter = repo_root / "scripts" / "py" / "format_commit.py"
+    formatter = repo_root / "aecb-factory" / "scripts" / "py" / "format_commit.py"
+    if not formatter.is_file():
+        formatter = repo_root / "scripts" / "py" / "format_commit.py"
     if not formatter.is_file():
         return 0
 

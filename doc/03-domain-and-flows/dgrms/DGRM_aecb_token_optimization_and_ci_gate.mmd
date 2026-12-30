@@ -4,39 +4,39 @@ flowchart TD
         LocalDev["Developer / Agent\n(Pre-Flight Review)"]
     end
 
-    subgraph TokenOptimization["2. Token Budget & Context Audit (Tarea 2.1)"]
+    subgraph TokenOptimization["2. Token Budget & Context Audit"]
         Scan["Audit Context & Frontmatter"]
         SkillBudget{"Skills Desc\n<= 140 chars?"}
         AgentBudget{"Agents Desc\n<= 120 chars?"}
-        ModelCheck{"Agent Model in\n{flash, inherit}?"}
+        RuleCheck{"AGENTS.md <= 24 KB &\nMEMORY.md <= 200L/25KB?"}
         PrivilegeCheck{"Read-Only Agent has\nzero write tools?"}
-        
+
         Scan --> SkillBudget
         Scan --> AgentBudget
-        Scan --> ModelCheck
+        Scan --> RuleCheck
         Scan --> PrivilegeCheck
     end
 
-    subgraph QualityGate["3. Harness CI Quality Gate (Tarea 2.2)"]
-        GHAction[".github/workflows/ci-quality-gate.yml"]
-        MDLint["Markdown Linter\n(.markdownlint.json)"]
-        SonarCheck["SonarQube Quality Gate A\n(Cognitive Complexity <= 15)"]
-        SecCheck["Security Audit\n(Secrets, Injection, Hardening)"]
-        PyTests["Unit Tests\n(pytest scripts/py/tests/ scripts/ps1/tests/ scripts/sh/tests/)"]
-        
-        GHAction --> MDLint
-        GHAction --> Scan
-        GHAction --> SonarCheck
-        GHAction --> SecCheck
-        GHAction --> PyTests
+    subgraph QualityGate["3. Local CI Quality Gate (ci_local.py, $0)"]
+        Gate["scripts/py/ci_local.py run (pre-push)"]
+        MDLint["markdown_lint.py\n(.markdownlint.json)"]
+        SonarCheck["aecb-factory/scripts/py/sonar_audit.py\n(Rating A, S3776 <= 15)"]
+        SecCheck["security_audit.py + supply_chain_audit.py\n(DOC-18, Secrets, OWASP)"]
+        PyTests["pytest\n(scripts/py/tests, addons, skill-comply)"]
+
+        Gate --> MDLint
+        Gate --> Scan
+        Gate --> SonarCheck
+        Gate --> SecCheck
+        Gate --> PyTests
     end
 
     subgraph Outcome["4. Decision & Gate Resolution"]
-        Pass["Quality Gate PASSED (Code 0)\nEligible for Merge"]
-        Fail["Quality Gate FAILED (Fail-Closed)\nBlock PR / Local Abort"]
+        Pass["Quality Gate PASSED (Exit 0)\nEligible for Review"]
+        Fail["Quality Gate FAILED (Fail-Closed)\nBlock Push / Local Abort"]
     end
 
-    PR --> GHAction
+    PR --> Gate
     LocalDev --> Scan
     LocalDev --> SonarCheck
     LocalDev --> MDLint
@@ -44,7 +44,7 @@ flowchart TD
 
     SkillBudget -- Yes --> Pass
     AgentBudget -- Yes --> Pass
-    ModelCheck -- Yes --> Pass
+    RuleCheck -- Yes --> Pass
     PrivilegeCheck -- Yes --> Pass
     MDLint -- Pass --> Pass
     SonarCheck -- Pass --> Pass
@@ -53,7 +53,7 @@ flowchart TD
 
     SkillBudget -- No --> Fail
     AgentBudget -- No --> Fail
-    ModelCheck -- No --> Fail
+    RuleCheck -- No --> Fail
     PrivilegeCheck -- No --> Fail
     MDLint -- Fail --> Fail
     SonarCheck -- Fail --> Fail

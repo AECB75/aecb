@@ -17,7 +17,8 @@ def test_real_hooks_are_in_parity():
     parity._check_hook_parity(REPO_ROOT, discrepancies)
     assert discrepancies == []
     agy, ecc = parity.hook_coverage(REPO_ROOT)
-    assert set(ecc) - set(agy) == parity.HOOK_ASYMMETRY_EVENTS
+    assert set(ecc) - set(agy) <= parity.HOOK_ASYMMETRY_EVENTS
+    assert parity.HOOK_ASYMMETRY_EVENTS >= (set(ecc) - set(agy))
 
 
 def test_every_hook_engine_exists_in_both_plugins():

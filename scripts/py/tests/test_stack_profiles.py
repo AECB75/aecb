@@ -27,7 +27,7 @@ def test_profiles_match_canonical_names_and_validate_against_repo() -> None:
 
 def test_expected_catalog_all_generic_and_unknown() -> None:
     generic_skills, generic_agents = sp.expected_catalog(_REPO_ROOT, "generic") or ((), ())
-    assert "tdd-workflow" in generic_skills
+    assert "security-review" in generic_skills
     assert "quarantine-reader.md" in generic_agents
     for extra in sp.adapter_skills(_REPO_ROOT):
         assert extra in generic_skills

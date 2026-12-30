@@ -197,18 +197,28 @@ MANUAL_SKILLS = (
 AUTO_SKILLS = ("tdd-workflow", "security-review", "sonarqube-quality-gate", "search-first")
 
 
+def _find_asset(subdir: str, name: str, suffix: str = "") -> Path:
+    for base in ("aecb-cc", "aecb-factory", ""):
+        cand = (_REPO_ROOT / base / subdir / name) if base else (_REPO_ROOT / subdir / name)
+        if suffix:
+            cand = cand / suffix
+        if cand.is_file():
+            return cand
+    return _REPO_ROOT / subdir / name
+
+
 def test_ca02_commands_and_skills_disable_model_invocation() -> None:
     for cmd in MUTATING_COMMANDS:
-        text = (_REPO_ROOT / "aecb-cc" / "commands" / cmd).read_text(encoding="utf-8")
+        text = _find_asset("commands", cmd).read_text(encoding="utf-8")
         assert octok.has_disable_model_invocation(octok.extract_frontmatter(text)), cmd
     for cmd in READONLY_COMMANDS:
-        text = (_REPO_ROOT / "aecb-cc" / "commands" / cmd).read_text(encoding="utf-8")
+        text = _find_asset("commands", cmd).read_text(encoding="utf-8")
         assert not octok.has_disable_model_invocation(octok.extract_frontmatter(text)), cmd
     for skill in MANUAL_SKILLS:
-        text = (_REPO_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        text = _find_asset("skills", skill, "SKILL.md").read_text(encoding="utf-8")
         assert octok.has_disable_model_invocation(octok.extract_frontmatter(text)), skill
     for skill in AUTO_SKILLS:
-        text = (_REPO_ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
+        text = _find_asset("skills", skill, "SKILL.md").read_text(encoding="utf-8")
         assert not octok.has_disable_model_invocation(octok.extract_frontmatter(text)), skill
     summary = octok.catalog_invocation_summary(_REPO_ROOT)
     assert summary["skills_manual_only"] >= len(MANUAL_SKILLS)

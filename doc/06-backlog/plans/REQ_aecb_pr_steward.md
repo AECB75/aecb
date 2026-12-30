@@ -85,7 +85,7 @@ Análisis de la línea base (`origin/main @ c2a3ce5`, issue [#248](https://githu
 | Capacidad | `aecb-agy` | `aecb-cc` | Paridad / Asimetría |
 | :--- | :--- | :--- | :--- |
 | Motores `pr_steward_ops.py`, `pr_steward.py` y `complete_task_pr.py` | Fuente en `scripts/py/` + CLI `aecb pr-steward` | Espejados en `aecb-cc/scripts/py/` vía [`sync_harness.py`](../../../scripts/py/sync_harness.py) | **Paridad 100 %**. |
-| Punto de entrada interactivo | Skill [`aecb-agy/skills/pr-steward/SKILL.md`](../../../aecb-agy/skills/pr-steward/SKILL.md) | Comando [`aecb-cc/commands/pr-steward.md`](../../../aecb-cc/commands/pr-steward.md) + plantilla [`.claude/skills/steward/SKILL.md`](../../../aecb-cc/project-template/.claude/skills/steward/SKILL.md) | **Paridad funcional** (skill en Antigravity ↔ slash command + plantilla en Claude Code). |
+| Punto de entrada interactivo | Skill [`aecb-agy/skills/pr-steward/SKILL.md`](../../../aecb-factory/skills/pr-steward/SKILL.md) | Comando [`aecb-cc/commands/pr-steward.md`](../../../aecb-factory/commands/pr-steward.md) + plantilla [`.claude/skills/steward/SKILL.md`](../../../aecb-cc/project-template/.claude/skills/steward/SKILL.md) | **Paridad funcional** (skill en Antigravity ↔ slash command + plantilla en Claude Code). |
 | Control `skillOverrides` (`ship-local: off`, `steward: off`) | No aplica (usa `hook_pretool.py` / `hook_mode_guard.py`) | Soportado en `.claude/settings.json` de Claude Code | **Asimetría declarada** en [`harnesses.json`](../../../harnesses.json): `skillOverrides` es exclusivo de Claude Code. |
 
 ## 7. Preguntas abiertas

@@ -23,6 +23,9 @@ from collections.abc import Sequence
 _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
+import harness_registry as _hr  # noqa: E402
+
+_hr.ensure_factory_on_path(Path(_SCRIPT_DIR))
 
 from backlog_gh import (  # noqa: E402, F401
     _create_gh_issue_for_task,

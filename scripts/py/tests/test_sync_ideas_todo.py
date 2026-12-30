@@ -94,7 +94,7 @@ def test_sync_ideas_end_to_end():
 
 def test_cli_sync_ideas_supports_v2_docs_map_and_legacy_fallback(tmp_path: Path):
     """CLI de sync_ideas_todo.py resuelve esquema v2 y fallback clásico sin docs-map."""
-    script_path = Path(__file__).resolve().parent.parent / "sync_ideas_todo.py"
+    script_path = Path(__file__).resolve().parents[3] / "aecb-factory" / "scripts" / "py" / "sync_ideas_todo.py"
 
     # 1. Repositorio v2 con docs-map.json
     v2_root = tmp_path / "v2"

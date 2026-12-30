@@ -35,12 +35,12 @@ def test_sync_generic_and_stack_profile_and_status(tmp_path: Path, capsys: pytes
     capsys.readouterr()
     assert sync_mod.main(["status", str(dest)]) == 0
     out = capsys.readouterr().out
-    assert "tdd-workflow" in out and "planner.md" in out
+    assert "security-review" in out and "planner.md" in out
 
     # Install a stack profile in the same destination preserving generic
     assert sync_mod.main(["--phase", "python", "--dest", str(dest), "--aecb-root", str(_REPO_ROOT)]) == 0
     assert (dest / "skills" / "python-patterns" / "SKILL.md").is_file()
-    assert (dest / "skills" / "tdd-workflow" / "SKILL.md").is_file()
+    assert (dest / "skills" / "security-review" / "SKILL.md").is_file()
 
 
 def test_sync_all_respects_budget_zero(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

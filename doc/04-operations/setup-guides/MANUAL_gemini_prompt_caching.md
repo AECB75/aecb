@@ -1,4 +1,4 @@
-# Manual de Operación: Optimización de Prompt Caching de Gemini 3.8
+# Manual de Operación: Optimización de Prompt Caching (Familia Gemini vigente)
 
 > **Referencia de Gobernanza**: Optimización de Rendimiento y Presupuesto de Contexto  
 > **Ámbito**: Ecosistema Antigravity (`AGY`), Plugin `aecb` y Reglas Globales `AGENTS.md`  
@@ -8,7 +8,7 @@
 
 ## 1. Fundamentos de Gemini Context Caching
 
-Los modelos fundacionales de la familia Gemini (en especial Gemini 3.8 y Gemini Flash/Pro) integran compilación de contexto y reutilización de matrices de Clave/Valor (*KV-Cache*) a nivel de infraestructura.
+Los modelos fundacionales de la familia Gemini vigente (familias Gemini 4 y Gemini 3.8 Flash) integran compilación de contexto y reutilización de matrices de Clave/Valor (*KV-Cache*) a nivel de infraestructura.
 
 ### 1.1. Principio de Coincidencia de Prefijo Determinista
 

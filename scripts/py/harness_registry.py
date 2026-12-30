@@ -47,6 +47,36 @@ def current_harness(environ: Mapping[str, str] | None = None, here: Path | None 
     return HARNESS_AGY
 
 
+FACTORY_ADDON_ID = "aecb-factory"
+_DIR_SCRIPTS = "scripts"
+_DIR_PY = "py"
+
+
+def factory_scripts_dir(here: Path | None = None, repo_root: Path | None = None) -> Path | None:
+    """Localiza ``aecb-factory/scripts/py`` en el repo, plugins hermanos o caché de Claude Code."""
+    base = (here or Path(__file__).resolve().parent).resolve()
+    candidates: list[Path] = []
+    if repo_root is not None:
+        candidates.append(repo_root.resolve() / FACTORY_ADDON_ID / _DIR_SCRIPTS / _DIR_PY)
+    for ancestor in (base.parent.parent, *base.parents[:4]):
+        candidates.append(ancestor / FACTORY_ADDON_ID / _DIR_SCRIPTS / _DIR_PY)
+    candidates.append(Path.home() / ".gemini" / "config" / "plugins" / FACTORY_ADDON_ID / _DIR_SCRIPTS / _DIR_PY)
+    claude_env = (os.environ.get("CLAUDE_CONFIG_DIR") or "").strip()
+    claude_home = Path(claude_env).expanduser() if claude_env else Path.home() / ".claude"
+    cache = claude_home / "plugins" / "cache"
+    if cache.is_dir():
+        candidates.extend(sorted((p for p in cache.glob(f"*/{FACTORY_ADDON_ID}/*/{_DIR_SCRIPTS}/{_DIR_PY}") if p.is_dir()), reverse=True))
+    return next((p for p in candidates if p.is_dir()), None)
+
+
+def ensure_factory_on_path(here: Path | None = None, repo_root: Path | None = None) -> Path | None:
+    """Añade ``aecb-factory/scripts/py`` a ``sys.path`` si existe y devuelve la ruta."""
+    found = factory_scripts_dir(here=here, repo_root=repo_root)
+    if found is not None and str(found) not in sys.path:
+        sys.path.insert(0, str(found))
+    return found
+
+
 @dataclass(frozen=True)
 class Harness:
     """Una implementación aecb-<id>."""

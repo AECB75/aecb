@@ -25,7 +25,7 @@ def test_hook_files_exist_with_python_shebang():
 
 
 def test_commit_msg_hook_validation(tmp_path: Path):
-    format_commit = REPO_ROOT / "scripts" / "py" / "format_commit.py"
+    format_commit = REPO_ROOT / "aecb-factory" / "scripts" / "py" / "format_commit.py"
     invalid_file = tmp_path / "msg_invalid.txt"
     invalid_file.write_text("wip", encoding="utf-8")
     proc_invalid = subprocess.run(

@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
-_PY_SCRIPT = _REPO_ROOT / "scripts" / "py" / "git_flow_helper.py"
+_PY_SCRIPT = _REPO_ROOT / "aecb-factory" / "scripts" / "py" / "git_flow_helper.py"
 _HOSTS = {"AECB_HOSTS_SANDBOX": "host-sandbox", "AECB_HOSTS_LIVE": "host-live"}
 
 

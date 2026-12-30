@@ -1,6 +1,6 @@
 # Manual: Labels Estándar de GitHub y Comunicación por Issues (`MANUAL_github_labels.md`)
 
-> **Fuente única**: [`.github/labels.json`](../../../.github/labels.json) | **Motor**: [`sync_labels.py`](../../../scripts/py/sync_labels.py)
+> **Fuente única**: [`.github/labels.json`](../../../.github/labels.json) | **Motor**: [`sync_labels.py`](../../../aecb-factory/scripts/py/sync_labels.py)
 > **Repos**: `AECB75/aecb`, `AECB75/fractal`, `AECB75/home-lab`
 
 ---

@@ -28,7 +28,7 @@ def _make_mini_repo(tmp_path: Path) -> Path:
     (tmp_path / ".governance" / "aecb-profiles.json").write_text(
         json.dumps({"profiles": ["python"]}), encoding="utf-8"
     )
-    for skill in ("tdd-workflow", "python-patterns"):
+    for skill in ("security-review", "python-patterns"):
         sdir = tmp_path / "skills" / skill
         sdir.mkdir(parents=True)
         (sdir / "SKILL.md").write_text(f"---\nname: {skill}\ndescription: test\n---\n", encoding="utf-8")
@@ -91,7 +91,7 @@ def test_openai_and_litert_configs_load_rules_skills_and_security(tmp_path: Path
     assert isinstance(cfg_oa, fakes.LocalOpenAIAgentConfig)
     assert cfg_oa.model == "gemma4:12b"
     assert "Reglas canónicas AECB" in cfg_oa.system_instructions
-    assert any(p.endswith("tdd-workflow") for p in cfg_oa.skills_paths)
+    assert any(p.endswith("security-review") for p in cfg_oa.skills_paths)
     assert any(p.endswith("python-patterns") for p in cfg_oa.skills_paths)
     assert len(cfg_oa.policies) == 3
     assert cfg_oa.policies[0].kind == "workspace_only"

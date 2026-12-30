@@ -76,9 +76,13 @@ def test_backtick_wrapped_link_labels_are_extracted_while_code_examples_ignored(
     assert "REQ_<id_tarea>.md" not in targets
 
 
+def _map_docs_script() -> Path:
+    return Path(__file__).resolve().parents[3] / "aecb-factory" / "scripts" / "py" / "map_docs.py"
+
+
 def test_cli_check_docs_map_v2_valid_and_missing(tmp_path: Path):
     """Verifica `--check-docs-map` contra repositorios con esquema v2 válido y roto."""
-    script_path = Path(__file__).resolve().parent.parent / "map_docs.py"
+    script_path = _map_docs_script()
     gov_dir = tmp_path / ".governance"
     gov_dir.mkdir(parents=True)
     doc_dir = tmp_path / "doc"
@@ -116,7 +120,7 @@ def test_cli_check_docs_map_v2_valid_and_missing(tmp_path: Path):
 
 def test_cli_default_run_detects_broken_link_in_root_readme(tmp_path: Path):
     """En ejecución por defecto detecta enlaces rotos en README.md raíz."""
-    script_path = Path(__file__).resolve().parent.parent / "map_docs.py"
+    script_path = _map_docs_script()
     doc_dir = tmp_path / "doc"
     doc_dir.mkdir()
     (doc_dir / "INDEX.md").write_text("# Index\n", encoding="utf-8")
@@ -137,7 +141,7 @@ def test_cli_default_run_detects_broken_link_in_root_readme(tmp_path: Path):
 
 def test_cli_default_run_detects_broken_links_in_plugin_readmes(tmp_path: Path):
     """En ejecución por defecto detecta enlaces rotos en aecb-*/README.md y aecb-*/hooks/README.md."""
-    script_path = Path(__file__).resolve().parent.parent / "map_docs.py"
+    script_path = _map_docs_script()
     doc_dir = tmp_path / "doc"
     doc_dir.mkdir()
     (doc_dir / "INDEX.md").write_text("# Index\n", encoding="utf-8")
@@ -179,7 +183,7 @@ def test_cli_default_run_detects_broken_links_in_plugin_readmes(tmp_path: Path):
 
 def test_cli_explicit_doc_root_preserves_isolated_scan(tmp_path: Path):
     """Pasar --doc-root explícitamente mantiene el escaneo aislado sin incluir README.md raíz."""
-    script_path = Path(__file__).resolve().parent.parent / "map_docs.py"
+    script_path = _map_docs_script()
     doc_dir = tmp_path / "doc"
     doc_dir.mkdir()
     (doc_dir / "INDEX.md").write_text("# Index\n", encoding="utf-8")

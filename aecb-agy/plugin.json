@@ -1,8 +1,9 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "aecb-agy",
   "displayName": "Anything Everything Can Believe for Google Antigravity (aecb-agy)",
   "version": "6.0.0",
-  "description": "aecb implementation for Google Antigravity & Gemini CLI: progressive skill activation, SRE baseline and parity with its sibling harnesses.",
+  "description": "Google Antigravity optimization engine: hooks, doctor, UI, self-improvement, instincts, context budget and minimal shared kernel.",
   "author": {
     "name": "AECB75",
     "url": "https://github.com/AECB75"
@@ -10,8 +11,8 @@
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
   "suggestedPrompts": [
-    "Plan a new feature using search-first and tdd-workflow",
-    "Run a fresh-context code review and silent-failure audit on my changes",
-    "Audit security boundaries and context budget for this repository"
+    "Run aecb-doctor to inspect plugins, hooks, security policy and session hygiene",
+    "Run self_improve --discover across Agy, Claude Code and gemma4 logs",
+    "Audit harness guardrails, prompt caching hygiene and context budget for this repository"
   ]
 }

@@ -34,8 +34,7 @@ RETIRED_PHASES: tuple[str, ...] = ("infra",)
 DIR_SKILLS = "skills"
 DIR_AGENTS = "agents"
 DIR_ADAPTER_AGY = "aecb-agy"
-SKILL_SONAR = "sonarqube-quality-gate"
-STITCH_SKILLS: tuple[str, ...] = ("stitch-loop", "stitch-loop-optimize")
+STITCH_PAID_SKILLS: tuple[str, ...] = ("stitch-loop-optimize",)
 DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
 RELEVANCE_MAX_TOPIC = 64
 RELEVANCE_MAX_FILES_READ = 10
@@ -61,22 +60,11 @@ class ProfileSpec:
 PROFILES: dict[str, ProfileSpec] = {
     CORE_PROFILE: ProfileSpec(
         skills=(
-            "tdd-workflow",
-            "search-first",
-            "verification-loop",
             "security-review",
-            "git-workflow",
-            "conventional-commit-review",
-            "docs-governance",
-            SKILL_SONAR,
-            "todo-lifecycle",
             "safety-guard",
-            "engineering-lifecycle",
-            "shared-backlog",
-            "agent-worktrees",
             "agent-self-evaluation",
             "devsecops-verification",
-            *STITCH_SKILLS,
+            *STITCH_PAID_SKILLS,
         ),
         agents=(
             "planner.md",
@@ -120,7 +108,6 @@ PROFILES: dict[str, ProfileSpec] = {
             "postgres-patterns",
             "database-migrations",
             "api-design",
-            SKILL_SONAR,
         ),
         agents=(
             "java-reviewer.md",
@@ -132,8 +119,7 @@ PROFILES: dict[str, ProfileSpec] = {
         skills=(
             "angular-developer",
             "e2e-testing",
-            SKILL_SONAR,
-            *STITCH_SKILLS,
+            *STITCH_PAID_SKILLS,
             "design-md",
             "enhance-prompt",
         ),
@@ -152,7 +138,6 @@ PROFILES: dict[str, ProfileSpec] = {
             "latency-critical-systems",
             "data-throughput-accelerator",
             "benchmark-optimization-loop",
-            SKILL_SONAR,
             "sre-reliability",
         ),
         agents=(
@@ -167,7 +152,6 @@ PROFILES: dict[str, ProfileSpec] = {
             "python-patterns",
             "python-testing",
             "benchmark-optimization-loop",
-            SKILL_SONAR,
         ),
         agents=(
             "python-reviewer.md",

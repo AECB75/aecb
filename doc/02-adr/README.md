@@ -21,6 +21,7 @@
 | [**0010**](ADR_aecb_0010_branching_strategy_archetypes.md) | Arquetipos de Estrategia de Ramas Git (`tbd-tags` / `tbd-env-ff`) y Promoción Fast-Forward | `accepted` | 2026-12-25 |
 | [**0011**](ADR_aecb_0011_tracker_abstraction_stitch_loop_and_design_md.md) | Abstracción opcional de tracker (`$0`), bucle Stitch `untrusted` y gobernanza `DESIGN.md` | `accepted` | 2026-12-27 |
 | [**0012**](ADR_aecb_0012_aecb_factory_software_factory_addon.md) | Addon opcional `aecb-factory` de Software Factory agnóstica (`$0`) | `accepted` | 2026-12-27 |
+| [**0013**](ADR_aecb_0013_factory_workflow_split_and_harness_refocus.md) | Split del workflow de implementación hacia `aecb-factory` y refocus de `aecb-agy`/`aecb-cc` | `proposed` | 2026-12-30 |
 
 ---
 

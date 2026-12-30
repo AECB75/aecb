@@ -393,10 +393,10 @@ def test_ca04_cli_json_inspect_and_launchers(tmp_path: Path, capsys) -> None:
     )
     assert res_py.returncode == 0, res_py.stderr
 
-    assert (_REPO_ROOT / "aecb-cc" / "scripts" / "py" / "pr_steward.py").is_file()
-    assert (_REPO_ROOT / "aecb-cc" / "scripts" / "py" / "pr_steward_ops.py").is_file()
-    assert (_REPO_ROOT / "aecb-cc" / "commands" / "pr-steward.md").is_file()
-    assert (_REPO_ROOT / "aecb-agy" / "skills" / "pr-steward" / "SKILL.md").is_file()
+    assert (_REPO_ROOT / "aecb-factory" / "scripts" / "py" / "pr_steward.py").is_file()
+    assert (_REPO_ROOT / "aecb-factory" / "scripts" / "py" / "pr_steward_ops.py").is_file()
+    assert (_REPO_ROOT / "aecb-factory" / "commands" / "pr-steward.md").is_file()
+    assert (_REPO_ROOT / "aecb-factory" / "skills" / "pr-steward" / "SKILL.md").is_file()
 
     reg = json.loads((_REPO_ROOT / "harnesses.json").read_text(encoding="utf-8"))
     assert "pr_steward" in reg["capabilities"]

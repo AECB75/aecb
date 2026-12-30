@@ -30,6 +30,19 @@ VALID_EFFORT_VALUES = frozenset({"low", "medium", "high", "xhigh", "max"})
 VALID_ISOLATION_VALUES = frozenset({_VAL_WORKTREE})
 VALID_MEMORY_VALUES = frozenset({"user", "project", "local"})
 VALID_WORKTREE_BASE_REFS = frozenset({"fresh", "head"})
+VALID_AGY_HOOK_EVENTS = frozenset({
+    "SessionStart", "UserPromptSubmit", "PreInvocation", "PostInvocation",
+    "PreToolUse", "PostToolUse", "Stop",
+})
+VALID_CC_HOOK_EVENTS = frozenset({
+    "SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+    "Stop", "StopFailure", "Interrupt", "PreCompact", "Notification",
+    "ConfigChange", "CwdChanged", "TeammateIdle", "TaskCompleted",
+})
+VALID_SANDBOX_CREDENTIAL_PRESETS = frozenset({"default", "strict", "none"})
+MAX_MEMORY_MD_LINES = 200
+MAX_MEMORY_MD_BYTES = 25_000
+_MEMORY_MD_RELS: tuple[str, ...] = ("MEMORY.md", ".claude/MEMORY.md")
 MUTATING_TOOLS = frozenset({"write", "edit", "multiedit", "notebookedit"})
 
 OVERLAPPING_SKILL_PAIRS: tuple[tuple[str, str], ...] = (
@@ -134,6 +147,47 @@ def _load_json_dict(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _audit_single_hook(
+    event: str,
+    matcher: str,
+    hook: dict[str, Any],
+    rel: str,
+    is_claude: bool,
+) -> list[HarnessFinding]:
+    findings: list[HarnessFinding] = []
+    valid_events = VALID_CC_HOOK_EVENTS if is_claude else VALID_AGY_HOOK_EVENTS
+    event_name = event.rsplit(".", 1)[-1]
+    if event_name not in valid_events:
+        findings.append(HarnessFinding(
+            "unknown_hook_event", SEV_LOW, rel,
+            f"Evento de hook no reconocido para el harness: '{event_name}'.",
+        ))
+    cmd = str(hook.get("command") or "")
+    on_failure = str(hook.get("onFailure") or "").lower()
+    is_pretool = "pretooluse" in event.lower() or _HOOK_PRETOOL_SCRIPT in cmd
+    if is_pretool and on_failure != _HOOK_BLOCK and _FAIL_CLOSED_FLAG not in cmd:
+        findings.append(HarnessFinding(
+            "unprotected_critical_hook", SEV_HIGH, rel,
+            f"Hook crítico ({event} matcher='{matcher}') sin onFailure='block' ni {_FAIL_CLOSED_FLAG}.",
+        ))
+    if is_claude and _HOOK_SESSION_GATE in cmd and on_failure != _HOOK_BLOCK:
+        findings.append(HarnessFinding(
+            "unprotected_critical_hook", SEV_HIGH, rel,
+            f"Gate crítico {_HOOK_SESSION_GATE} sin onFailure='block'.",
+        ))
+    if is_claude and event_name in {"StopFailure", "TaskCompleted"} and on_failure != _HOOK_BLOCK:
+        findings.append(HarnessFinding(
+            "advisory_hook_fail_open", SEV_LOW, rel,
+            f"Hook '{event_name}' sin onFailure='block'; revise si debe fallar cerrado.",
+        ))
+    if ("pretooluse" in event.lower() or "posttooluse" in event.lower()) and _REDUNDANT_REVIEW_RE.search(cmd):
+        findings.append(HarnessFinding(
+            "redundant_intermediate_review", SEV_MEDIUM, rel,
+            f"Revisión intermedia redundante por herramienta en {event}: {cmd[:80]}",
+        ))
+    return findings
+
+
 def _audit_hooks_file(path: Path, rel: str, is_claude: bool) -> list[HarnessFinding]:
     if not path.is_file():
         return []
@@ -144,24 +198,7 @@ def _audit_hooks_file(path: Path, rel: str, is_claude: bool) -> list[HarnessFind
 
     findings: list[HarnessFinding] = []
     for event, matcher, hook in _iter_hook_commands(data):
-        cmd = str(hook.get("command") or "")
-        on_failure = str(hook.get("onFailure") or "").lower()
-        is_pretool = "pretooluse" in event.lower() or _HOOK_PRETOOL_SCRIPT in cmd
-        if is_pretool and on_failure != _HOOK_BLOCK and _FAIL_CLOSED_FLAG not in cmd:
-            findings.append(HarnessFinding(
-                "unprotected_critical_hook", SEV_HIGH, rel,
-                f"Hook crítico ({event} matcher='{matcher}') sin onFailure='block' ni {_FAIL_CLOSED_FLAG}.",
-            ))
-        if is_claude and _HOOK_SESSION_GATE in cmd and on_failure != _HOOK_BLOCK:
-            findings.append(HarnessFinding(
-                "unprotected_critical_hook", SEV_HIGH, rel,
-                f"Gate crítico {_HOOK_SESSION_GATE} sin onFailure='block'.",
-            ))
-        if ("pretooluse" in event.lower() or "posttooluse" in event.lower()) and _REDUNDANT_REVIEW_RE.search(cmd):
-            findings.append(HarnessFinding(
-                "redundant_intermediate_review", SEV_MEDIUM, rel,
-                f"Revisión intermedia redundante por herramienta en {event}: {cmd[:80]}",
-            ))
+        findings.extend(_audit_single_hook(event, matcher, hook, rel, is_claude))
     return findings
 
 
@@ -454,6 +491,45 @@ def _audit_env_issues(root: Path) -> tuple[list[HarnessFinding], list[dict[str, 
     return findings, recurring
 
 
+def _audit_sandbox_credentials(root: Path) -> list[HarnessFinding]:
+    findings: list[HarnessFinding] = []
+    for rel in _SETTINGS_RELS:
+        data = _load_json_dict(root / rel)
+        sandbox = data.get("sandbox") if data else None
+        creds = sandbox.get("credentials") if isinstance(sandbox, dict) else None
+        preset = creds.get("preset") if isinstance(creds, dict) else None
+        if preset is None:
+            continue
+        low = str(preset).strip().lower()
+        if low not in VALID_SANDBOX_CREDENTIAL_PRESETS:
+            findings.append(HarnessFinding(
+                "invalid_sandbox_credentials_preset", SEV_MEDIUM, rel,
+                f"sandbox.credentials.preset inválido '{preset}' (válidos: default, strict, none).",
+            ))
+        elif low == "none":
+            findings.append(HarnessFinding(
+                "sandbox_credentials_disabled", SEV_MEDIUM, rel,
+                "sandbox.credentials.preset='none' expone credenciales de usuario en comandos sandbox.",
+            ))
+    return findings
+
+
+def _audit_memory_md_budget(root: Path) -> list[HarnessFinding]:
+    findings: list[HarnessFinding] = []
+    for rel in _MEMORY_MD_RELS:
+        mem_file = root / rel
+        if not mem_file.is_file():
+            continue
+        raw = mem_file.read_bytes()
+        line_count = len(raw.decode(_UTF8, errors="replace").splitlines())
+        if line_count > MAX_MEMORY_MD_LINES or len(raw) > MAX_MEMORY_MD_BYTES:
+            findings.append(HarnessFinding(
+                "memory_md_budget", SEV_MEDIUM, rel,
+                f"MEMORY.md supera umbral oficial ({line_count} líneas / {len(raw)} bytes; límite 200 líneas o 25 KB).",
+            ))
+    return findings
+
+
 def audit_harness(repo_root: Path) -> dict[str, Any]:
     root = Path(repo_root).resolve()
     findings: list[HarnessFinding] = []
@@ -466,6 +542,8 @@ def audit_harness(repo_root: Path) -> dict[str, Any]:
     findings.extend(agent_findings)
     findings.extend(_audit_subagent_depth(root, agent_count, mutating_count))
     findings.extend(_audit_worktree_config(root))
+    findings.extend(_audit_sandbox_credentials(root))
+    findings.extend(_audit_memory_md_budget(root))
     env_findings, recurring_env = _audit_env_issues(root)
     findings.extend(env_findings)
     for mod_item in mods_check.audit_mods(root):

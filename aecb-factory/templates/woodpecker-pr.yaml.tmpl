@@ -14,7 +14,7 @@ steps:
     image: *tools
     environment: *token
     commands:
-      - python3 scripts/py/ci_status.py --state pending --description "Woodpecker CI en marcha"
+      - python3 aecb-factory/scripts/py/ci_status.py --state pending --description "Woodpecker CI en marcha"
 
   - name: ci-local
     image: *tools
@@ -25,7 +25,7 @@ steps:
     image: *tools
     environment: *token
     commands:
-      - python3 scripts/py/ci_status.py --state success --description "Woodpecker CI en verde"
+      - python3 aecb-factory/scripts/py/ci_status.py --state success --description "Woodpecker CI en verde"
     when:
       - status: [success]
 
@@ -33,6 +33,6 @@ steps:
     image: *tools
     environment: *token
     commands:
-      - python3 scripts/py/ci_status.py --state failure --description "Woodpecker CI en rojo"
+      - python3 aecb-factory/scripts/py/ci_status.py --state failure --description "Woodpecker CI en rojo"
     when:
       - status: [failure]

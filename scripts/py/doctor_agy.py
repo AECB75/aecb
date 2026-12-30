@@ -138,9 +138,10 @@ def _sdk_probe_note(project_dir: Path | None = None) -> str:
 def check_runtime(ctx: AgyContext) -> core.CheckResult:
     sdk_note = _sdk_probe_note(ctx.project_dir)
     found = core.which(RUNTIME_BINARY)
+    conv_note = "Higiene de sesiones: usa 'agy conversations list' / 'agy conversations clean --dry-run' si el CLI lo soporta."
     if not found:
-        return core.result("DOC-01", core.STATUS_SKIP, f"'{RUNTIME_BINARY}' no está en el PATH.", sdk_note)
-    return core.result("DOC-01", core.STATUS_PASS, f"Antigravity localizado: {found}", sdk_note)
+        return core.result("DOC-01", core.STATUS_SKIP, f"'{RUNTIME_BINARY}' no está en el PATH.", sdk_note, conv_note)
+    return core.result("DOC-01", core.STATUS_PASS, f"Antigravity localizado: {found}", sdk_note, conv_note)
 
 
 def check_plugin_installed(ctx: AgyContext) -> core.CheckResult:

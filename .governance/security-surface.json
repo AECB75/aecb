@@ -14,7 +14,7 @@
     "in": [
       "Plugins de harness `aecb-cc` (Claude Code) y `aecb-agy` (Antigravity): hooks, reglas, skills, agentes y comandos.",
       "Addons opcionales `aecb-llm`, `aecb-secdev` y `aecb-factory`.",
-      "Motor 100 % Python 3.12+ en `scripts/py/`, instalador `install.py`, `pyproject.toml` y scripts Python en `skills/*/scripts/`.",
+      "Motor 100 % Python 3.12+ en `scripts/py/` y `aecb-factory/scripts/py/`, instalador `install.py`, `pyproject.toml` y scripts Python en `skills/*/scripts/`.",
       "Plantillas de gobernanza y de ciclo de vida que se copian a otros repos."
     ],
     "out": [
@@ -46,8 +46,8 @@
     {
       "id": "aecb-factory",
       "exposure": "No escucha en red salvo ejecución explícita de `factory_deploy_gate.py` contra URLs HTTP/HTTPS declaradas por el usuario (timeout 1..10s)",
-      "auth": "No aplica (secretos delegados en `from_secret:` dentro de plantillas CI)",
-      "data": "Manifiestos de tarjetas, resultados de auditoría de borradores untrusted y refs locales Git"
+      "auth": "No aplica (secretos delegados en `from_secret:` dentro de plantillas CI y `${STITCH_API_KEY}`)",
+      "data": "Workflow de implementación (17 skills, 14 comandos, rules, plantillas lifecycle), manifiestos de tarjetas, borradores LLM untrusted y refs locales Git"
     },
     {
       "id": "scripts e instaladores",

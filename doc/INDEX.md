@@ -29,7 +29,7 @@
 
 ## 3. Arquitectura y Diagramas Estructurales (`doc/01-architecture/`)
 
-- 📘 **[`GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md`](01-architecture/GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md)**: Manual maestro sobre los arneses de IA, runtime Google Antigravity y Gemini 3.8.
+- 📘 **[`GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md`](01-architecture/GUIA_ARQUITECTURA_HARNESS_Y_ENTORNO_AGY.md)**: Manual maestro sobre los arneses de IA, runtime Google Antigravity y familia Gemini vigente.
 - 🤝 **[`MANUAL_aecb_claude_parity_and_migration.md`](01-architecture/MANUAL_aecb_claude_parity_and_migration.md)**: Arquitectura y paridad multi-harness entre `aecb-agy` y `aecb-cc`.
 - 🔌 **[`doc/01-architecture/api-contracts/README.md`](01-architecture/api-contracts/README.md)**: Contratos JSON y salidas estandarizadas `--json`.
 - 📐 **Diagramas de Arquitectura (`doc/01-architecture/dgrms/`)**:
@@ -64,10 +64,11 @@
   - **[`ADR-0006`](02-adr/ADR_aecb_0006_agent_worktrees.md)**: Un worktree fijo por agente y reciclado tras el merge.
   - **[`ADR-0007`](02-adr/ADR_aecb_0007_rename_and_harness_registry.md)**: Rename a `aecb` y registro de harnesses (`harnesses.json`).
   - **[`ADR-0008`](02-adr/ADR_aecb_0008_aecb_llm_connector.md)**: Conector LLM genérico como addon opcional `aecb-llm` (opción C).
-  - **[`ADR-0009`](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)**: Nomenclatura canónica `aecb-*` para los 4 plugins, distribución propia y contrato multi-addon (`accepted`).
+  - **[`ADR-0009`](02-adr/ADR_aecb_0009_plugin_naming_and_multi_addon_contract.md)**: Nomenclatura canónica `aecb-*` para los 5 plugins actuales (4 iniciales en `ADR-0009`), distribución propia y contrato multi-addon (`accepted`).
   - **[`ADR-0010`](02-adr/ADR_aecb_0010_branching_strategy_archetypes.md)**: Arquetipos de estrategia de ramas Git (`tbd-tags` / `tbd-env-ff`) y promoción fast-forward (`accepted`).
   - **[`ADR-0011`](02-adr/ADR_aecb_0011_tracker_abstraction_stitch_loop_and_design_md.md)**: Abstracción opcional de tracker (`$0`), bucle Stitch `untrusted` y gobernanza `DESIGN.md` (`accepted`).
   - **[`ADR-0012`](02-adr/ADR_aecb_0012_aecb_factory_software_factory_addon.md)**: Addon opcional `aecb-factory` de Software Factory agnóstica (`$0`, `accepted`).
+  - **[`ADR-0013`](02-adr/ADR_aecb_0013_factory_workflow_split_and_harness_refocus.md)**: Split del workflow de implementación hacia `aecb-factory` y refocus de `aecb-agy`/`aecb-cc` (`proposed`).
 
 ---
 
@@ -84,10 +85,10 @@
 ### Runbooks Operativos (`doc/04-operations/runbooks/`)
 
 - 🚢 **[`MANUAL_multitier_deployment.md`](04-operations/runbooks/MANUAL_multitier_deployment.md)**: Despliegue automatizado multi-tier por etiquetas en equipo local y servidor Live.
-- 🧠 **[`MANUAL_gemini_deep_ops_multimodal.md`](04-operations/runbooks/MANUAL_gemini_deep_ops_multimodal.md)**: Diagnósticos multimodales bajo demanda con Gemini MCP.
+- 🧠 **[`MANUAL_gemini_deep_ops_multimodal.md`](04-operations/runbooks/MANUAL_gemini_deep_ops_multimodal.md)**: Diagnósticos de logs con `gemini-deep-ops` y `aecb-llm` (`gemini-mcp` retirado en `#343`).
 - 📊 **[`MANUAL_session_token_telemetry.md`](04-operations/runbooks/MANUAL_session_token_telemetry.md)**: Telemetría de tokens en sesión y política de auto-compactación.
 - 🧹 **[`MANUAL_scripts_and_token_optimization.md`](04-operations/runbooks/MANUAL_scripts_and_token_optimization.md)**: Arquitectura multi-runtime en `scripts/` y poda agresiva de reglas.
-- 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..21`, manifiesto `.aecb-install.json` y `--fix` con confirmación.
+- 🩺 **[`MANUAL_aecb_doctor.md`](04-operations/runbooks/MANUAL_aecb_doctor.md)**: Doctor único `/aecb-doctor` (`--harness agy|claude|all`) con catálogo común `DOC-01..22`, manifiesto `.aecb-install.json` y `--fix` con confirmación.
 - 🌳 **[`MANUAL_agent_worktrees.md`](04-operations/runbooks/MANUAL_agent_worktrees.md)**: Un worktree fijo por agente (`agent_worktree.py`), reciclado tras el merge y aislamiento entre Claude Code y Antigravity.
 - 🛡️ **[`MANUAL_aecb_secdev.md`](04-operations/runbooks/MANUAL_aecb_secdev.md)**: Addon opcional de desarrollo seguro `aecb-secdev` (frontera `search-first`, catálogo, scripts stdlib `$0`, modo autónomo y rollback seguro).
 - 🏭 **[`MANUAL_aecb_factory.md`](04-operations/runbooks/MANUAL_aecb_factory.md)**: Addon opcional de Software Factory `aecb-factory` (Woodpecker `$0`, promoción *fast-forward*, CalVer *forward-only*, deploy card gate y auditoría LLM `untrusted`).
@@ -95,7 +96,7 @@
 
 ### Guías de Configuración (`doc/04-operations/setup-guides/`)
 
-- ⚡ **[`MANUAL_gemini_prompt_caching.md`](04-operations/setup-guides/MANUAL_gemini_prompt_caching.md)**: Estructuración de prefijos invariantes para KV-cache prompt caching en Gemini 3.8.
+- ⚡ **[`MANUAL_gemini_prompt_caching.md`](04-operations/setup-guides/MANUAL_gemini_prompt_caching.md)**: Estructuración de prefijos invariantes para KV-cache prompt caching en la familia Gemini vigente.
 - 🎣 **[`MANUAL_git_hooks.md`](04-operations/setup-guides/MANUAL_git_hooks.md)**: Instalación y uso de hooks Git locales (`pre-commit` y `commit-msg`).
 - 🚀 **[`MANUAL_skill_promotion.md`](04-operations/setup-guides/MANUAL_skill_promotion.md)**: Promoción on-demand de skills Tier-2 a Tier-1.
 

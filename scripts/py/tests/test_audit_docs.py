@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-_SCRIPTS = REPO_ROOT / "skills" / "docs-governance" / "scripts"
+_SCRIPTS = REPO_ROOT / "aecb-factory" / "skills" / "docs-governance" / "scripts"
 sys.path.insert(0, str(_SCRIPTS))  # audit-docs.py importa markdown_links.py de su carpeta
 _SPEC = importlib.util.spec_from_file_location("audit_docs", _SCRIPTS / "audit-docs.py")
 audit_docs = importlib.util.module_from_spec(_SPEC)

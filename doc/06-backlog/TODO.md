@@ -11,6 +11,10 @@
 
 ## 1. Backlog Activo
 
+- [ ] **[refactor]-[aecb]: split de workflow a aecb-factory, scraping oficial, automejora y purga legacy**
+  <!-- aecb-task: id=factory-split-docs-scraping-self-improve issue=357 -->
+  Separacion del workflow de implementacion en ecb-factory, scraping oficial, automejora Agy/gemma4 y purga legacy (ADR-0013, PR #356).
+
 ## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`) (cerrada 2026-12-27)
 
 > `#324` entregada: plantilla global de Git, `DOC-22` en `aecb-doctor`, aviso en `SessionStart` y bloqueo en `PreToolUse`. Google Stitch Loops (`#332`) entregada el mismo día: [`PLAN_google_stitch_loops.md`](plans/PLAN_google_stitch_loops.md).

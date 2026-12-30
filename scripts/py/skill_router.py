@@ -212,11 +212,16 @@ def index_catalog(repo_root: Path) -> list[CatalogEntry]:
     paid_ok = aecb_config.paid_allowed(start=root)
     prof_sig = f"{prof_sig}|paid={paid_ok}"
     skills_dir, agents_dir = root / DIR_SKILLS, root / DIR_AGENTS
-    dir_sig = (_dir_mtime(skills_dir), _dir_mtime(agents_dir), prof_sig)
+    factory_skills_dir = root / "aecb-factory" / DIR_SKILLS
+    dir_sig = (_dir_mtime(skills_dir), _dir_mtime(factory_skills_dir), _dir_mtime(agents_dir), prof_sig)
     hit = _DIR_CACHE.get((root, prof_sig))
     if hit and hit[0] == dir_sig:
         return hit[1]
     entries = _collect_skills(skills_dir, allow_s, paid_ok) + _collect_agents(agents_dir, allow_a)
+    seen_skills = {e.name for e in entries if e.kind == KIND_SKILL}
+    for entry in _collect_skills(factory_skills_dir, None, paid_ok):
+        if entry.name not in seen_skills:
+            entries.append(entry)
     _DIR_CACHE[(root, prof_sig)] = (dir_sig, entries)
     return entries
 

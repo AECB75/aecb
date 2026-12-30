@@ -54,6 +54,6 @@ Todos los módulos Python y `skills/dynamic-workflow-mode/` se editan en la raí
 ## 7. Referencias
 
 - [`PLAN_dynamic_workflows_sqlite.md`](../06-backlog/plans/PLAN_dynamic_workflows_sqlite.md)
-- [`scripts/py/workflow_patterns.py`](../../scripts/py/workflow_patterns.py)
-- [`scripts/py/backlog_sqlite.py`](../../scripts/py/backlog_sqlite.py)
+- [`scripts/py/workflow_patterns.py`](../../aecb-factory/scripts/py/workflow_patterns.py)
+- [`scripts/py/backlog_sqlite.py`](../../aecb-factory/scripts/py/backlog_sqlite.py)
 - Issue `#258`

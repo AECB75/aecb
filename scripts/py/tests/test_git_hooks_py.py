@@ -21,10 +21,19 @@ import install_git_hooks  # noqa: E402
 
 def _init_repo(repo: Path) -> None:
     (repo / "scripts" / "py").mkdir(parents=True, exist_ok=True)
-    for mod in ("markdown_lint.py", "format_commit.py", "aecb_config.py", "security_events.py", "file_lock.py"):
+    for mod in ("markdown_lint.py", "aecb_config.py", "security_events.py", "file_lock.py"):
         src = _SCRIPTS_DIR / mod
         if src.is_file():
             shutil.copy2(src, repo / "scripts" / "py" / mod)
+    factory_fmt = _REPO_ROOT / "aecb-factory" / "scripts" / "py" / "format_commit.py"
+    if factory_fmt.is_file():
+        dst = repo / "aecb-factory" / "scripts" / "py"
+        dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(factory_fmt, dst / "format_commit.py")
+        for helper in ("aecb_config.py", "aecb_private.py", "file_lock.py"):
+            helper_src = _SCRIPTS_DIR / helper
+            if helper_src.is_file():
+                shutil.copy2(helper_src, dst / helper)
     shutil.copytree(_SCRIPTS_DIR / "hooks", repo / "scripts" / "py" / "hooks")
     (repo / ".markdownlint.json").write_text('{"default": true, "MD041": false}\n', encoding="utf-8")
     git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]

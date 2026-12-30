@@ -74,24 +74,24 @@ python3 scripts/py/aecb.py sync-ideas-todo
 | :--- | :--- | :--- | :--- |
 | **Resolver rutas (`docs-map.json`)** | `python scripts/py/docs_map.py --key <k>` | `python3 scripts/py/docs_map.py --key <k>` | [`docs_map.py`](../../scripts/py/docs_map.py) |
 | **Validar nombre de rama** | `python scripts/py/validate_branch.py` | `python3 scripts/py/validate_branch.py` | [`validate_branch.py`](../../scripts/py/validate_branch.py) |
-| **Instanciar ciclo de vida** | `scripts/ps1/aecb.ps1 new-lifecycle-task` | `scripts/sh/aecb.sh new-lifecycle-task` | [`new_lifecycle_task.py`](../../scripts/py/new_lifecycle_task.py) |
-| **Ingerir `IDEAS.md` $\rightarrow$ `TODO.md`** | `scripts/ps1/aecb.ps1 sync-ideas-todo` | `scripts/sh/aecb.sh sync-ideas-todo` | [`sync_ideas_todo.py`](../../scripts/py/sync_ideas_todo.py) |
-| **Archivar TODOs `[x]` $\rightarrow$ `done/`** | `scripts/ps1/aecb.ps1 archive-todo` | `scripts/sh/aecb.sh archive-todo` | [`archive_todo.py`](../../scripts/py/archive_todo.py) |
-| **Backlog compartido Claude $\leftrightarrow$ Antigravity** | `scripts/ps1/aecb.ps1 backlog` | `scripts/sh/aecb.sh backlog` | [`backlog.py`](../../scripts/py/backlog.py) |
-| **Generar Post-Mortem 5W (`fix/*`)** | `scripts/ps1/aecb.ps1 generate-postmortem` | `scripts/sh/aecb.sh generate-postmortem` | [`generate_postmortem.py`](../../scripts/py/generate_postmortem.py) |
-| **Auditar enlaces y `docs-map.json`** | `scripts/ps1/aecb.ps1 map-docs` | `scripts/sh/aecb.sh map-docs` | [`map_docs.py`](../../scripts/py/map_docs.py) |
-| **Lint/Fix Markdown (DavidAnson)** | `scripts/ps1/lint-markdown.ps1` | `scripts/sh/lint-markdown.sh` | *(Invoca `npx markdownlint-cli`)* |
-| **Auditoría Workspace & Budget** | `scripts/ps1/aecb.ps1 workspace-audit` | `scripts/sh/aecb.sh workspace-audit` | [`workspace_audit.py`](../../scripts/py/workspace_audit.py) |
-| **SonarQube Rating A Gate** | `scripts/ps1/aecb.ps1 sonar-audit` | `scripts/sh/aecb.sh sonar-audit` | [`sonar_audit.py`](../../scripts/py/sonar_audit.py) |
-| **Seguridad y AgentShield** | `scripts/ps1/aecb.ps1 security-audit` | `scripts/sh/aecb.sh security-audit` | [`security_audit.py`](../../scripts/py/security_audit.py) |
-| **Validar formato de commit** | `scripts/ps1/aecb.ps1 format-commit` | `scripts/sh/aecb.sh format-commit` | [`format_commit.py`](../../scripts/py/format_commit.py) |
-| **Paridad `aecb` $\leftrightarrow$ `aecb`** | `scripts/ps1/aecb.ps1 audit-plugin-parity` | `scripts/sh/aecb.sh audit-plugin-parity` | [`audit_plugin_parity.py`](../../scripts/py/audit_plugin_parity.py) |
-| **Autodescubrimiento y automejora** | `scripts/ps1/aecb.ps1 self-improve` | `scripts/sh/aecb.sh self-improve` | [`self_improve.py`](../../scripts/py/self_improve.py) |
-| **Gestión de instintos doble nivel** | `scripts/ps1/aecb.ps1 instinct-manager` | `scripts/sh/aecb.sh instinct-manager` | [`instinct_manager.py`](../../scripts/py/instinct_manager.py) |
-| **Revisión previa e integración PR** | `scripts/ps1/aecb.ps1 complete-task-pr` | `scripts/sh/aecb.sh complete-task-pr` | [`complete_task_pr.py`](../../scripts/py/complete_task_pr.py) |
-| **Seguimiento y remediación post-PR** | `scripts/ps1/aecb.ps1 pr-steward` | `scripts/sh/aecb.sh pr-steward` | [`pr_steward.py`](../../scripts/py/pr_steward.py) |
-| **Cursores atómicos para automatizaciones** | `scripts/ps1/aecb.ps1 bookmarks` | `scripts/sh/aecb.sh bookmarks` | [`bookmarks.py`](../../scripts/py/bookmarks.py) |
-| **Promoción Multi-Tier / CD** | `scripts/ps1/git-flow-helper.ps1` | `scripts/sh/git-flow-helper.sh` | *(Tags `vX.Y.Z-sandbox` / `vX.Y.Z`)* |
+| **Instanciar ciclo de vida** | `python scripts/py/aecb.py new-lifecycle-task` | `python3 scripts/py/aecb.py new-lifecycle-task` | [`new_lifecycle_task.py`](../../aecb-factory/scripts/py/new_lifecycle_task.py) |
+| **Ingerir `IDEAS.md` $\rightarrow$ `TODO.md`** | `python scripts/py/aecb.py sync-ideas-todo` | `python3 scripts/py/aecb.py sync-ideas-todo` | [`sync_ideas_todo.py`](../../aecb-factory/scripts/py/sync_ideas_todo.py) |
+| **Archivar TODOs `[x]` $\rightarrow$ `done/`** | `python scripts/py/aecb.py archive-todo` | `python3 scripts/py/aecb.py archive-todo` | [`archive_todo.py`](../../aecb-factory/scripts/py/archive_todo.py) |
+| **Backlog compartido Claude $\leftrightarrow$ Antigravity** | `python scripts/py/aecb.py backlog` | `python3 scripts/py/aecb.py backlog` | [`backlog.py`](../../scripts/py/backlog.py) |
+| **Generar Post-Mortem 5W (`fix/*`)** | `python scripts/py/aecb.py generate-postmortem` | `python3 scripts/py/aecb.py generate-postmortem` | [`generate_postmortem.py`](../../scripts/py/generate_postmortem.py) |
+| **Auditar enlaces y `docs-map.json`** | `python scripts/py/aecb.py map-docs` | `python3 scripts/py/aecb.py map-docs` | [`map_docs.py`](../../aecb-factory/scripts/py/map_docs.py) |
+| **Lint/Fix Markdown (stdlib)** | `python scripts/py/markdown_lint.py --check` | `python3 scripts/py/markdown_lint.py --check` | [`markdown_lint.py`](../../scripts/py/markdown_lint.py) |
+| **Auditoría Workspace & Budget** | `python scripts/py/aecb.py workspace-audit` | `python3 scripts/py/aecb.py workspace-audit` | [`workspace_audit.py`](../../scripts/py/workspace_audit.py) |
+| **SonarQube Rating A Gate** | `python scripts/py/aecb.py sonar-audit` | `python3 scripts/py/aecb.py sonar-audit` | [`sonar_audit.py`](../../aecb-factory/scripts/py/sonar_audit.py) |
+| **Seguridad y AgentShield** | `python scripts/py/aecb.py security-audit` | `python3 scripts/py/aecb.py security-audit` | [`security_audit.py`](../../scripts/py/security_audit.py) |
+| **Validar formato de commit** | `python scripts/py/aecb.py format-commit` | `python3 scripts/py/aecb.py format-commit` | [`format_commit.py`](../../aecb-factory/scripts/py/format_commit.py) |
+| **Paridad `aecb-agy` $\leftrightarrow$ `aecb-cc`** | `python scripts/py/aecb.py audit-plugin-parity` | `python3 scripts/py/aecb.py audit-plugin-parity` | [`audit_plugin_parity.py`](../../scripts/py/audit_plugin_parity.py) |
+| **Autodescubrimiento y automejora** | `python scripts/py/aecb.py self-improve` | `python3 scripts/py/aecb.py self-improve` | [`self_improve.py`](../../scripts/py/self_improve.py) |
+| **Gestión de instintos doble nivel** | `python scripts/py/aecb.py instinct-manager` | `python3 scripts/py/aecb.py instinct-manager` | [`instinct_manager.py`](../../scripts/py/instinct_manager.py) |
+| **Revisión previa e integración PR** | `python scripts/py/aecb.py complete-task-pr` | `python3 scripts/py/aecb.py complete-task-pr` | [`complete_task_pr.py`](../../scripts/py/complete_task_pr.py) |
+| **Seguimiento y remediación post-PR** | `python scripts/py/aecb.py pr-steward` | `python3 scripts/py/aecb.py pr-steward` | [`pr_steward.py`](../../aecb-factory/scripts/py/pr_steward.py) |
+| **Cursores atómicos para automatizaciones** | `python scripts/py/aecb.py bookmarks` | `python3 scripts/py/aecb.py bookmarks` | [`bookmarks.py`](../../scripts/py/bookmarks.py) |
+| **Promoción Multi-Tier / CD** | `python scripts/py/aecb.py git-flow-helper` | `python3 scripts/py/aecb.py git-flow-helper` | [`git_flow_helper.py`](../../aecb-factory/scripts/py/git_flow_helper.py) |
 
 ---
 
@@ -106,10 +106,10 @@ git checkout -b feat/aecb/mi-cambio
 python scripts/py/validate_branch.py
 
 # 2. (Opcional) Instanciar plantilla del punto de entrada elegido
-pwsh -NoProfile -File scripts/ps1/aecb.ps1 new-lifecycle-task --task-id "feat/aecb/mi-cambio" --phase PLAN
+python scripts/py/aecb.py new-lifecycle-task --task-id "feat/aecb/mi-cambio" --phase PLAN
 
 # 3. Implementar siguiendo TDD (RED -> GREEN -> REFACTOR) y verificar suites completas
-python -m pytest scripts/py/tests scripts/ps1/tests scripts/sh/tests -q
+python -m pytest scripts/py/tests aecb-llm/scripts/py/tests aecb-secdev/scripts/py/tests aecb-factory/scripts/py/tests skills/skill-comply/tests -q
 
 # 4. Gate de calidad (el mismo que corre en pre-push)
 python scripts/py/ci_local.py run

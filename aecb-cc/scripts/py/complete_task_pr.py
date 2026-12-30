@@ -43,6 +43,9 @@ from collections.abc import Callable, Sequence
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
+import harness_registry as _hr  # noqa: E402
+
+_hr.ensure_factory_on_path(_HERE)
 
 from validate_branch import validate_branch_name  # noqa: E402
 import gh_projects_sync  # noqa: E402
@@ -198,7 +201,13 @@ class PhaseError(Exception):
 
 
 def _script(name: str) -> str:
-    return str(_HERE / name)
+    direct = _HERE / name
+    if direct.is_file():
+        return str(direct)
+    factory_dir = _hr.factory_scripts_dir(_HERE)
+    if factory_dir is not None and (factory_dir / name).is_file():
+        return str(factory_dir / name)
+    return str(direct)
 
 
 def current_branch(root: Path, run: Runner) -> str:
