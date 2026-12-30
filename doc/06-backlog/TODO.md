@@ -11,9 +11,9 @@
 
 ## 1. Backlog Activo
 
-- [ ] **[docs]-[aecb]: regla transversal de archivado de trabajo y sesiones completadas (aecb-agy y aecb-cc)**
-  <!-- aecb-task: id=archive-completed-work-rule issue=358 -->
-  Añadir `Archive Completed Work` en `rules/AGENTS.md` (espejado a `aecb-cc/rules/AGENTS.md`), `aecb-factory/rules/WORKFLOW_RULES.md`, `aecb-factory/skills/todo-lifecycle/SKILL.md` y `asymmetries.claude.session_archival` en `harnesses.json`.
+- [ ] **[feat]-[aecb-factory]: integración Linear ($0, MCP-first + headless CI)**
+  <!-- aecb-task: id=factory-linear-integration issue=360 -->
+  Sincronización idempotente con Linear en `aecb-factory`. La lleva Antigravity en `feat/aecb-factory/linear-integration`.
 
 ## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`) (cerrada 2026-12-27)
 
