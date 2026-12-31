@@ -112,6 +112,7 @@
         "calver",
         "deploy_gate",
         "llm_draft_audit",
+        "linear_sync",
         "e2e_orchestration",
         "lifecycle_workflow",
         "shared_backlog",

@@ -17,6 +17,7 @@
     "woodpecker",
     "calver",
     "deploy-gate",
+    "linear",
     "orchestration"
   ]
 }

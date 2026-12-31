@@ -10,16 +10,17 @@
 - **Releases CalVer *forward-only***: `factory_calver.py` valida y calcula tags monotónicos `vYYYY.MM.DD.N`.
 - **Deploy Card Gate sin promedios**: `factory_deploy_gate.py` verifica tarjetas UI y endpoints post-despliegue con URLs seguras y timeout acotado (`1..10s`).
 - **Auditoría determinista de borradores LLM (`untrusted`)**: `factory_llm_audit.py` detecta secretos/PII, marcadores de autopublicación, referencias a rutas inexistentes y afirmaciones sin cita comprobable.
+- **Sincronización Linear (`$0`, MCP-first + headless CI)**: `factory_linear.py` (+ `factory_linear_config.py`, `factory_linear_events.py`, `factory_linear_outbox.py`, `factory_linear_client.py`) extrae IDs `TEAM-123` (filtrando `ADR-*`/`DOC-*`), encola eventos deterministas en `.agents/factory-linear-outbox.json`, emite planes MCP oficiales para Antigravity y ofrece `--apply` GraphQL opt-in para Woodpecker/Claude Code respetando la cuota gratuita `200/250`.
 - **Orquestación E2E sin duplicación**: opera con sus `3` módulos kernel espejados (`aecb_config.py`, `aecb_private.py`, `file_lock.py`) vía `ADDON_MIRRORS` y compone el núcleo cuando está presente.
 
 ## Inventario
 
-- **17 skills lazy**: `4` `factory-*` + `13` skills de workflow/docs/Stitch.
-- **2 subagentes de solo lectura**: `factory-pipeline-reviewer`, `factory-release-evaluator`.
-- **14 comandos slash (Claude Code)**: `3` `/factory-*` + `11` comandos de workflow (`aecb-todo`, `aecb-worktree`, `epic-*`, `plan`, `pr`, `pr-steward`, `prp-commit`, `update-docs`).
+- **18 skills lazy**: `5` `factory-*` (incluye `factory-linear-sync`) + `13` skills de workflow/docs/Stitch.
+- **3 subagentes de solo lectura**: `factory-pipeline-reviewer`, `factory-release-evaluator`, `factory-linear-triager`.
+- **15 comandos slash (Claude Code)**: `4` `/factory-*` (incluye `/factory-linear`) + `11` comandos de workflow (`aecb-todo`, `aecb-worktree`, `epic-*`, `plan`, `pr`, `pr-steward`, `prp-commit`, `update-docs`).
 - **Reglas**: `rules/WORKFLOW_RULES.md`.
-- **35 scripts stdlib `$0`**: `6` `factory_*.py` + `26` motores de workflow + `3` espejos de kernel (`aecb_config.py`, `aecb_private.py`, `file_lock.py`).
-- **Plantillas**: `4` Woodpecker/gates + `11` `templates/lifecycle/`.
+- **40 scripts stdlib `$0`**: `11` `factory_*.py` + `26` motores de workflow + `3` espejos de kernel (`aecb_config.py`, `aecb_private.py`, `file_lock.py`).
+- **Plantillas**: `5` Woodpecker/gates/Linear + `11` `templates/lifecycle/`.
 
 ## Instalación
 
