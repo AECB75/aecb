@@ -11,10 +11,6 @@
 
 ## 1. Backlog Activo
 
-- [ ] **[feat]-[aecb-factory]: integración Linear ($0, MCP-first + headless CI)**
-  <!-- aecb-task: id=factory-linear-integration issue=360 -->
-  Sincronización idempotente con Linear en `aecb-factory`. La lleva Antigravity en `feat/aecb-factory/linear-integration`.
-
 ## Épica: Protección de ramas a coste $0 en clones nuevos (`ADR-0010`) (cerrada 2026-12-27)
 
 > `#324` entregada: plantilla global de Git, `DOC-22` en `aecb-doctor`, aviso en `SessionStart` y bloqueo en `PreToolUse`. Google Stitch Loops (`#332`) entregada el mismo día: [`PLAN_google_stitch_loops.md`](plans/PLAN_google_stitch_loops.md).

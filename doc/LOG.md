@@ -5,6 +5,14 @@
 
 ---
 
+## 2026-12-31: archivo de la tarea `#360` tras la fusión de la PR `#363`
+
+1. **Qué cambia**: se archiva la tarea `#360` (`factory-linear-integration`) en `doc/06-backlog/done/` con `archive_todo.py` tras la fusión de la PR `#363` (`e696421`) y el cierre automático de la issue.
+2. **Garantías**: `backlog.py gh-sync --check` vuelve a salir con código `0` (`0` issues abiertas ↔ `0` tareas activas con `issue=`).
+3. **Rollback (`< 2 min`)**: `git revert` del squash en `main`.
+
+---
+
 ## 2026-12-30: integración Linear (`$0`, MCP-first + headless CI) en `aecb-factory`
 
 1. **Qué cambia**: se añaden `factory_linear*.py` (`config`, `events`, `outbox`, `client`, CLI), `5` ficheros de tests offline, skill `factory-linear-sync`, subagente solo lectura `factory-linear-triager`, comando `/factory-linear` y plantilla `factory-linear.example.json` sobre el addon `aecb-factory` post-`ADR-0013`.
